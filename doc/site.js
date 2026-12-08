@@ -83,10 +83,17 @@
   // ----------------------------------------------------- wide figures
   // A chart or drawing wider than its box (on a phone) scrolls sideways:
   // it gets is-wide, and at-start or at-end, for its edge fades, and a line
-  // under it says it scrolls. One that fits is left as it is.
-  for (const box of document.querySelectorAll(
-    ".chart-scroll, .hardware .scroll",
-  )) {
+  // under it says it scrolls. One that fits is left as it is. The story's
+  // diagrams and ledger tables are such boxes too.
+  const wideBoxes = [
+    ...document.querySelectorAll(
+      ".chart-scroll, .hardware .scroll, .diagram > .scroll",
+    ),
+    ...[...document.querySelectorAll(".table-wrap")].filter((wrap) =>
+      wrap.querySelector(":scope > table.ledger"),
+    ),
+  ];
+  for (const box of wideBoxes) {
     const hint = document.createElement("p");
     hint.className = "scroll-hint";
     hint.setAttribute("aria-hidden", "true");
@@ -142,6 +149,8 @@
     tip.hidden = false;
   }
   for (const mark of document.querySelectorAll("[data-tip]")) {
+    // A chart its page draws itself (the story's) keeps its own tooltip
+    if (mark.closest("[data-chart]")) continue;
     mark.setAttribute("tabindex", "0");
     mark.addEventListener("pointermove", (e) => {
       textTip(mark.dataset.tip);

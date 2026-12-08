@@ -993,7 +993,9 @@
             ><span data-lang="en">Source on GitHub</span
             ><span data-lang="zh" lang="zh-Hans">GitHub 上的源码</span></a
           >
-          <a class="button" href="https://apps.cjr.host/grizzco-lab/download/idm/"
+          <a
+            class="button"
+            href="https://apps.cjr.host/grizzco-lab/download/idm/"
             ><span data-lang="en">Download the IDM</span
             ><span data-lang="zh" lang="zh-Hans">下载 IDM</span></a
           >
@@ -1559,6 +1561,64 @@
                 </dd>
               </dl>
             </div>
+          </div>
+
+          <div class="feature-grid flip" id="draw" style="margin-top: 72px">
+            <div class="words">
+              <h3 style="margin-bottom: 14px">
+                <span data-lang="en"
+                  >Circles and arrows on the video itself</span
+                ><span data-lang="zh" lang="zh-Hans">直接在视频上圈圈点点</span>
+              </h3>
+              <p data-lang="en">
+                Pause a review anywhere and draw on the frame: circle a
+                Steelhead's bomb, point the way to the basket, box a Salmonid.
+                The drawing becomes a comment at that moment, with words if you
+                want them, and every comment sits on the scrubber at its time.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                复盘时随时暂停，直接在画面上圈圈点点：圈出炸弹鱼的炸弹，画个箭头指向蛋筐，框住一条鲑鱼。画下的这一笔就是那一刻的一条评论，想写字也可以写上；每条评论都按时间排在进度条上。
+              </p>
+              <p data-lang="en">
+                Play the video and they come back as danmaku at their moments,
+                floating up in a corner or sliding across the picture, their
+                drawings held on the frame while they show. Sports coaches draw
+                on video and Bilibili's viewers write over it; here a Salmon Run
+                review has both, each at the moment it is about.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                一播放，它们就在各自的时刻化作弹幕回来，或者在角落里浮上来，或者从画面上横穿而过，画的圈和箭头也随弹幕留在画面上。体育教练会在录像上画线，B
+                站观众会在视频上发弹幕；在这里，鲑鱼跑的复盘两样都有，而且每一条都落在它说的那一刻。
+              </p>
+              <span class="fact"
+                ><span data-lang="en"
+                  >Rectangles, ellipses, arrows, free lines</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >方框、椭圆、箭头、随手画</span
+                ></span
+              >
+            </div>
+            <figure class="shot">
+              <div class="frame">
+                <img
+                  src="images/cuttlefish-review.webp"
+                  width="1840"
+                  height="1596"
+                  loading="lazy"
+                  alt="A Cuttlefish review of our own job, playing: a blue circle drawn round a Slammin' Lid's head and a yellow arrow toward the egg basket, three of the player's comments floating up as danmaku, and the comments' ticks on the scrubber under the picture"
+                />
+              </div>
+              <figcaption>
+                <span data-lang="en"
+                  >A review of our own job, playing: a circle round the Slammin'
+                  Lid's head and an arrow toward the basket, each drawn on the
+                  paused frame, and the comments of that moment floating up as
+                  danmaku.</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >复盘我们自己的一局，正在播放：暂停时画下的圈（圈住锅盖鱼顶上的头）和箭头（指向蛋筐），以及这一刻的几条评论化作弹幕浮上来。</span
+                >
+              </figcaption>
+            </figure>
           </div>
         </div>
       </section>
@@ -2450,19 +2510,24 @@
             </li>
             <li>
               <h3>
-                <span data-lang="en">A bot written by hand</span
-                ><span data-lang="zh" lang="zh-Hans">一个手写的 bot</span>
+                <span data-lang="en"
+                  >The Benchworker, a bot written by hand</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >手搓打工人：一个手写的 bot</span
+                >
               </h3>
               <p data-lang="en">
                 It reads the rows, foresees what will hit where, weighs every
                 move five seconds ahead and plays the pad. At the lowest hazard
-                it clears wave 1 in about nine jobs of ten; the
-                <a href="notes.html#a-bot">field notes</a> have the rest.
+                it clears wave 1 in about nine jobs of ten. The
+                <a href="notes.html#a-bot">field notes</a> have its numbers, and
+                <a href="story.html#ch-bot">Shift Log</a> how it was built.
               </p>
               <p data-lang="zh" lang="zh-Hans">
-                它读状态行，预见什么会在哪里打过来，把每个动作往后推演五秒，再去按手柄。在最低危险度下，它大约九成的打工能过第一波；其余的见<a
+                它读状态行，预见什么会在哪里打过来，把每个动作往后推演五秒，再去按手柄。在最低危险度下，它大约九成的打工能过第一波。数字见<a
                   href="notes.html#a-bot"
                   >实验手记</a
+                >，它是怎么做出来的，见<a href="story.html#ch-bot">打工日志</a
                 >。
               </p>
             </li>
@@ -2654,10 +2719,11 @@
                 ><span data-lang="en">Worked</span
                 ><span data-lang="zh" lang="zh-Hans">成了</span></span
               ><span data-lang="en"
-                >A hand-written bot clears wave 1 in about nine jobs of ten at
-                the lowest hazard.</span
+                >The Benchworker, our hand-written bot, clears wave 1 in about
+                nine jobs of ten at the lowest hazard.</span
               ><span data-lang="zh" lang="zh-Hans"
-                >手写 bot 在最低危险度下，大约九成的打工能过第一波。</span
+                >手搓打工人，我们手写的
+                bot，在最低危险度下大约九成的打工能过第一波。</span
               >
             </li>
             <li>
