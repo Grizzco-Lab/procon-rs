@@ -1,0 +1,10 @@
+[package]
+name = "grizzco-bot"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.104"
+gameplay-data = { version = "0.1.0", path = "../gameplay-data" }
+ink-map = { version = "0.1.0", path = "../ink-map" }
+serde_json = "1.0.154"
