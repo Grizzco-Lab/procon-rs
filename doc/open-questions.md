@@ -30,8 +30,9 @@ decision lives).
 
 ## Cuttlefish
 
-9. **Sources** to supply: the Overfishing wiki's address, the "Next Wave:
-   Overfishing Fundamentals" file, Lenny's repository.
+9. **Sources** to supply: the "Next Wave: Overfishing Fundamentals" file,
+   Lenny's repository. (The Overfishing Wiki's address came on 2026-10-19:
+   `cuttlefish ingest overfishing`, GLAB-47.)
 10. **Discord #vod-review**: the admins must agree to a bot
     (`DISCORD_BOT_TOKEN`) or provide exports. Anonymize author names?
 11. **Inkipedia**: its robots.txt blocks AI crawlers; ask its admins or use a
@@ -61,6 +62,15 @@ decision lives).
 
 20. **Deleting documents**: the crate can't delete a document yet, so the
     Knowledge tab has no delete. Add it?
+25. **The Overfishing Wiki's weight**: its pages weigh 1.0, as Inkipedia's,
+    though high-level players tested what they say (guides weigh 1.15).
+    Suggested: keep 1.0 until answers show its passages losing to weaker
+    sources.
+26. **The Overfishing Wiki's table of names** (他言語 用語辞典: Japanese,
+    English, Chinese and Korean names, some of them community names) is not
+    stored, since answers never cite name lists. Offer its Chinese and
+    English names to the slang suggestions for approval? Suggested: yes, as
+    pending suggestions only, never as official names.
 
 ## Predictor
 

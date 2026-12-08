@@ -12,6 +12,7 @@ cargo clippy --workspace --all-targets
 cargo fmt
 
 cargo run -p procon-proxy --example fake_proxy [port] [--still]  # synthetic controller, no Pi needed (default port 7331, replay on the next)
+cargo run -p procon-proxy --example emu_proxy [port]             # an emulator's controller: a uinput pad and a DSU server (tools/emulator)
 ./scripts/run.sh                       # Grizzco Lab with config.toml (builds -p grizzco-lab)
 ./scripts/deploy.sh [ssh-host]         # cross-compile, copy and restart the proxy on the Pi
 ./scripts/run-proxy.sh                 # build and run the proxy on the Pi itself
@@ -86,6 +87,7 @@ stays there), and `uv` rebuilds it when the Rust sources change.
 | `src/wake.rs` | USB remote wakeup on Home, through the DWC2 registers |
 | `src/priority.rs` | Real-time priority and optional CPU affinity |
 | `examples/fake_proxy.rs` | Streams a synthetic controller like the proxy (or one at rest, `--still`) and applies replayed actions |
+| `examples/emu_proxy/` | The proxy's link with an emulator as the console: actions go to a uinput pad (`uinput.rs`) and a DSU server for the gyro (`dsu.rs`), and stream back as frames; a person's real controller from a proxy's stream (`person.rs`) |
 | **`crates/procon-core/`** | **What the proxy and the lab share** |
 | `src/dump.rs` | `Dumper` trait, `AsyncDumper` (own thread), `FileDumper`, `MultiDumper` |
 | `src/stream.rs` | Frame link: `FrameStreamer` on the proxy, `receive_frames` in the lab |
@@ -100,7 +102,7 @@ stays there), and `uv` rebuilds it when the Rust sources change.
 | `src/studio/player.rs` | The Studio's Replay panel: plays actions to the replay port |
 | `src/studio/parser.rs`, `src/studio/keystate.rs` | Input reports parsed into buttons, sticks and IMU samples |
 | `src/studio/motion.rs` | Controller orientation from the IMU for Splatoon mode |
-| `src/studio/video.rs`, `src/studio/v4l2.rs` | ffmpeg capture: input list, grabber, preview and recording encoders; a YUYV capture card read directly (`v4l2.rs`) |
+| `src/studio/video.rs`, `src/studio/v4l2.rs`, `src/studio/frame_socket.rs`, `src/studio/console.rs` | ffmpeg capture: input list, grabber, preview and recording encoders; a YUYV capture card read directly (`v4l2.rs`), or a software console's frames from a Unix socket (`frame_socket.rs`), started and stopped from the page, with its desktop window and New job (`console.rs`) |
 | `src/studio/audio.rs` | Capture card sound from PulseAudio, for recordings |
 | `src/inspect.rs` | Inkspector backend: sessions, frames, labels, delays, technique markers (read, replace, every session's) |
 | `src/inspect/objects.rs` | Object labels of the Inkspector's labeling mode: `classes.json`, `<session>/<segment>.objects.jsonl`, atomic writes, Follow's write rules |
@@ -115,6 +117,7 @@ stays there), and `uv` rebuilds it when the Rust sources change.
 | `src/pipeline.rs` | Pipeline app backend: the experiment queue file (read, reordered under its lock, what each runner takes next), both machines (this host, and the win11 VM's GPU, CPU and memory from its runner's file) sampled on a thread, each entry's processes (with its main one), CPU, progress (ended, stalled) and what its log says it runs, the timeline |
 | `web/` | Dashboard page (`index.html`, `style.css`, `app.js`, `controller3d.js`, `player.js` the video player of the apps, `inspect.js`, `sketch.js` drawing layer, `label.js`, `cuttlefish.js`, `knowledge.js`, `translate.js`, `vision.js`, `predictor.js`, `pipeline.js`, `i18n.js` and `i18n-zh.js` for the language, `icons/` icon set and gallery), embedded into the binary |
 | **Libraries and CLIs** | |
+| `crates/frame-viewer` | The Studio's Open window: a software console's frame socket in a window on the desktop, the newest frame only, scaled by the GPU through SDL2 |
 | `crates/gameplay-data` | Recording format, alignment, labels, calibration, the camera turn from AgentZero's fits; Python bindings |
 | `crates/gameplay-vision` | Object detection (YOLOv8 in candle) and tracking on session video; object labels and prelabels; CLI `gameplay-vision` (see its README) |
 | `crates/cuttlefish` | AI reviewer backend and CLI `cuttlefish`: knowledge store (importers, inbox, name tables, assets, embeddings, search, glossary), `Reviewer` for the Anthropic API or the Claude Code CLI, and the knowledge tools the model looks the store up with on the CLI (`tools`, served as an MCP server by `mcp`; see its README) |
@@ -392,20 +395,40 @@ a job (`src/cuttlefish/answers.rs`: the work on a thread named for the exit,
 which the request queue asks again), so a minute of the model holds none of
 the page's connections, and the answer is the page's own request, never
 aborted by leaving the app. `Cuttlefish::video_context` extracts the frames
-with ffmpeg and picks the review's comments near them. On the Claude CLI
-backend the model then looks the knowledge up itself
-(`cuttlefish::review::chat_with_tools`): no excerpts go with the message;
-the lab serves the crate's knowledge tools (`cuttlefish::tools`: `search`,
-`open`, `pedia`, `thread`, `names`, a `Session` per answer over the loaded
-store, read-locked per call, with the corpus and the sessions' markers kept
-in `Knowledge`'s `Library`) on a socket in the run's private folder for the
-length of the answer, and the CLI starts this binary as `grizzco-lab mcp
---socket <path>` (`cuttlefish::mcp::relay`), their MCP server, with no other
-tool. The sources the tools show are numbered `S<n>` from the first id the
+with ffmpeg and picks the review's comments near them, and `add_hints`
+(`src/cuttlefish/hints.rs`) asks the Salmon Run detector for its boxes on
+those frames (each JPEG posted to `agentzero-detect-serve`'s
+`/detect/image`, while it runs and no session is being recorded). Before
+the answer, the scene call (`cuttlefish::scene`) writes down what the
+frames show as JSON (the HUD with where each value came from, the player,
+teammates, every Salmonid by its glossary id with where it is, what it does
+and its threat, the terrain, eggs on the ground, what it could not make
+out), with the moment block and the detector's boxes as hints; the answer
+gets the scene in a `<scene>` block and looks up what it names first. A
+`scene` in the request, one the player corrected on the page, goes in
+instead and skips the call; the answer carries the `scene` (and
+`scene_error` when the call failed), which the page shows folded under it
+(`web/scene.js`) and keeps with the message, with the player's later
+correction beside it. The model then
+looks the knowledge up itself (`cuttlefish::review::chat_with_tools`): no
+excerpts go with the message, only the crate's knowledge tools
+(`cuttlefish::tools`: `search`, `open`, `pedia`, `thread`, `names`, a
+`Session` per answer over the loaded store, read-locked per call, with the
+corpus and the sessions' markers kept in `Knowledge`'s `Library`). On the
+API they go with each request of the crate's tool loop
+(`cuttlefish::llm::Client::send_with_tools`), beside Anthropic's web search
+and web fetch, at `max` effort; on the Claude CLI the lab serves them on a
+socket in the run's private folder for the length of the answer, and the
+CLI starts this binary as `grizzco-lab mcp --socket <path>`
+(`cuttlefish::mcp::relay`), their MCP server, with no other tool. The sources the tools show are numbered `S<n>` from the first id the
 conversation has not cited, and the answer keeps every call (`lookups`,
-shown folded under it). On the API, `cuttlefish::review::chat` retrieves
-knowledge for the message plus the last user turns and sends it along. Both
-send the conversation with the frames and a JSON schema, and answer text
+shown folded under it, the web's searches and pages read among them), and
+what its calls of the API used and cost (`usage`, shown as a line beside
+it; every call is also logged to `usage.jsonl` in the local cache, which
+`GET knowledge/usage` sums per day). Without the tools (a CLI without the
+relay), `cuttlefish::review::chat` retrieves knowledge for the message plus
+the last user turns and sends it along. Both send the conversation with
+the frames and a JSON schema, and answer text
 (citing `[S1]`, naming moments as times), sources and timed comments. The
 page appends both turns to the review and saves it (Cuttlefish's turn even
 after the review was left), and adds his comments as its own.
@@ -453,8 +476,8 @@ question bank (`cuttlefish::questions`, `GET knowledge/questions`) feeds the
 chat's chips and the eval (`cuttlefish::deep_eval`: `POST knowledge/eval/deep`
 runs it as a job when the player starts it, `GET knowledge/eval[?file=]`
 lists and reads `<knowledge>/eval/deep-<date>.jsonl`, each answer with the
-backend, model and effort that gave it and, on the Claude CLI, what it
-looked up, `POST knowledge/eval/mark` records a
+backend, model and effort that gave it, what it looked up and, on the
+API, what it cost, `POST knowledge/eval/mark` records a
 verdict on the first answer or one asked again and the note made, `POST
 knowledge/eval/ask` asks a question again over the store as it is now, as a
 job the page asks `GET answer?job=` for). Imports use `cuttlefish::ingest`
@@ -579,23 +602,32 @@ seen + lead, the frame whose input they predict) and stored as a run
 the `Bot` does (the `Studio` holds it, beside the Replay panel's `Player`),
 only after `POST online/play` (a confirmation on the page each time, for a
 set time), writing each action to the replay port with `mix`, so a person
-corrects it live and it never pauses: the proxy ORs the buttons and takes
-each stick and the gyro from the controller while it is pushed past
+can step in at any moment: the proxy ORs the buttons and takes each stick
+and the gyro from the controller while it is pushed past
 `STICK_DEADZONE` (300 raw units from 2048, past where a resting stick reads
 its calibrated centre) or turned faster than `GYRO_DEADZONE_DPS` (10 °/s),
 else from the line (`crates/procon-core/src/replay.rs`; a person's turn replaces the bot's
 rather than adding to it, since both raw readings carry the controller's
 rest bias and a policy aiming by the picture would double a shared turn).
-Before a line goes out, a `Limiter` holds its buttons to the page's
-`Limits` (`src/predictor/online/limits.rs`, kept in the state file): the
+The bot reads the person's input off the proxy's frames by the same rule
+(a takeover: a button no line of the last 300 ms pressed, or a stick
+pushed past the deadzone or the gyro turning past its own, equal to no such
+line's; `stick_pushed` and `gyro_turning` in `replay.rs`), and while one
+lasts it writes the neutral line in place of each action, so none of its
+presses land over the person's, until 250 ms pass without their input;
+`agentzero.jsonl` keeps the policy's wish beside the line sent, and the
+bot's status says `taking_over` for the page's "You have control".
+Before a line of its own goes out, a `Limiter` holds its buttons to the
+page's `Limits` (`src/predictor/online/limits.rs`, kept in the state file): the
 d-pad and the special blocked unless unticked, Home and Capture never, and
 each button's presses at least `1 / max_hz` apart and `min_hold_ms` long
 (7.7 a second and 40 ms by default: 1.1 times the 7 a second a person keeps
 up; the module docs cite the tapping studies, the records and the owner's
-sessions); the stop's neutral line (buttons only, so mixed it is the
-controller alone) lets go at once. The bot is also a dumper of the proxy's
-frames, which measures a person tapping ZR (`Tapping`: 10 s from the first
-press, the fastest six in a row, 1.1 times that offered as the cap). A
+sessions); the neutral line (buttons only, so mixed it is the controller
+alone: the stop's, and a takeover's) lets go at once. The bot is also a
+dumper of the proxy's frames, which measures a person tapping ZR
+(`Tapping`: 10 s from the first press, the fastest six in a row, 1.1 times
+that offered as the cap). A
 watchdog thread ends sending at the time's end, when the policy stalls
 (500 ms), when no dashboard page has been connected for 5 s, when the Replay
 panel plays and when the proxy's frames stop; the lab's exit and Ctrl-C

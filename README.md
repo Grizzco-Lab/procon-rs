@@ -103,7 +103,10 @@ Without a Pi, `cargo run -p procon-proxy --example fake_proxy [port]
 down) and takes replayed actions on the next port; point `[proxy] address`
 at `localhost:7331` and `replay_address` at `localhost:7332`. Without a
 capture card, `[video] input` can be a video file, played in a loop as if
-live.
+live. With neither, an emulator can stand in for the console, the picture
+coming in through a Unix socket and the controller going out through a
+virtual pad and a DSU server, started and stopped from the Studio:
+[`tools/emulator`](tools/emulator/README.md).
 
 ## The dashboard
 
@@ -154,7 +157,8 @@ Studio's preview pauses, and each app stops its own work while hidden.
 
 - **Video**: the capture card, the screen or no video. The live preview is
   low-latency H.264 played by the browser, with its delay shown next to the
-  title; **Inputs** draws the sticks, pressed buttons and turn rates over it,
+  title, encoded only as large as the largest page showing it needs (a phone
+  gets less than a desktop's full screen); **Inputs** draws the sticks, pressed buttons and turn rates over it,
   delayed to match the picture. A capture card can only be opened by one
   program, so close OBS first. While the lab reads the card itself, the
   Studio's **Capture card** chip in the top bar tells how many frames the
@@ -309,7 +313,16 @@ in English and in Chinese, a Pedia entry, a #vod-review conversation, the
 passages he cites opened whole), and **What it looked up** (查了什么), folded
 under the answer, lists each search with its filters and how much it found,
 and each thing he opened; an answer of a minute or more never holds up the
-rest of the page. **With the video**
+rest of the page. About the video he first writes down what he sees (the
+HUD, you, your teammates, every Salmonid with what it does and how much of a
+threat it is, the terrain, eggs on the ground, what he could not make out),
+with the HUD reader and the Salmon Run detector's boxes as hints, and
+answers from that: **What Cuttlefish saw** (鱼干司令看到了什么), folded under
+the answer, shows it, so a wrong answer tells whether he missed something
+on screen or did not know what to do about it. **Correct the scene** fixes
+it (the HUD's numbers, each Salmonid, the rest as JSON); the correction is
+kept beside his own reading, and **Ask again with this scene** asks the
+question again with it. **With the video**
 chooses what a message takes along: the frames around the playhead (**this
 moment**), a **range**, or **no frames**; **Comment on this moment** sends a
 review request for the playhead. Beside the choice, the page estimates the
@@ -319,7 +332,7 @@ image tokens the message will send (about width × height / 750 per frame):
   second within ±1 s of it and one a second further out, each captioned with
   how far it is from the moment;
 - **a range** (at most 100 s): frames at the rate and height picked beside the
-  times (1 fps and 480p by default), placed where the picture changes (a
+  times (2 fps and 720p by default), placed where the picture changes (a
   cheap frame difference) and around wave starts and ends when the video has
   a wave table, fewer in calm stretches. A range longer than 20 s takes two
   calls: a sparse overview (0.5 fps, 360p) in which Cuttlefish picks up to
@@ -447,16 +460,28 @@ printf 'ANTHROPIC_API_KEY=%s\n' 'sk-ant-...' > ~/.config/procon/env
 chmod 600 ~/.config/procon/env
 ```
 
+With the key, Cuttlefish answers the chat and questions through the API at
+`max` effort (`[cuttlefish] effort`; the translator runs at `medium`, and
+the first look at a video's frames at `xhigh`, `[cuttlefish] scene_effort`): it
+looks things up in the knowledge store itself and, after the store, searches
+the web and reads pages (`[cuttlefish] web_search`, on by default), citing
+each web page it uses with its link. Under every answer a quiet line says
+what its calls of the API used and cost at list price (calls, tokens, the
+cached part, web searches), and the Knowledge view's **Model spending**
+sums it per day from this machine's log (`usage.jsonl` in
+`~/.cache/procon-cuttlefish`).
+
 Without a key, the lab can run the locally installed **Claude Code CLI**
 instead (`[cuttlefish] backend`: `auto` by default takes the API when the key
 is set, else `claude` on PATH; `api` or `claude-cli` force one). It runs
-`claude -p` headless with the same prompt, no tools and an empty working
-folder, on the account the CLI is logged in with: the answers use your Claude
-subscription and count against its usage limits. It is meant for personal
-testing on your own machine. The Knowledge view shows which backend answers
-(API, Claude subscription (CLI) or none), never a key. `model` names the
-chat's model, `translate_model` the translator's; unset, each backend uses its
-own default.
+`claude -p` headless with the same prompt, no tools but the knowledge
+store's and an empty working folder, on the account the CLI is logged in
+with: the answers use your Claude subscription and count against its usage
+limits. When the API cannot answer for want of credit or from overload,
+the CLI on PATH answers instead, and the answer says so. The Knowledge view
+shows which backend answers (API, Claude subscription (CLI) or none), never a
+key. `model` names the chat's model, `translate_model` the translator's;
+unset, each is `claude-opus-5-5`.
 
 Each review is a folder in `[cuttlefish] reviews`, `<id>/review.json`, with
 its video when the video belongs to it: a YouTube range is downloaded straight
@@ -551,9 +576,12 @@ left, what is there on the right:
   in any language, without a key (what the chat retrieves);
 - **What the store holds**: documents, chunks, glossary and digest counts,
   which model backend answers (the API or the Claude CLI; never a key's
-  value) and whether `DISCORD_BOT_TOKEN` is set, then documents by source and format, glossary terms by language
+  value), with its model and effort, and whether `DISCORD_BOT_TOKEN` is set,
+  then documents by source and format, glossary terms by language
   and the name tables they came from, assets by folder, the inbox and the
-  last imports with their reports; **Documents** (each can be deleted) and
+  last imports with their reports; **Model spending**, what the API's
+  calls used and cost each day (at list price, from this machine's log);
+  **Documents** (each can be deleted) and
   **Assets**, a browser of the imported images and icons with the names of
   the weapon or boss they show.
 
@@ -764,15 +792,35 @@ AgentZero whose `agentzero-play` has `--json`). Its view is
 - **Let AgentZero play…** (the live capture only, off by default) sends its
   actions to the Switch through the proxy's replay port, as the Replay panel
   does, after a confirmation every time and for the time chosen there (up to
-  10 minutes). They are mixed with the controller (`mix`) and AgentZero never
-  pauses for you, so you correct it live: your buttons add to its own, and a
-  stick you push past a small deadzone, or a turn faster than 10 °/s,
-  replaces its own while you do. **Stop bot**, a big red button over every
+  10 minutes). They are mixed with the controller (`mix`), so you can step
+  in at any moment: as soon as the lab sees your input over its own (a
+  button it did not press, a stick pushed past a small deadzone, a turn
+  faster than 10 °/s), it sends nothing of AgentZero's until you have let
+  go for a quarter of a second, so its shots and jumps never land over
+  yours and you have full control (**You have control** shows in the note
+  under the button, on the live picture and on Stop bot); then AgentZero
+  plays on by itself. A stick at rest or hands holding the controller still
+  never count. **Stop bot**, a big red button over every
   app while it plays, or Esc anywhere on the page ends it, as do the end of
   the time, Stop of the run, the Replay panel starting, the proxy's frames
   not reaching the lab, the policy going quiet for half a second and
   closing every dashboard page. A red frame marks it playing. Only in the
   practice area or a private job, with you at the console.
+- **How AgentZero follows its plans** (first under that button, shown as
+  soon as AgentZero online is chosen when its `agentzero-play` has
+  `--select`; kept with the dashboard's settings): a policy with plans (ev11
+  on) weighs a few plans of its stick and camera for the next two seconds at
+  every step, and this is how it picks one and keeps to it. **Commit to a
+  plan**, the default, is Bidirectional Decoding (`--select bid --soft-mask
+  0`): each step it takes the plan that best carries on the one it committed
+  to, which wavered two thirds less offline at the same score. **Smooth
+  between plans** (`--select argmax --soft-mask 30`) blends the last plan
+  into the best scored one over 30 frames, which scored best offline but
+  lags, and **Best plan each step (as before)** (`--select argmax
+  --soft-mask 0`) takes the best scored plan afresh every step. The choice
+  applies when AgentZero starts, shows in the run's line and in the note
+  under **Let AgentZero play…**, and goes into each play's record; a policy
+  without plans has none, and the choice greys out for it.
 - **What AgentZero may press** (under that button, and shown with **Record
   bot runs** as soon as AgentZero online is chosen, before it starts; kept
   with the dashboard's settings, held to in every line the lab sends): the
@@ -793,9 +841,12 @@ AgentZero whose `agentzero-play` has `--json`). Its view is
   as Record does, named `bot-<time>` beside your own: the video with sound,
   what reached the Switch in `controller.bin` (its actions mixed with your
   corrections), the policy's own actions in `agentzero.jsonl` and, in
-  `session.json`, `bot`: each play's checkpoint, limits, start and end and
-  why it ended, and every takeover, the moments your buttons, a stick pushed
-  past the deadzone or a turn showed over its own. A session being recorded
+  `session.json`, `bot`: each play's checkpoint, how it followed its plans
+  (`plan_choice`), limits, start and end and why it ended, and every
+  takeover, the moments your buttons, a stick pushed
+  past the deadzone or a turn showed over its own, while it sent nothing
+  (`agentzero.jsonl` keeps what it wanted then beside the neutral line
+  sent, so your corrections can be learnt from). A session being recorded
   takes the run instead. The link under the button opens it in the
   Inkspector. AgentZero's `agentzero-refresh` tags these sessions `bot` and
   never trains on them.
@@ -869,7 +920,23 @@ runs now, what waits and why, and what came out.
   one by its handle, or focus the handle and press ↑ ↓, to change what runs
   next: the order goes into the file as priorities, and agents take the top
   one that fits (`agentzero-queue next`). An entry whose run folder shows it
-  already ran moves to Results, marked as not yet updated in the file.
+  already ran moves to Results, marked as not yet updated in the file; one
+  paused part way stays here, with the step it stopped at.
+- **Pause and Start**, AgentZero's `agentzero-queue stop` and `launch`
+  (AgentZero's README has the details). **Pause** on a running card asks
+  first, since it ends the run's session, and says what it will do: a
+  trainer that saves on a STOP file (pixel_train, event_train) saves its
+  state at its next step and stops, here or on win11 through its runner;
+  anything else, such as the IDM labelling, is cancelled and goes on where
+  it left off next time. The entry then waits in the Queue, paused, with a
+  note of when and what it saved. **Start** on a waiting entry with a
+  command runs it on its own machine from its save: here as a systemd user
+  unit at a low priority (nice 19, the idle CPU and I/O classes, the first
+  the kernel kills when memory runs out), on win11 as a request its runner
+  takes at its next look even while it holds new work back, for exactly
+  that entry. It is refused, with the reason on the entry, while the
+  Studio records, while the storage guard holds, while it runs, while it
+  waits for another entry, and when it has nothing to resume from.
 - **Results** and **History**: what came out, newest first, each with its
   conclusion and next step; open a result for its question, loss curve and
   log.
@@ -901,7 +968,7 @@ prefix's folder must exist. Before a recording day, go through
 | `controller.bin` | 80-byte frames, little endian: Unix ms on the Pi (u64), report size (u8, 0 for a heartbeat), sequence number (u32), µs from the proxy reading the report to the Switch taking it (u16, 0 if unknown), 1 padding byte, the 64-byte HID report |
 | `video-01.mkv`, `video-02.mkv`, … | One file per stretch between pauses: constant-rate H.264 with a keyframe every second, plus an Opus sound track (48 kHz stereo) when "Record sound" is on |
 | `session.json` | Start/stop times, the proxy's address and clock offset, frame and dropped-frame counts, the video input, size and frame rate, each file's first-frame time (`start_unix_ms`, and `audio_start_unix_ms` with sound), `game_settings`, each file's `capture` when the lab read the capture card itself (`{frames, corrupted, dropped}`: the frames the card sent while it recorded, the corrupted or short ones skipped and those its driver dropped; the frame before stands in for each) and, if any were marked, `markers`: `[{kind: "technique", label, term?, t_start_ms, t_end_ms, created_ms}]` in PC Unix ms (the controller frames' clock); after a bot run, `bot`: `{own_session, log, plays: [{checkpoint, cpu, limits, seconds, start_ms, end_ms, ended, sent}], takeovers: [{t_start_ms, t_end_ms, channels, buttons}]}` in the same clock |
-| `agentzero.jsonl` | Bot runs only: one line per action of the policy, with `t_ms` (PC Unix ms), the frame it saw (`seen`, `captured_ms`), `buttons` and `button_probs`, the sticks and gyro it wanted (`send`) and the line `sent` after the limits (null while it only watched) |
+| `agentzero.jsonl` | Bot runs only: one line per action of the policy, with `t_ms` (PC Unix ms), the frame it saw (`seen`, `captured_ms`), `buttons` and `button_probs`, the sticks and gyro it wanted (`send`), the line `sent` (after the limits; the neutral line while you took over; null while it only watched) and `takeover` (whether you had control) |
 
 To line them up on the PC's clock:
 
@@ -956,9 +1023,9 @@ Both programs take `--config <path>`.
 | `[proxy]` | `address` (the Pi's stream port) and `replay_address` (its replay port) |
 | `[web]` | Dashboard `port`, and `allowed_hosts`: host names besides `localhost` and IP addresses it answers to (see [Remote access](#remote-access)) |
 | `[recording]` | Default path `prefix` until one is set on the dashboard |
-| `[video]` | First `input` (`"screen"`, `/dev/video0`, a video file played in a loop as if live, or `""`), capture `fps`, `v4l2_args`, recorded size and rate, ffmpeg `encoder` and `preview_encoder` options, `audio_input` (a PulseAudio source, `pactl list short sources`) and `audio_offset_ms` |
+| `[video]` | First `input` (`"screen"`, `/dev/video0`, a video file played in a loop as if live, `"frames:<path>"` for a software console's Unix socket, or `""`), `frame_socket` (the path of a software console's socket, which the Studio then offers as an input) and `console_command` (what the Studio's Start console runs: [`tools/emulator`](tools/emulator/README.md)), `window_command` and `window_display` (the Studio's Open window, the game on this machine's desktop with no encoder in the way), `new_job_command` (the Studio's New job), capture `fps`, `v4l2_args`, recorded size and rate, ffmpeg `encoder` and `preview_encoder` options, `audio_input` (a PulseAudio source, `pactl list short sources`) and `audio_offset_ms` |
 | `[inspect]` | Optional: the Inkspector's `root` (folder of session folders), `calibration` (default `../AgentZero/calibration.json`; AgentZero's `sessions.json` beside it gives the camera turn fits) `annotations` (object labels, default `Annotations` next to the root), `tracker` (Follow's tracker, default `http://127.0.0.1:7340`), `tracker_command` and `tracker_dir` (what Start tracker runs, default `uv run agentzero-track-serve --port <port>` in `../AgentZero`); relative paths start at the config's folder |
-| `[cuttlefish]` | Optional: `reviews` (one folder per review with its video, and the translator's `translations.jsonl`; default `Reviews` next to the root), `knowledge` (the knowledge store with its `inbox/`, default `Knowledge` next to the root), `backend` (`auto`, `api` or `claude-cli`), `model` and `translate_model` |
+| `[cuttlefish]` | Optional: `reviews` (one folder per review with its video, and the translator's `translations.jsonl`; default `Reviews` next to the root), `knowledge` (the knowledge store with its `inbox/`, default `Knowledge` next to the root), `backend` (`auto`, `api` or `claude-cli`), `model` and `translate_model`, `effort` (the chat's and questions', default `max`), `scene_effort` (the first look at a video's frames before an answer, default `high`) and `web_search` (default on) |
 | `[vision]` | Optional: `results` (default `Vision` next to the root), `size` (COCO model first chosen: `n`, `s` or `m`), `weights` + `classes` + `weights_size` (your own model), `confidence` (0.25), `detector` (the Salmon Run detector, default `http://127.0.0.1:7341`), `detector_command` and `detector_dir` (what Start detector runs, default `uv run agentzero-detect-serve --port <port>` in `../AgentZero`) |
 | `[predictor]` | Optional: `agentzero` (the AgentZero folder, default `../AgentZero`) and `results` (stored predictions, default `Predictions` next to the root) |
 | `[pipeline]` | Optional: `queue` (the experiment queue agents keep, default `runs/queue.json` in `[predictor] agentzero`), `storage_host` (the Proxmox host whose ZFS pools are watched over ssh, default `pve`, `""` for none) and `storage_command` (what runs there, default `zpool list -Hp -o name,size,alloc,free,cap,frag`) |
