@@ -616,8 +616,8 @@ YOLOv8 in candle):
   A link opens the frame in the Inkspector's Label mode.
 
 **Salmon Run detector (AgentZero)** in the model list is our own detector
-(D-FINE-S trained on the frames labeled in the Inkspector, see AgentZero's
-README), served by AgentZero's `agentzero-detect-serve` (port 7341,
+(D-FINE-X trained on the frames labeled in the Inkspector, see AgentZero's
+`doc/detector.md`), served by AgentZero's `agentzero-detect-serve` (port 7341,
 `[vision] detector`). Choosing it shows a card with its state: when it does
 not answer, the command to start it and **Start detector**, which runs
 `[vision] detector_command` (default `uv run agentzero-detect-serve --port
@@ -783,7 +783,7 @@ runs now, what waits and why, and what came out.
 
 - **The queue** is a file the agents keep, not code: AgentZero's
   `runs/queue.json` (`[pipeline] queue`), written with `agentzero-queue`
-  (AgentZero's README has the format and the helper). Each entry is one step
+  (AgentZero's `doc/queue.md` has the format and the helper). Each entry is one step
   of an experiment: what runs, the question it answers, its status (queued,
   running, done, failed or paused), its processes, run folder and log, and
   once it is over a one-line result and the next step.
@@ -847,7 +847,7 @@ runs now, what waits and why, and what came out.
   already ran moves to Results, marked as not yet updated in the file; one
   paused part way stays here, with the step it stopped at.
 - **Pause and Start**, AgentZero's `agentzero-queue stop` and `launch`
-  (AgentZero's README has the details). **Pause** on a running card asks
+  (AgentZero's `doc/queue.md` has the details). **Pause** on a running card asks
   first, since it ends the run's session, and says what it will do: a
   trainer that saves on a STOP file (pixel_train, event_train) saves its
   state at its next step and stops, here or on the VM through its runner;

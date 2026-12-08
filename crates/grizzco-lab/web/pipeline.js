@@ -1,6 +1,6 @@
 // Pipeline app: the GPUs and the experiment queue, live. The queue is a
 // file the agents keep, AgentZero's runs/queue.json (agentzero-queue writes
-// it; AgentZero's README has the format): what runs, what waits in the order
+// it; AgentZero's doc/queue.md has the format): what runs, what waits in the order
 // it runs, why each entry runs (the question it answers) and what came out.
 // Two GPUs take its entries: this host's (Linux) and the win11 VM's, whose
 // runner (agentzero-win11 run) runs the entries it takes there (host: win11)
