@@ -6,188 +6,146 @@
     <title>Shift Log</title>
     <meta
       name="description"
-      content="The story of procon-rs and AgentZero: a Salmon Run bot taught by its player's own play, told chapter by chapter with the numbers."
+      content="The story of Grizzco Lab and AgentZero, chapter by chapter with the numbers: a recording studio for Salmon Run, a model that reads the player's hands off the screen, policies that copied instead of playing, the real game offline, and a bot written by hand."
     />
+    <meta name="color-scheme" content="light dark" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Grizzco Lab" />
+    <meta property="og:title" content="Shift Log" />
+    <meta
+      property="og:description"
+      content="The story of Grizzco Lab and AgentZero, from a controller on a desk to a bot written by hand, with the numbers and the roads that led nowhere."
+    />
+    <meta
+      property="og:url"
+      content="https://article.cjr.host/grizzco-lab/story.html"
+    />
+    <meta
+      property="og:image"
+      content="https://article.cjr.host/grizzco-lab/images/social.png"
+    />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="images/icon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- The site's faces; IBM Plex and Familjen Grotesk are the scenes' -->
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Literata:opsz,wght@7..72,400..700&family=Source+Sans+3:wght@400..700&display=swap"
+    />
+    <link rel="stylesheet" href="site.css" />
     <script>
-      // The chosen language before the first paint (English by default)
-      try {
-        if (localStorage.getItem("procon-story-lang") === "zh") {
+      // The theme and language before the first paint (English by default)
+      (function () {
+        var theme = null,
+          lang = null;
+        try {
+          theme = localStorage.getItem("grizzco-docs-theme");
+          lang = localStorage.getItem("procon-story-lang");
+        } catch (e) {}
+        if (!theme)
+          theme = matchMedia("(prefers-color-scheme: dark)").matches
+            ? "night"
+            : "paper";
+        document.documentElement.dataset.theme = theme;
+        if (lang === "zh") {
           document.documentElement.dataset.show = "zh";
           document.documentElement.lang = "zh-Hans";
         }
-      } catch {
-        // No storage: English
-      }
+      })();
     </script>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap"
-    />
+    <script src="site.js" defer></script>
     <style>
+      /* The story on the site's paper: site.css gives the five themes, the
+         type and the top bar; these are the story's own parts, its names
+         for the site's tokens, and the few site rules it sets back. */
       :root {
-        color-scheme: light;
-        --paper: #f2f3f5;
-        --surface: #ffffff;
-        --ink: #15171c;
-        --ink-2: #4a4f59;
-        --ink-3: #6c727e;
-        --line: #d9dce2;
-        --code-bg: #e8eaee;
-        --red: #e8323f;
-        --blue: #0aa5c2;
-        --link: #06708a;
-        --egg: #f2b632;
-        --egg-ink: #8a5a00;
-        --night: rgba(21, 23, 28, 0.045);
-        --c-you: #2a78d6;
-        --c-policy: #eb6834;
-        --c-idm: #1baf7a;
+        --paper: var(--bg);
+        --surface: var(--card);
+        --ink-3: var(--muted);
+        --line: var(--rule);
+        --red: var(--no);
+        --blue: var(--c1);
+        --egg: var(--gold);
+        --egg-ink: var(--gold);
+        --night: color-mix(in srgb, var(--ink) 5%, transparent);
+        --c-you: var(--c1);
+        --c-policy: var(--c2);
+        --c-idm: var(--c3);
         --c-idm-soft: #8fd6bb;
-        --c-base: #a3a8b1;
-        --grid: #e4e6ea;
-        --axis: #c3c7cf;
+        --c-base: #a99e91;
         --usb: #c98a12;
         --hdmi: #6b5bd6;
         --net: #2f9e5a;
-        --tk-k: #cf222e;
-        --tk-f: #8250df;
-        --tk-s: #0a3069;
-        --tk-n: #0550ae;
-        --tk-c: #6e7781;
-        --cjk:
-          "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
-          "Noto Sans CJK SC", "Source Han Sans SC", "Noto Sans SC",
-          "WenQuanYi Micro Hei";
-        --display:
-          "Familjen Grotesk", var(--cjk), "Helvetica Neue", Arial, sans-serif;
-        --body:
-          "IBM Plex Sans", var(--cjk), system-ui, -apple-system, "Segoe UI",
-          sans-serif;
-        --mono: "IBM Plex Mono", ui-monospace, Menlo, var(--cjk), monospace;
+        --tk-k: #b0302b;
+        --tk-f: #7a46c4;
+        --tk-s: #1f5a8a;
+        --tk-n: #8a4b00;
+        --tk-c: var(--muted);
+        --display: var(--font-read);
+        --body: var(--font-ui);
+        --mono: var(--font-mono);
       }
-      @media (prefers-color-scheme: dark) {
-        :root:not([data-theme="light"]) {
-          color-scheme: dark;
-          --paper: #101217;
-          --surface: #181b22;
-          --ink: #e9ebf0;
-          --ink-2: #b3b8c2;
-          --ink-3: #8b919c;
-          --line: #2a2e37;
-          --code-bg: #1d2129;
-          --red: #ff5a66;
-          --blue: #2cc4e0;
-          --link: #45cde6;
-          --egg: #f2b632;
-          --egg-ink: #f2b632;
-          --night: rgba(255, 255, 255, 0.03);
-          --c-you: #3987e5;
-          --c-policy: #d95926;
-          --c-idm: #199e70;
-          --c-idm-soft: #2f6b58;
-          --c-base: #5f6570;
-          --grid: #252932;
-          --axis: #3a404b;
-          --usb: #e6a93a;
-          --hdmi: #9588ff;
-          --net: #4cc27a;
-          --tk-k: #ff7b72;
-          --tk-f: #d2a8ff;
-          --tk-s: #a5d6ff;
-          --tk-n: #79c0ff;
-          --tk-c: #8b949e;
-        }
-      }
-      :root[data-theme="dark"] {
-        color-scheme: dark;
-        --paper: #101217;
-        --surface: #181b22;
-        --ink: #e9ebf0;
-        --ink-2: #b3b8c2;
-        --ink-3: #8b919c;
-        --line: #2a2e37;
-        --code-bg: #1d2129;
-        --red: #ff5a66;
-        --blue: #2cc4e0;
-        --link: #45cde6;
-        --egg: #f2b632;
-        --egg-ink: #f2b632;
-        --night: rgba(255, 255, 255, 0.03);
-        --c-you: #3987e5;
-        --c-policy: #d95926;
-        --c-idm: #199e70;
+      :root[data-theme="night"],
+      :root[data-theme="grizzco"] {
         --c-idm-soft: #2f6b58;
-        --c-base: #5f6570;
-        --grid: #252932;
-        --axis: #3a404b;
+        --c-base: #6f675e;
         --usb: #e6a93a;
         --hdmi: #9588ff;
         --net: #4cc27a;
-        --tk-k: #ff7b72;
+        --tk-k: #ff8b7e;
         --tk-f: #d2a8ff;
         --tk-s: #a5d6ff;
-        --tk-n: #79c0ff;
-        --tk-c: #8b949e;
+        --tk-n: #f0c35a;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme]) {
+          --c-idm-soft: #2f6b58;
+          --c-base: #6f675e;
+          --usb: #e6a93a;
+          --hdmi: #9588ff;
+          --net: #4cc27a;
+          --tk-k: #ff8b7e;
+          --tk-f: #d2a8ff;
+          --tk-s: #a5d6ff;
+          --tk-n: #f0c35a;
+        }
       }
 
-      /* One language at a time; the other waits in the markup */
-      :root:not([data-show="zh"]) [data-lang="zh"],
-      :root[data-show="zh"] [data-lang="en"] {
-        display: none !important;
-      }
-
-      * {
-        box-sizing: border-box;
-      }
       [hidden] {
         display: none !important;
       }
-      html {
-        scroll-padding-top: 72px;
-      }
       body {
-        margin: 0;
-        background: var(--paper);
-        color: var(--ink);
-        font: 17px/1.72 var(--body);
-        padding-inline: 20px;
-        padding-block: 0 80px;
+        font-family: var(--font-read);
+        font-size: var(--fs);
+        line-height: 1.7;
         overflow-x: hidden;
       }
       :root[data-show="zh"] body {
         line-height: 1.86;
       }
-      a {
-        color: var(--link);
-        text-underline-offset: 3px;
-        text-decoration-thickness: 1px;
+      /* Site rules the story's own parts set back */
+      main > section {
+        padding-block: 0;
       }
-      a:hover {
-        text-decoration-thickness: 2px;
-      }
-      :focus-visible {
-        outline: 2px solid var(--blue);
-        outline-offset: 3px;
-        border-radius: 4px;
+      figure > figcaption {
+        margin-top: 0;
       }
       h1,
       h2,
       h3 {
-        font-family: var(--display);
-        text-wrap: balance;
-        margin: 0;
-        line-height: 1.12;
+        line-height: 1.14;
       }
       h2 {
-        font-size: clamp(28px, 4.2vw, 42px);
-        font-weight: 700;
-        letter-spacing: -0.02em;
+        font-size: clamp(28px, 3.4vw, 40px);
       }
       h3 {
+        font-family: var(--font-ui);
         font-size: 20px;
         font-weight: 700;
+        letter-spacing: 0;
       }
       p {
         margin: 0;
@@ -195,90 +153,32 @@
       code,
       .mono {
         font-family: var(--mono);
-        font-size: 0.86em;
+        font-size: 0.84em;
       }
       :not(pre) > code {
-        background: var(--code-bg);
-        padding: 1px 5px;
-        border-radius: 4px;
         overflow-wrap: anywhere;
       }
       .eyebrow {
-        font: 500 12px/1.4 var(--mono);
-        letter-spacing: 0.12em;
+        margin: 0;
+        color: var(--link);
+        font: 650 var(--fs-xs) / 1.4 var(--font-ui);
+        letter-spacing: 0.06em;
         text-transform: uppercase;
-        color: var(--ink-3);
       }
-
-      /* The bar with the language switch */
-      .topbar {
-        position: sticky;
-        top: 0;
-        z-index: 20;
-        margin-inline: -20px;
-        padding: 10px 20px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        background: color-mix(in srgb, var(--paper) 88%, transparent);
-        backdrop-filter: blur(10px);
-        border-bottom: 1px solid var(--line);
-      }
-      .topbar .mark {
-        font: 700 16px/1 var(--display);
-        color: var(--ink);
-        text-decoration: none;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-      }
-      .topbar .mark svg {
-        flex: none;
-      }
-      .topbar nav {
-        display: flex;
-        align-items: center;
-        gap: 14px;
-        font-size: 14px;
-      }
-      .topbar nav a {
-        color: var(--ink-2);
-        text-decoration: none;
-      }
-      .topbar nav a:hover {
-        color: var(--ink);
-      }
-      .seg {
-        display: inline-flex;
-        border: 1px solid var(--line);
-        border-radius: 999px;
-        padding: 2px;
-        background: var(--surface);
-      }
-      .seg button {
-        font: 500 13px/1 var(--body);
-        color: var(--ink-2);
-        background: none;
-        border: 0;
-        border-radius: 999px;
-        padding: 6px 12px;
-        cursor: pointer;
-      }
-      .seg button[aria-pressed="true"] {
-        background: var(--ink);
-        color: var(--paper);
+      :root[data-show="zh"] .eyebrow {
+        letter-spacing: 0.12em;
       }
 
       /* Page frame */
       main {
-        max-width: 1120px;
-        margin: 0 auto;
+        width: min(1120px, 100% - 2 * var(--gutter));
+        margin-inline: auto;
+        padding-bottom: 24px;
       }
       .prose,
       .ch-head,
       .hero-text {
-        max-width: 680px;
+        max-width: var(--read);
       }
       .prose {
         display: flow-root;
@@ -289,9 +189,16 @@
       .prose h3 {
         margin-top: 1.8em;
       }
+      .prose ul,
+      .prose ol {
+        padding-left: 1.3em;
+      }
+      .prose li + li {
+        margin-top: 0.45em;
+      }
       .lede {
-        font-size: 20px;
-        line-height: 1.6;
+        font-size: clamp(19px, 1.7vw, 21px);
+        line-height: 1.58;
         color: var(--ink-2);
       }
 
@@ -299,27 +206,28 @@
       .hero {
         padding-block: 64px 24px;
         display: grid;
-        gap: 22px;
+        gap: 24px;
       }
       .hero h1 {
-        font-size: clamp(56px, 10vw, 112px);
-        font-weight: 700;
-        letter-spacing: -0.04em;
-        line-height: 0.95;
+        margin: 0;
+        font-size: clamp(48px, 8vw, 92px);
+        font-weight: 600;
+        letter-spacing: -0.025em;
+        line-height: 1;
       }
       .hero h1 .l {
-        color: var(--blue);
+        color: var(--accent);
       }
       .hero h1 .r {
-        color: var(--red);
+        color: var(--gold);
       }
       .facts {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
         gap: 1px;
-        background: var(--line);
-        border: 1px solid var(--line);
-        border-radius: 12px;
+        background: var(--rule);
+        border: 1px solid var(--rule);
+        border-radius: var(--radius);
         overflow: hidden;
         margin: 8px 0 0;
       }
@@ -331,14 +239,117 @@
         align-content: start;
       }
       .facts dt {
-        font: 600 22px/1.2 var(--display);
+        font: 700 22px/1.2 var(--font-ui);
         letter-spacing: -0.01em;
       }
       .facts dd {
         margin: 0;
-        font-size: 13.5px;
-        line-height: 1.45;
+        font: 14px/1.45 var(--font-ui);
         color: var(--ink-2);
+      }
+
+      /* The milestones, in the order the work went */
+      .road {
+        display: grid;
+        gap: 14px;
+      }
+      .road ol {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 26px 22px;
+      }
+      .road li {
+        position: relative;
+        min-width: 0;
+      }
+      .road a {
+        display: grid;
+        align-content: start;
+        gap: 4px;
+        height: 100%;
+        padding-top: 18px;
+        border-top: 2px solid var(--rule-strong);
+        color: inherit;
+        text-decoration: none;
+      }
+      .road a::before {
+        content: "";
+        position: absolute;
+        top: -6px;
+        left: 0;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--bg);
+        border: 2px solid var(--accent);
+      }
+      .road li.last a::before {
+        background: var(--accent);
+      }
+      .road .when {
+        color: var(--muted);
+        font: 500 12.5px/1.4 var(--mono);
+      }
+      .road .what {
+        color: var(--ink);
+        font: 700 var(--fs-s) / 1.3 var(--font-ui);
+      }
+      .road a:hover .what {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .road .say {
+        color: var(--ink-2);
+        font: 14.5px/1.45 var(--font-ui);
+      }
+      :root[data-show="zh"] .road .say {
+        line-height: 1.6;
+      }
+      .road .num {
+        margin-top: 6px;
+        color: var(--ink);
+        font: 700 22px/1.15 var(--font-ui);
+        letter-spacing: -0.01em;
+      }
+      .road .num small {
+        display: block;
+        margin-top: 2px;
+        color: var(--muted);
+        font: 500 13px/1.35 var(--font-ui);
+        letter-spacing: 0;
+      }
+      @media (max-width: 1080px) {
+        .road ol {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+      @media (max-width: 700px) {
+        .road ol {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 22px 18px;
+        }
+      }
+      /* On a phone, one line down the side */
+      @media (max-width: 480px) {
+        .road ol {
+          grid-template-columns: 1fr;
+          gap: 0;
+        }
+        .road a {
+          padding: 0 0 20px 22px;
+          border-top: 0;
+          border-left: 2px solid var(--rule-strong);
+        }
+        .road li:last-child a {
+          border-left-color: transparent;
+        }
+        .road a::before {
+          top: 2px;
+          left: -6px;
+        }
       }
 
       .sprite {
@@ -364,6 +375,11 @@
       }
 
       /* Contents */
+      #contents {
+        display: grid;
+        gap: 14px;
+        padding-top: 24px;
+      }
       .contents {
         list-style: none;
         padding: 0;
@@ -371,14 +387,13 @@
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
         gap: 0 28px;
-        counter-reset: none;
       }
       .contents a {
         display: grid;
         grid-template-columns: 34px 1fr;
         gap: 2px 8px;
         padding: 10px 0;
-        border-top: 1px solid var(--line);
+        border-top: 1px solid var(--rule);
         color: var(--ink);
         text-decoration: none;
       }
@@ -388,27 +403,26 @@
       }
       .contents .n {
         font: 500 13px/1.6 var(--mono);
-        color: var(--ink-3);
+        color: var(--muted);
         grid-row: span 2;
       }
       .contents .t {
-        font-weight: 600;
-        line-height: 1.35;
+        font: 650 var(--fs-s) / 1.35 var(--font-ui);
       }
       .contents .d {
         font: 12px/1.4 var(--mono);
-        color: var(--ink-3);
+        color: var(--muted);
       }
       .after-contents {
         margin-top: 12px;
         padding-top: 12px;
-        border-top: 1px solid var(--line);
-        font-size: 14px;
+        border-top: 1px solid var(--rule);
+        font: var(--fs-xs) / 1.5 var(--font-ui);
       }
 
       /* Chapters */
       .chapter {
-        padding-top: 88px;
+        padding-top: 96px;
         display: grid;
         gap: 28px;
       }
@@ -418,7 +432,7 @@
       }
       .ch-meta {
         font: 500 12.5px/1.5 var(--mono);
-        color: var(--ink-3);
+        color: var(--muted);
         display: flex;
         flex-wrap: wrap;
         gap: 4px 14px;
@@ -426,32 +440,35 @@
       }
       .ch-no {
         font: 700 13px/1 var(--mono);
-        color: var(--ink);
-        border: 1.5px solid var(--ink);
+        color: var(--accent-ink);
+        background: var(--accent);
         border-radius: 6px;
-        padding: 3px 6px;
+        padding: 4px 7px;
       }
       .ch-meta a {
-        color: var(--ink-3);
+        color: var(--muted);
       }
       .pill {
-        font: 500 11.5px/1 var(--mono);
-        letter-spacing: 0.06em;
+        font: 600 12px/1 var(--font-ui);
+        letter-spacing: 0.04em;
         text-transform: uppercase;
         padding: 4px 8px;
         border-radius: 999px;
-        border: 1px solid var(--egg);
-        color: var(--egg-ink);
+        border: 1px solid var(--gold);
+        color: var(--open);
         white-space: nowrap;
       }
 
       /* Margin notes: where an idea came from, dead ends, decisions */
       .note {
-        font-size: 14.5px;
-        line-height: 1.58;
+        margin: 0;
+        padding: 10px 0 0;
+        border: 0;
+        border-top: 2px solid var(--rule-strong);
+        border-radius: 0;
+        background: none;
+        font: 15px/1.55 var(--font-ui);
         color: var(--ink-2);
-        border-top: 2px solid var(--line);
-        padding-top: 10px;
       }
       :root[data-show="zh"] .note {
         line-height: 1.75;
@@ -460,10 +477,10 @@
         display: flex;
         align-items: center;
         gap: 8px;
-        font: 500 11px/1.4 var(--mono);
-        letter-spacing: 0.12em;
+        font: 600 12px/1.4 var(--font-ui);
+        letter-spacing: 0.08em;
         text-transform: uppercase;
-        color: var(--ink-3);
+        color: var(--muted);
         margin-bottom: 4px;
       }
       .note .tag::before {
@@ -471,21 +488,21 @@
         width: 9px;
         height: 9px;
         border-radius: 50%;
-        background: var(--tag, var(--ink-3));
+        background: var(--tag, var(--muted));
         flex: none;
       }
       .note.idea {
-        --tag: var(--egg);
-        border-top-color: var(--egg);
+        --tag: var(--gold);
+        border-top-color: var(--gold);
       }
       .note.deadend {
-        --tag: var(--red);
+        --tag: var(--no);
       }
       .note.decision {
-        --tag: var(--blue);
+        --tag: var(--c1);
       }
       .note.measured {
-        --tag: var(--ink-3);
+        --tag: var(--muted);
       }
       @media (min-width: 1180px) {
         .prose .note {
@@ -497,7 +514,7 @@
       }
       .delta {
         font-family: var(--mono);
-        font-size: 0.86em;
+        font-size: 0.84em;
         white-space: nowrap;
         background: var(--code-bg);
         padding: 1px 6px;
@@ -506,7 +523,7 @@
       blockquote {
         margin: 0;
         padding-left: 18px;
-        border-left: 3px solid var(--egg);
+        border-left: 3px solid var(--gold);
         color: var(--ink-2);
         font-style: italic;
       }
@@ -522,9 +539,8 @@
         min-width: 0;
       }
       figcaption {
-        font-size: 14px;
-        line-height: 1.55;
-        color: var(--ink-3);
+        font: var(--fs-xs) / 1.55 var(--font-ui);
+        color: var(--muted);
         max-width: 760px;
       }
       :root[data-show="zh"] figcaption {
@@ -532,7 +548,7 @@
       }
       figcaption b {
         color: var(--ink-2);
-        font-weight: 600;
+        font-weight: 650;
       }
       .wide {
         max-width: 1040px;
@@ -540,6 +556,9 @@
       .scroll {
         overflow-x: auto;
         -webkit-overflow-scrolling: touch;
+      }
+      figure.shot .frame img {
+        width: 100%;
       }
       .diagram svg {
         display: block;
@@ -551,7 +570,7 @@
         fill: var(--ink);
       }
       .diagram .t-name {
-        font: 700 15px var(--display);
+        font: 700 15px var(--body);
       }
       .diagram .t-sub {
         font-size: 12.5px;
@@ -567,7 +586,7 @@
       }
       .diagram .box {
         fill: var(--surface);
-        stroke: var(--line);
+        stroke: var(--rule-strong);
         stroke-width: 1.5;
       }
       .diagram .box-dark {
@@ -616,7 +635,7 @@
       }
       .diagram .flow {
         stroke-dasharray: 3 11;
-        animation: flow 1.4s linear infinite;
+        animation: story-flow 1.4s linear infinite;
       }
       .diagram .arrowhead {
         fill: currentColor;
@@ -629,7 +648,7 @@
         font: 500 11.5px var(--mono);
         fill: var(--red);
       }
-      @keyframes flow {
+      @keyframes story-flow {
         to {
           stroke-dashoffset: -28;
         }
@@ -645,10 +664,10 @@
         position: relative;
         aspect-ratio: 16 / 9;
         max-width: 100%;
-        border-radius: 12px;
+        border-radius: var(--radius);
         overflow: hidden;
         background: #101318;
-        box-shadow: 0 18px 40px rgba(10, 12, 16, 0.16);
+        box-shadow: var(--shadow);
       }
       .scene video,
       .scene canvas {
@@ -661,8 +680,12 @@
         flex-wrap: wrap;
         align-items: center;
         gap: 10px 16px;
-        font-size: 13px;
-        color: var(--ink-3);
+        font: var(--fs-xs) / 1.4 var(--font-ui);
+        color: var(--muted);
+      }
+      .scene-bar .seg button {
+        min-width: 0;
+        padding: 0 12px;
       }
       .live-controls {
         display: flex;
@@ -674,15 +697,16 @@
       .live-controls input[type="range"] {
         flex: 1;
         min-width: 0;
-        accent-color: var(--c-idm);
+        accent-color: var(--accent);
       }
       .live-controls .play {
-        font: 500 13px/1 var(--body);
+        height: var(--control);
+        padding: 0 14px;
+        border: 1px solid var(--rule-strong);
+        border-radius: 10px;
+        background: var(--card);
         color: var(--ink);
-        background: var(--surface);
-        border: 1px solid var(--line);
-        border-radius: 999px;
-        padding: 6px 12px;
+        font: 600 var(--fs-xs) / 1 var(--font-ui);
         cursor: pointer;
       }
       .live-controls .play[aria-pressed="true"] .when-paused,
@@ -700,17 +724,20 @@
       .chart {
         width: 100%;
         min-height: 60px;
+        margin: 0;
+        padding: 0;
       }
       .chart svg {
         display: block;
         overflow: visible;
+        font-family: var(--body);
       }
       .chart .t-axis {
         font: 11.5px var(--mono);
         fill: var(--ink-3);
       }
       .chart .t-label {
-        font: 500 13px var(--body);
+        font: 600 13.5px var(--body);
         fill: var(--ink-2);
       }
       .chart .t-value {
@@ -721,7 +748,7 @@
         font-size: 11.5px;
       }
       .chart .t-note {
-        font: 12px var(--body);
+        font: 12.5px var(--body);
         fill: var(--ink-3);
       }
       .chart .t-pin {
@@ -797,6 +824,9 @@
         fill: none;
         stroke-width: 2;
         stroke-linejoin: round;
+      }
+      .chart .line.dashed {
+        stroke-dasharray: 6 5;
       }
       .chart .refline {
         stroke: var(--ink-3);
@@ -874,7 +904,7 @@
         display: flex;
         flex-wrap: wrap;
         gap: 6px 18px;
-        font-size: 13px;
+        font: var(--fs-xs) / 1.4 var(--font-ui);
         color: var(--ink-2);
       }
       .legend span {
@@ -929,18 +959,25 @@
         background: var(--surface);
         border: 2px solid var(--c-you);
       }
+      .legend .key.dash {
+        width: 18px;
+        height: 0;
+        border-radius: 0;
+        background: none;
+        border-top: 2px dashed currentColor;
+      }
       ol.pins {
         margin: 0;
         padding-left: 22px;
         columns: 2 240px;
         column-gap: 28px;
-        font-size: 13px;
-        line-height: 1.6;
+        font: 13.5px/1.6 var(--font-ui);
         color: var(--ink-2);
       }
       details.numbers {
-        font-size: 13px;
-        color: var(--ink-3);
+        padding: 0;
+        font: 13.5px/1.5 var(--font-ui);
+        color: var(--muted);
       }
       details.numbers summary {
         cursor: pointer;
@@ -952,6 +989,7 @@
         overflow: auto;
       }
       details.numbers table {
+        width: auto;
         border-collapse: collapse;
         font: 12.5px/1.5 var(--mono);
         font-variant-numeric: tabular-nums;
@@ -961,20 +999,23 @@
       details.numbers td {
         text-align: left;
         padding: 3px 14px 3px 0;
-        border-bottom: 1px solid var(--line);
+        border-bottom: 1px solid var(--rule);
         white-space: nowrap;
+        font-size: 12.5px;
+        font-weight: 400;
       }
       #tip {
         position: fixed;
         z-index: 40;
         pointer-events: none;
         max-width: 280px;
-        background: var(--ink);
-        color: var(--paper);
-        font: 500 12.5px/1.45 var(--body);
-        padding: 6px 10px;
-        border-radius: 7px;
-        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
+        background: var(--card);
+        color: var(--ink);
+        border: 1px solid var(--rule-strong);
+        font: 600 13px/1.45 var(--font-ui);
+        padding: 7px 10px;
+        border-radius: 8px;
+        box-shadow: var(--shadow-soft);
       }
 
       /* Code excerpts */
@@ -984,7 +1025,7 @@
       .code pre {
         margin: 0;
         background: var(--code-bg);
-        border-radius: 10px;
+        border-radius: var(--radius-s);
         padding: 16px 18px;
         overflow-x: auto;
         font: 13.5px/1.62 var(--mono);
@@ -993,7 +1034,7 @@
       }
       .code .file {
         font: 500 12.5px var(--mono);
-        color: var(--ink-3);
+        color: var(--muted);
       }
       .tk-k {
         color: var(--tk-k);
@@ -1014,29 +1055,30 @@
 
       /* Tables in the prose and the ledger */
       .table-wrap {
+        margin: 0;
         overflow-x: auto;
-        border: 1px solid var(--line);
-        border-radius: 12px;
+        border: 1px solid var(--rule);
+        border-radius: var(--radius);
         background: var(--surface);
       }
       table.ledger {
         border-collapse: collapse;
         width: 100%;
-        font-size: 14px;
-        line-height: 1.45;
+        min-width: 560px;
+        font: 14.5px/1.45 var(--font-ui);
       }
       table.ledger th,
       table.ledger td {
         text-align: left;
         vertical-align: top;
         padding: 10px 14px;
-        border-bottom: 1px solid var(--line);
+        border-bottom: 1px solid var(--rule);
       }
       table.ledger th {
-        font: 500 11.5px/1.4 var(--mono);
-        letter-spacing: 0.08em;
+        font: 650 12px/1.4 var(--font-ui);
+        letter-spacing: 0.06em;
         text-transform: uppercase;
-        color: var(--ink-3);
+        color: var(--muted);
       }
       table.ledger tr:last-child td {
         border-bottom: 0;
@@ -1049,12 +1091,12 @@
       }
       table.ledger td.src {
         font: 12px/1.45 var(--mono);
-        color: var(--ink-3);
+        color: var(--muted);
       }
 
       /* Endmatter */
       .end {
-        padding-top: 96px;
+        padding-top: 104px;
         display: grid;
         gap: 28px;
       }
@@ -1067,38 +1109,27 @@
         display: grid;
         gap: 10px;
       }
-      footer {
+      .foot {
         margin-top: 72px;
-        padding-top: 20px;
-        border-top: 1px solid var(--line);
-        font-size: 13.5px;
-        color: var(--ink-3);
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px 20px;
-        justify-content: space-between;
       }
       @media (max-width: 560px) {
-        body {
-          font-size: 16px;
-          padding-inline: 16px;
-        }
-        .topbar {
-          margin-inline: -16px;
-          padding-inline: 16px;
-        }
-        .topbar nav .optional {
-          display: none;
-        }
-        .lede {
-          font-size: 18px;
-        }
         .hero {
           padding-top: 40px;
         }
         .chapter {
-          padding-top: 64px;
+          padding-top: 72px;
         }
+      }
+      .road .road-intro {
+        max-width: var(--read);
+        color: var(--ink-2);
+        font: var(--fs-s) / 1.55 var(--font-ui);
+      }
+      .legend .key.box {
+        border-radius: 2px;
+      }
+      figure.review-shot {
+        max-width: 760px;
       }
     </style>
   </head>
@@ -1328,54 +1359,150 @@
         </symbol>
       </defs>
     </svg>
-    <header class="topbar">
-      <a class="mark" href="#top">
-        <svg width="26" height="18" viewBox="0 0 26 18" aria-hidden="true">
-          <path
-            d="M4 2 C8 0, 18 0, 22 2 C25 4, 26 9, 25 13 C24 17, 21 18, 19 15 L17 12 H9 L7 15 C5 18, 2 17, 1 13 C0 9, 1 4, 4 2 Z"
-            fill="var(--ink)"
-          />
-          <circle cx="8" cy="6.5" r="2.2" fill="var(--blue)" />
-          <circle cx="18" cy="9.5" r="2.2" fill="var(--red)" />
-        </svg>
-        <span data-lang="en">Shift Log</span
-        ><span data-lang="zh" lang="zh-Hans">打工日志</span>
-      </a>
-      <nav>
-        <a class="optional" href="#contents"
-          ><span data-lang="en">Chapters</span
-          ><span data-lang="zh" lang="zh-Hans">目录</span></a
+    <header class="top">
+      <div class="wrap top-row">
+        <a class="brand" href="index.html"
+          ><img src="images/icon.svg" alt="" width="30" height="30" /><span
+            >Grizzco Lab</span
+          ></a
         >
-        <a class="optional" href="index.html"
-          ><span data-lang="en">Features</span
-          ><span data-lang="zh" lang="zh-Hans">功能</span></a
-        >
-        <a class="optional" href="notes.html"
-          ><span data-lang="en">Field notes</span
-          ><span data-lang="zh" lang="zh-Hans">实验手记</span></a
-        >
-        <div class="seg" role="group" aria-label="Language / 语言">
-          <button type="button" data-pick-lang="en" aria-pressed="true">
-            English
-          </button>
-          <button
-            type="button"
-            data-pick-lang="zh"
-            aria-pressed="false"
-            lang="zh-Hans"
+        <nav class="top-nav" aria-label="Pages">
+          <a href="index.html"
+            ><span data-lang="en">Features</span
+            ><span data-lang="zh" lang="zh-Hans">功能</span></a
           >
-            中文
-          </button>
+          <a href="notes.html"
+            ><span data-lang="en">Field notes</span
+            ><span data-lang="zh" lang="zh-Hans">实验手记</span></a
+          >
+          <a href="story.html" aria-current="page"
+            ><span data-lang="en">Story</span
+            ><span data-lang="zh" lang="zh-Hans">打工日志</span></a
+          >
+          <a class="optional" href="#contents"
+            ><span data-lang="en">Chapters</span
+            ><span data-lang="zh" lang="zh-Hans">目录</span></a
+          >
+        </nav>
+        <div class="top-actions">
+          <div class="seg" role="group" aria-label="Language / 语言">
+            <button type="button" data-pick-lang="en" aria-pressed="true">
+              EN
+            </button>
+            <button
+              type="button"
+              data-pick-lang="zh"
+              aria-pressed="false"
+              lang="zh-Hans"
+            >
+              中文
+            </button>
+          </div>
+          <div class="theme-picker">
+            <button
+              class="icon-button theme-button"
+              type="button"
+              aria-haspopup="true"
+              aria-expanded="false"
+              aria-label="Theme"
+              title="Theme"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.9 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8Z"
+                />
+                <circle cx="7.5" cy="11" r="1.2" />
+                <circle cx="10.5" cy="7.5" r="1.2" />
+                <circle cx="15" cy="7.8" r="1.2" />
+              </svg>
+            </button>
+            <div class="theme-menu" role="menu" hidden>
+              <p>
+                <span data-lang="en">Theme</span
+                ><span data-lang="zh" lang="zh-Hans">主题</span>
+              </p>
+              <button
+                type="button"
+                role="menuitemradio"
+                data-pick-theme="paper"
+                aria-checked="false"
+              >
+                <span class="swatch"
+                  ><i style="background: #f7f1e3"></i
+                  ><i style="background: #b05220"></i></span
+                ><span data-lang="en">Paper</span
+                ><span data-lang="zh" lang="zh-Hans">纸</span>
+              </button>
+              <button
+                type="button"
+                role="menuitemradio"
+                data-pick-theme="night"
+                aria-checked="false"
+              >
+                <span class="swatch"
+                  ><i style="background: #1c1916"></i
+                  ><i style="background: #e39a63"></i></span
+                ><span data-lang="en">Night</span
+                ><span data-lang="zh" lang="zh-Hans">夜</span>
+              </button>
+              <button
+                type="button"
+                role="menuitemradio"
+                data-pick-theme="shoal"
+                aria-checked="false"
+              >
+                <span class="swatch"
+                  ><i style="background: #e9f2ec"></i
+                  ><i style="background: #1d776d"></i></span
+                ><span data-lang="en">Shoal</span
+                ><span data-lang="zh" lang="zh-Hans">浅滩</span>
+              </button>
+              <button
+                type="button"
+                role="menuitemradio"
+                data-pick-theme="lilac"
+                aria-checked="false"
+              >
+                <span class="swatch"
+                  ><i style="background: #f1edf8"></i
+                  ><i style="background: #6d48ad"></i></span
+                ><span data-lang="en">Lilac</span
+                ><span data-lang="zh" lang="zh-Hans">丁香</span>
+              </button>
+              <button
+                type="button"
+                role="menuitemradio"
+                data-pick-theme="grizzco"
+                aria-checked="false"
+              >
+                <span class="swatch"
+                  ><i style="background: #141a1c"></i
+                  ><i style="background: #ff8b33"></i></span
+                ><span data-lang="en">Grizzco</span
+                ><span data-lang="zh" lang="zh-Hans">熊商会</span>
+              </button>
+            </div>
+          </div>
+          <a
+            class="icon-button"
+            href="https://github.com/Grizzco-Lab/procon-rs"
+            aria-label="Source on GitHub"
+            title="Source on GitHub"
+            ><svg class="filled" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 2.2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.53 2.35 1.09 2.92.83.09-.65.35-1.09.64-1.34-2.22-.25-4.56-1.11-4.56-4.95 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.85-2.34 4.7-4.57 4.94.36.31.68.92.68 1.86v2.76c0 .27.18.58.69.48A10 10 0 0 0 12 2.2Z"
+              /></svg
+          ></a>
         </div>
-      </nav>
+      </div>
     </header>
 
     <main id="top">
       <header class="hero">
         <p class="eyebrow">
-          <span data-lang="en">procon-rs · AgentZero · the story so far</span
+          <span data-lang="en">Grizzco Lab · AgentZero · the story so far</span
           ><span data-lang="zh" lang="zh-Hans"
-            >procon-rs · AgentZero · 到目前为止的故事</span
+            >熊商会实验室 · AgentZero · 到目前为止的故事</span
           >
         </p>
         <h1>
@@ -1391,17 +1518,310 @@
             became a recording studio (now Grizzco Lab), how a model learned to
             read the player's hands off the screen, how the first policies were
             trained and wired to the controller, and what they did when they
-            first played the Switch. It is told in the order things happened,
-            with the numbers, the ideas and where they came from, and the roads
-            that led nowhere.
+            first played the Switch. Then a month against the copycat, the real
+            game running offline, reinforcement learning that banked no egg, and
+            the Benchworker, a bot written by hand that clears wave 1 nine times
+            in ten at the lowest hazard. It is told in the order things
+            happened, with the numbers, the ideas and where they came from, and
+            the roads that led nowhere.
           </p>
           <p class="lede" data-lang="zh" lang="zh-Hans">
             一位鲑鱼跑玩家想要一个像自己一样打工的 bot。这里记下的是：一只 Pro
             手柄、一块树莓派和一张采集卡怎样变成录制工作室（如今的熊商会实验室），一个模型怎样学会从画面上读出玩家的手在做什么，最初的几个策略怎样训练出来、接上了手柄，以及它们第一次真的玩上
             Switch
-            时做了什么。按事情发生的顺序来讲，带着数字，带着每个想法的来历，也带着那些走不通的路。
+            时做了什么。接着是和复读机较劲的一个月，在模拟器里离线跑起来的真游戏，一个蛋也没交过的强化学习，还有手搓打工人：一个手写的
+            bot，在最低危险度下十局能过九局第一波。按事情发生的顺序来讲，带着数字，带着每个想法的来历，也带着那些走不通的路。
           </p>
         </div>
+
+        <nav class="road" id="milestones" aria-labelledby="h-road">
+          <p class="eyebrow" id="h-road">
+            <span data-lang="en">Milestones</span
+            ><span data-lang="zh" lang="zh-Hans">里程碑</span>
+          </p>
+          <p class="road-intro" data-lang="en">
+            The road so far, from a controller on a desk to a bot written by
+            hand. Each stop opens its chapter.
+          </p>
+          <p class="road-intro" data-lang="zh" lang="zh-Hans">
+            一路走来的几站：从桌上的一只手柄，到一个手写的
+            bot。点一站，就跳到那一章。
+          </p>
+          <ol>
+            <li>
+              <a href="#ch-prologue"
+                ><span class="when"
+                  ><span data-lang="en">Aug 2025</span
+                  ><span data-lang="zh" lang="zh-Hans">2025 年 8 月</span></span
+                ><span class="what"
+                  ><span data-lang="en">Controller signals</span
+                  ><span data-lang="zh" lang="zh-Hans">采集手柄信号</span></span
+                ><span class="say"
+                  ><span data-lang="en"
+                    >A Raspberry Pi between the Pro Controller and the Switch
+                    keeps a copy of every report.</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >树莓派插在 Pro 手柄和 Switch
+                    之间，每个报告都留下一份。</span
+                  ></span
+                ><span class="num"
+                  >8 ms<small
+                    ><span data-lang="en">between two reports</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >两个报告之间</span
+                    ></small
+                  ></span
+                ></a
+              >
+            </li>
+            <li>
+              <a href="#ch-studio"
+                ><span class="when"
+                  ><span data-lang="en">24 Sep 2026</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >2026 年 9 月 24 日</span
+                  ></span
+                ><span class="what"
+                  ><span data-lang="en">The studio</span
+                  ><span data-lang="zh" lang="zh-Hans">录制工作室</span></span
+                ><span class="say"
+                  ><span data-lang="en"
+                    >Picture, sound and every input, recorded together and shown
+                    live.</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >画面、声音和每一个输入一起录下，实时显示。</span
+                  ></span
+                ><span class="num"
+                  >3 h<small
+                    ><span data-lang="en">one evening, 21:49 to 00:55</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >一个晚上，21:49 到 00:55</span
+                    ></small
+                  ></span
+                ></a
+              >
+            </li>
+            <li>
+              <a href="#ch-idm"
+                ><span class="when"
+                  ><span data-lang="en">26–28 Sep</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >9 月 26–28 日</span
+                  ></span
+                ><span class="what"
+                  ><span data-lang="en">The IDM</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >逆动力学模型 IDM</span
+                  ></span
+                ><span class="say"
+                  ><span data-lang="en"
+                    >A model reads the controller off the picture, taught by
+                    1.49 hours of the player's own play.</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >一个模型从画面上读出手柄操作，教它的是玩家自己 1.49
+                    小时的录像。</span
+                  ></span
+                ><span class="num"
+                  >r 0.84<small
+                    ><span data-lang="en">the camera's turn</span
+                    ><span data-lang="zh" lang="zh-Hans">镜头转动</span></small
+                  ></span
+                ></a
+              >
+            </li>
+            <li>
+              <a href="#ch-policy"
+                ><span class="when"
+                  ><span data-lang="en">27–28 Sep</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >9 月 27–28 日</span
+                  ></span
+                ><span class="what"
+                  ><span data-lang="en">The first policies</span
+                  ><span data-lang="zh" lang="zh-Hans">最初的策略</span></span
+                ><span class="say"
+                  ><span data-lang="en"
+                    >Policies learn to act from a top player's jobs, labelled by
+                    the IDM.</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >策略从顶级玩家的打工录像里学出手，标签由 IDM 来打。</span
+                  ></span
+                ><span class="num"
+                  >82.2 h<small
+                    ><span data-lang="en">of a top player, labelled</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >顶级玩家的录像，打好了标签</span
+                    ></small
+                  ></span
+                ></a
+              >
+            </li>
+            <li>
+              <a href="#ch-switch"
+                ><span class="when"
+                  ><span data-lang="en">28 Sep</span
+                  ><span data-lang="zh" lang="zh-Hans">9 月 28 日</span></span
+                ><span class="what"
+                  ><span data-lang="en">End to end</span
+                  ><span data-lang="zh" lang="zh-Hans">端到端跑通</span></span
+                ><span class="say"
+                  ><span data-lang="en"
+                    >A policy plays the Switch through the Pi, the player's
+                    hands on the controller.</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >策略经由树莓派玩上了 Switch，玩家的手就搭在手柄上。</span
+                  ></span
+                ><span class="num"
+                  >25.6 ms<small
+                    ><span data-lang="en">from the picture to the action</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >从画面到动作</span
+                    ></small
+                  ></span
+                ></a
+              >
+            </li>
+            <li>
+              <a href="#ch-latency"
+                ><span class="when"
+                  ><span data-lang="en">28 Sep</span
+                  ><span data-lang="zh" lang="zh-Hans">9 月 28 日</span></span
+                ><span class="what"
+                  ><span data-lang="en">Optimising: milliseconds</span
+                  ><span data-lang="zh" lang="zh-Hans">优化：毫秒</span></span
+                ><span class="say"
+                  ><span data-lang="en"
+                    >The time from a frame's capture to the action, cut hop by
+                    hop.</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >从一帧被采集到动作发出，一段一段地砍。</span
+                  ></span
+                ><span class="num"
+                  >179 → 7 ms<small
+                    ><span data-lang="en">capture to action</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >从采集到动作</span
+                    ></small
+                  ></span
+                ></a
+              >
+            </li>
+            <li>
+              <a href="#ch-copycat"
+                ><span class="when"
+                  ><span data-lang="en">29 Sep – 7 Oct</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >9 月 29 日 – 10 月 7 日</span
+                  ></span
+                ><span class="what"
+                  ><span data-lang="en">Optimising: the copycat</span
+                  ><span data-lang="zh" lang="zh-Hans">优化：复读机</span></span
+                ><span class="say"
+                  ><span data-lang="en"
+                    >Policies carry on whatever the picture shows, and a still
+                    screen proves it.</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >画面上在做什么，策略就接着做什么；一块静止的画面证明了这一点。</span
+                  ></span
+                ><span class="num"
+                  >0.22 px<small
+                    ><span data-lang="en"
+                      >turn a frame on a still screen at most; Azu's 1.39</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >静止画面上每帧最多转这么多；Azu 是 1.39</span
+                    ></small
+                  ></span
+                ></a
+              >
+            </li>
+            <li>
+              <a href="#ch-sixty"
+                ><span class="when"
+                  ><span data-lang="en">8–25 Oct</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >10 月 8–25 日</span
+                  ></span
+                ><span class="what"
+                  ><span data-lang="en">Optimising: sixty frames</span
+                  ><span data-lang="zh" lang="zh-Hans">优化：六十帧</span></span
+                ><span class="say"
+                  ><span data-lang="en"
+                    >Policies plan two seconds at a time, and still stand still
+                    on the Switch.</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >策略一次规划两秒，上了 Switch 还是一动不动。</span
+                  ></span
+                ><span class="num"
+                  >264<small
+                    ><span data-lang="en">policy runs since September</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >次策略训练，从九月算起</span
+                    ></small
+                  ></span
+                ></a
+              >
+            </li>
+            <li>
+              <a href="#ch-rl"
+                ><span class="when"
+                  ><span data-lang="en">3–7 Nov</span
+                  ><span data-lang="zh" lang="zh-Hans">11 月 3–7 日</span></span
+                ><span class="what"
+                  ><span data-lang="en">RL in the emulator</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >模拟器里的强化学习</span
+                  ></span
+                ><span class="say"
+                  ><span data-lang="en"
+                    >The real game runs offline with its state read every frame,
+                    and learned policies play it for reward.</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >真游戏离线跑起来，每一帧都读出状态；学出来的策略在里面为奖励而打。</span
+                  ></span
+                ><span class="num"
+                  >2,165<small
+                    ><span data-lang="en">jobs, no egg of their own</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >局，自己没交过一个蛋</span
+                    ></small
+                  ></span
+                ></a
+              >
+            </li>
+            <li class="last">
+              <a href="#ch-bot"
+                ><span class="when"
+                  ><span data-lang="en">4–27 Nov</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >11 月 4–27 日</span
+                  ></span
+                ><span class="what"
+                  ><span data-lang="en">The Benchworker</span
+                  ><span data-lang="zh" lang="zh-Hans">手搓打工人</span></span
+                ><span class="say"
+                  ><span data-lang="en"
+                    >A bot written by hand, its smarts built, tested and
+                    measured over 10,158 bench jobs.</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >一个手写的
+                    bot：本事是写出来、测出来、量出来的，测试台上跑了 10,158
+                    局。</span
+                  ></span
+                ><span class="num"
+                  ><span data-lang="en">9 in 10</span
+                  ><span data-lang="zh" lang="zh-Hans">九成</span
+                  ><small
+                    ><span data-lang="en"
+                      >clear wave 1 at the lowest hazard</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >最低危险度下过第一波</span
+                    ></small
+                  ></span
+                ></a
+              >
+            </li>
+          </ol>
+        </nav>
 
         <figure class="diagram wide loop">
           <div class="scroll loop-wide">
@@ -1795,14 +2215,14 @@
               the console. Violet: the picture. Green: recordings and live
               frames for the models. Orange: the bot's actions, which enter the
               same proxy and reach the Switch as if from the controller. The rig
-              itself is photographed and explained in
-              <a href="index.html">the Grizzco Lab write-up</a>.</span
+              itself is drawn and explained on
+              <a href="index.html#hardware">the features page</a>.</span
             ><span data-lang="zh" lang="zh-Hans"
               ><b>整个回路。</b
               >蓝色：玩家的输入，在去往主机的路上被记录下来。紫色：画面。绿色：交给模型的录像和实时画面。橙色：bot
               的动作，进入同一个代理，像是从手柄发出的一样到达
-              Switch。设备本身的照片和说明见
-              <a href="index.html">熊商会实验室的介绍页</a>。</span
+              Switch。设备本身的连线图和说明见
+              <a href="index.html#hardware">功能介绍页</a>。</span
             >
           </figcaption>
         </figure>
@@ -2065,12 +2485,84 @@
             >
           </li>
           <li>
-            <a href="#ch-next"
+            <a href="#ch-agentone"
               ><span class="n">19</span
+              ><span class="t"
+                ><span data-lang="en">The copycat that would not go away</span
+                ><span data-lang="zh" lang="zh-Hans">赶不走的复读机</span></span
+              ><span class="d">10-01 → 10-08</span></a
+            >
+          </li>
+          <li>
+            <a href="#ch-sixty"
+              ><span class="n">20</span
+              ><span class="t"
+                ><span data-lang="en">Sixty frames at a time</span
+                ><span data-lang="zh" lang="zh-Hans">一次六十帧</span></span
+              ><span class="d">10-08 → 10-25</span></a
+            >
+          </li>
+          <li>
+            <a href="#ch-console"
+              ><span class="n">21</span
+              ><span class="t"
+                ><span data-lang="en">The real game, offline</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >把真游戏离线跑起来</span
+                ></span
+              ><span class="d">11-03 → 11-08</span></a
+            >
+          </li>
+          <li>
+            <a href="#ch-rl"
+              ><span class="n">22</span
+              ><span class="t"
+                ><span data-lang="en">2,165 jobs, and no egg</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >2,165 局，没交一个蛋</span
+                ></span
+              ><span class="d">11-03 → 11-07</span></a
+            >
+          </li>
+          <li>
+            <a href="#ch-bot"
+              ><span class="n">23</span
+              ><span class="t"
+                ><span data-lang="en">The Benchworker</span
+                ><span data-lang="zh" lang="zh-Hans">手搓打工人</span></span
+              ><span class="d">11-04 → 11-21</span></a
+            >
+          </li>
+          <li>
+            <a href="#ch-bench"
+              ><span class="n">24</span
+              ><span class="t"
+                ><span data-lang="en"
+                  >One change, a control, a hundred jobs</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >一个改动，一个对照，一百局</span
+                ></span
+              ><span class="d">11-07 → 11-27</span></a
+            >
+          </li>
+          <li>
+            <a href="#ch-exact"
+              ><span class="n">25</span
+              ><span class="t"
+                ><span data-lang="en">Near exact, and still 24 seconds</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >几乎算准了，还是 24 秒</span
+                ></span
+              ><span class="d">11-21 → 11-27</span></a
+            >
+          </li>
+          <li>
+            <a href="#ch-next"
+              ><span class="n">26</span
               ><span class="t"
                 ><span data-lang="en">What comes next</span
                 ><span data-lang="zh" lang="zh-Hans">接下来</span></span
-              ><span class="d">09-30 →</span></a
+              ><span class="d">12-08 →</span></a
             >
           </li>
         </ol>
@@ -5881,7 +6373,55 @@ LEAD_FRAMES = lead_frames()
             模型才会在工作室的类别上开始训练（周日早上标了 45 帧）。SAM 2.1
             能把一个标好的框逐帧跟下去，“接受到这里”一键就能把人对很多帧的审阅一次收下。
           </p>
+          <p data-lang="en">
+            A review is also a notebook kept on the video itself. Pause anywhere
+            and draw on the frame (a circle round a Steelhead's bomb, an arrow
+            for the way out, a box, a free line), and the drawing becomes a
+            comment at that moment, with words if you want them; a comment can
+            also span a stretch. They sit on the scrubber as ticks and bands,
+            and when the video plays they come back at their moments as danmaku,
+            floating up in a corner or sliding across the picture as on
+            Bilibili, their drawings held on the frame while they show. The
+            drawing layer came on the Friday night, shared with the Inkspector's
+            labelling mode, and the danmaku on Saturday. Sports coaches draw on
+            video and Bilibili's viewers write over it; a Salmon Run review gets
+            both, each at the moment it is about.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            复盘也是一本记在视频上的笔记本。随时暂停，直接在画面上圈圈点点（给炸弹鱼的炸弹画个圈，画个箭头指出退路，框一块，或者随手描一笔），这一笔就成了那一刻的一条评论，想写字也可以写上；一条评论也可以覆盖一段时间。评论以刻度和色带的样子排在进度条上；视频一播放，它们就在各自的时刻化作弹幕回来，或者在角落里浮上来，或者像
+            B
+            站那样从画面上横穿而过，画的圈和箭头也随着弹幕留在画面上。画图这一层是周五夜里做的，和
+            Inkspector
+            的标注模式共用一层；弹幕是周六加上的。体育教练会在录像上画线，B
+            站的观众会在视频上发弹幕；鲑鱼跑的复盘两样都有，而且每一条都落在它说的那一刻。
+          </p>
         </div>
+
+        <figure class="shot review-shot">
+          <div class="frame">
+            <img
+              src="images/cuttlefish-review.webp"
+              width="1840"
+              height="1596"
+              loading="lazy"
+              alt="A Cuttlefish review of the player's own job, playing: a blue circle drawn round a Slammin' Lid's head and a yellow arrow toward the egg basket, three of the player's comments floating up as danmaku, and the comments' ticks on the scrubber under the picture"
+            />
+          </div>
+          <figcaption>
+            <span data-lang="en"
+              ><b>Drawn on the video.</b> A review of the player's own job,
+              playing: a circle round the Slammin' Lid's head and an arrow
+              toward the basket, each drawn on the paused frame as a comment,
+              and the three comments of that moment floating up as danmaku. The
+              ticks on the scrubber are the review's other comments. Taken in a
+              test lab, December 2026.</span
+            ><span data-lang="zh" lang="zh-Hans"
+              ><b>画在视频上。</b
+              >正在播放的一个复盘，看的是玩家自己的一局：暂停时画下的一个圈（圈住锅盖鱼顶上的头）和一个箭头（指向蛋筐），各是一条评论；这一刻的三条评论化作弹幕浮上来。进度条上的刻度，是这个复盘里的其他评论。2026
+              年 12 月在测试实验室里截的图。</span
+            >
+          </figcaption>
+        </figure>
       </section>
 
       <!-- ============================================================ 13 -->
@@ -7129,7 +7669,9 @@ LEAD_FRAMES = lead_frames()
                 rx="12"
               />
               <use href="#g-pc" x="738" y="162" width="40" height="28" />
-              <text class="t-name" x="788" y="182">Windows VM · RTX 4080 SUPER</text>
+              <text class="t-name" x="788" y="182">
+                Windows VM · RTX 4080 SUPER
+              </text>
               <text class="t-sub" x="738" y="214">
                 <tspan data-lang="en">agentzero-win11 run: a git bundle</tspan>
                 <tspan data-lang="zh">agentzero-win11 run：git bundle</tspan>
@@ -7553,109 +8095,1541 @@ LEAD_FRAMES = lead_frames()
       </section>
 
       <!-- ============================================================ 19 -->
-      <section class="chapter" id="ch-next" aria-labelledby="h-next">
+      <section class="chapter" id="ch-agentone" aria-labelledby="h-agentone">
         <header class="ch-head">
           <p class="ch-meta">
             <span class="ch-no">19</span>
+            <span>2026-10-01 → 10-08</span>
+            <span>AgentZero · AgentOne ev1 … ev7</span>
+            <span class="pill"
+              ><span data-lang="en">AgentZero is private</span
+              ><span data-lang="zh" lang="zh-Hans">AgentZero 未公开</span></span
+            >
+          </p>
+          <h2 id="h-agentone">
+            <span data-lang="en">The copycat that would not go away</span
+            ><span data-lang="zh" lang="zh-Hans">赶不走的复读机</span>
+          </h2>
+          <p class="lede" data-lang="en">
+            October began with a new line of models and a ladder of gates to
+            climb, the copycat first. A week later a picture that never moved
+            showed what every policy had been doing all along.
+          </p>
+          <p class="lede" data-lang="zh" lang="zh-Hans">
+            十月从一条新的模型线开始，还有一架要一级一级往上爬的梯子，第一级就是复读机。一周以后，一块一动不动的画面说明了：所有的策略，一直以来都在做同一件事。
+          </p>
+        </header>
+        <div class="prose">
+          <p data-lang="en">
+            On 1 October AgentZero started AgentOne, a line of models built as a
+            ladder of gates: the copycat first, then perception, weapons,
+            intents, pretraining and, at the top, reinforcement learning. Its
+            first model was an event policy, ev1. Shooting and moving are states
+            that last, so instead of guessing every frame's buttons it guesses
+            when ZR goes down and comes back up, and when the left stick starts
+            and stops, from the IDM's tokens, a state encoder's view of the
+            scene, the objects on screen and its own last actions.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            10 月 1 日，AgentZero 开了一条新的模型线
+            AgentOne，按一级一级的关卡来搭：第一关是复读机，往上是感知、武器、意图、预训练，最顶上才是强化学习。它的第一个模型是事件策略
+            ev1。开枪和移动都是会持续一阵的状态，所以它不再逐帧去猜按键，而是猜
+            ZR 什么时候按下、什么时候松开，左摇杆什么时候推、什么时候停；依据是
+            IDM 的
+            token、状态编码器眼里的场面、画面上的物体，以及它自己刚做过的动作。
+          </p>
+          <p data-lang="en">
+            On Azu's test video, 11 jobs and 1.24 hours, it ranked those moments
+            better than the best frame policy, <code>f12-yes</code>: the start
+            of ZR at an AUC of 0.723 against 0.704, the stick's stop at 0.813
+            against 0.729, and more again when trained on 627 jobs (0.766 and
+            0.872). Replayed over the bot's standstill of chapter 16 it moved on
+            56% of the frames, where the frame policies had moved on 2 to 7%.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            在 Azu 的测试视频上（11 局，1.24
+            小时），它给这些时刻排的先后，比最好的逐帧策略
+            <code>f12-yes</code> 更准：ZR 按下的 AUC 是 0.723，<code
+              >f12-yes</code
+            >
+            是 0.704；摇杆停下是 0.813 对 0.729；用 627
+            局训练之后还要更高，分别是 0.766 和 0.872。拿第 16 章 bot
+            停住的那几段来重放，它有 56% 的帧在动，逐帧策略只有 2% 到 7%。
+          </p>
+          <p data-lang="en">
+            Live in the tutorial that day it moved at Azu's rhythm and with none
+            of his purpose. It stood still while a Scrapper ran it over, never
+            looked up at a Steelhead's bomb, took no eggs and walked away from
+            the basket. Gate 0, the copycat's, said why. Take its own past
+            actions away and its ranking of starts drops (ZR by 0.036, moving by
+            0.064), and of the stick's stops by 0.110: its own state had carried
+            most of what it knew about moving.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            当天在教学关里实机一试：它的节奏和 Azu
+            一模一样，目的却一点也没有。铁板鱼碾过来，它站着不动；炸弹鱼举起炸弹，它从不抬头看；一个蛋也不捡，还背对蛋筐走开。第
+            0
+            关，也就是复读机那一关，给出了原因：把它自己过去的动作拿掉，它对“开始”的排序就往下掉（ZR
+            掉 0.036，移动掉 0.064），对摇杆“停下”的排序掉了
+            0.110。它对移动的那点了解，大半来自它自己的状态。
+          </p>
+          <aside class="note measured">
+            <p class="tag">
+              <span data-lang="en">Gate 1 · perception</span
+              ><span data-lang="zh" lang="zh-Hans">第 1 关 · 感知</span>
+            </p>
+            <p data-lang="en">
+              One test for each kind of thing on screen: can the model tell it
+              is there? On 2 October 1 of 25 classes passed (the Steelhead's
+              body), 6 failed and 18 could not be measured yet. On 7 October
+              none of 32 passed.
+            </p>
+            <p data-lang="zh" lang="zh-Hans">
+              画面上每一类东西一项测试：模型分不分得出它在不在？10 月 2 日，25
+              类里只过了 1 类（炸弹鱼的身体），6 类没过，18 类还没法测。10 月 7
+              日，32 类一类也没过。
+            </p>
+          </aside>
+          <p data-lang="en">
+            Two helpers came that week. A state encoder, DINOv2 fine-tuned at
+            448 × 252 with a short causal transformer, learned from what the
+            screen alone can tell (the HUD, whether the player carries an egg or
+            is down, what happens next, who holds the ink), and on the way it
+            read every wave's stage, weapon, tide and event off the intros:
+            4,345 waves of 1,454 jobs. Its best features foretold a shot's start
+            within half a second at an AUC of 0.679, no better than the policy's
+            own state (0.672). And a Salmon Run detector, stuck at an mAP50 of
+            0.097 until a fault in the loss's wiring turned up that had trained
+            the very queries used at inference as background. As D-FINE-X it
+            reached 0.444 and has served the Vision app since 7 October; on
+            boxes people made or checked it is precise (0.71) and misses most
+            things (recall 0.25).
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            这一周还搭了两个帮手。一个是状态编码器：DINOv2 在 448 × 252
+            上微调，后面接一个小小的因果
+            transformer，只从屏幕本身看得出的东西里学（HUD、玩家是不是拿着蛋、是不是倒下了、接下来会发生什么、哪里是谁的墨）；顺带，它从每一波开头的画面里读出了场地、武器、潮位和特殊事件，一共
+            1,454 局里的 4,345 波。可它最好的特征预报半秒内开枪，AUC 也只有
+            0.679，并不比策略自己的状态（0.672）强。另一个是鲑鱼跑目标检测器：mAP50
+            一直卡在
+            0.097，直到查出损失函数接错了线，把推理时真正要用的那些查询当成背景来训练。换成
+            D-FINE-X 之后到了 0.444，从 10 月 7
+            日起一直给视觉应用提供检测；在人画过或核对过的框上，它很准（精确率
+            0.71），可大部分东西都漏掉了（召回率 0.25）。
+          </p>
+          <p data-lang="en">
+            Then, on 7 October, the simplest test of all. At moments where Azu
+            turned and shot, hold the picture still for the whole 8 seconds a
+            policy sees, and watch what it does. No policy turned (0.11 to 0.22
+            pixels a frame, where Azu turned 1.39), none turned toward the
+            target Azu turned to (0.03 to 0.08 against 3.28), and none shot (the
+            chance of ZR within a second, 0.02 to 0.08 against 0.24). The turn
+            and the shot were copied from the picture's motion: the copycat of
+            chapter 16, no longer suspected but measured.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            然后，10 月 7 日，做了一个最简单的测试：挑出 Azu
+            转视角、开枪的那些时刻，把策略能看到的整整 8
+            秒画面全部定住，看它怎么做。没有一个策略转视角（每帧 0.11 到 0.22
+            像素，Azu 是 1.39），没有一个转向 Azu 转向的那个目标（0.03 到
+            0.08，Azu 是 3.28），也没有一个开枪（1 秒内按 ZR 的概率 0.02 到
+            0.08，Azu 是
+            0.24）。转视角也好，开枪也好，都是从画面的运动里抄来的：第 16
+            章那台复读机，从怀疑变成了实测。
+          </p>
+          <aside class="note deadend">
+            <p class="tag">
+              <span data-lang="en">Dead end · train on still screens</span
+              ><span data-lang="zh" lang="zh-Hans"
+                >死胡同 · 拿静止画面来练</span
+              >
+            </p>
+            <p data-lang="en">
+              ev6-still8 did start moving from a still screen within a second
+              86% of the time (Azu 61%) and turned toward the nearest Salmonid
+              at 80% of Azu's rate. Live on 7 October it was useless. The recipe
+              was dropped, and its offline gain was filed as none until 12
+              October, when the record was put right.
+            </p>
+            <p data-lang="zh" lang="zh-Hans">
+              ev6-still8 面对静止画面，1 秒内开始动的比例是 86%（Azu 是
+              61%），转向最近一条鲑鱼的频率是 Azu 的 80%。可 10 月 7
+              日实机一试，还是不顶用。这个做法就此放下，它离线的那点进步还被记成了“没有提升”，直到
+              10 月 12 日才改正过来。
+            </p>
+          </aside>
+          <p data-lang="en">
+            The week's other ideas came from VPT and from an agent that plays
+            Counter-Strike, each scored against the spread between seeds. A grid
+            of the encoder's patches chose what to shoot better (shots near a
+            Salmonid, a ratio of 1.61 to 1.76 against 1.38 to 1.56, where Azu's
+            is 1.83), longer training timed things better, and more players
+            helped a little. VPT's filter of idle frames, a joint head for the
+            buttons and 16 seconds of memory did nothing.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            这一周的其他点子来自 VPT 和一个打 Counter-Strike
+            的智能体，每一样都对照不同随机种子之间的波动来打分。编码器图块的空间网格让它更会挑打什么（打在鲑鱼附近的比例
+            1.61 到 1.76，之前是 1.38 到 1.56，Azu 是
+            1.83）；训练得更久，时机抓得更准；多加几个玩家，略有帮助。VPT
+            的空动作过滤、按键的联合输出头、16 秒的记忆，都没有用。
+          </p>
+          <p data-lang="en">
+            Rewards came off the screen too. A first value head, trained on the
+            team's eggs, missed a wave's final count by 9 to 11 eggs and lost to
+            a simple rule at every horizon, so the weights it gave were noise.
+            The player's own events worked: deliveries, pickups, deaths and,
+            with the detector, boss kills, read off the HUD 30 times a second
+            over 1,785 jobs (192 hours). Deliveries matched the results screens
+            at r 0.92 on 832 of Azu's jobs and 0.96 on the player's 24 sessions,
+            and a death turned out to cost 3.27 eggs. Yet weighting the
+            imitation by them (ev7) taught no direction: turning toward the next
+            boss to be killed sat at 0.24 to 0.30 for every policy, against 0.22
+            for standing still and 0.50 for Azu. The reward made the policies
+            busier, not wiser.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            奖励也从屏幕上读。第一个价值头拿全队的蛋来训练，预测一波最后的蛋数要差
+            9 到 11
+            个，在每一个时间跨度上都输给一条简单规则，所以它给出的权重只是噪声。玩家自己的事件就好用了：交蛋、捡蛋、倒下，再加上检测器认出的巨大鲑鱼击杀，每秒
+            30 次从 HUD 上读，一共 1,785 局（192
+            小时）。交蛋数和结算画面对得上：Azu 的 832 局 r 0.92，玩家自己的 24
+            段录像 0.96；还算出来倒下一次要损失 3.27
+            个蛋。可拿这些奖励去给模仿加权（ev7），并没有教会它方向：转向下一个要打的巨大鲑鱼，所有策略都在
+            0.24 到 0.30，站着不动是 0.22，Azu 是
+            0.50。奖励只让策略更忙，没让它更聪明。
+          </p>
+        </div>
+      </section>
+
+      <!-- ============================================================ 20 -->
+      <section class="chapter" id="ch-sixty" aria-labelledby="h-sixty">
+        <header class="ch-head">
+          <p class="ch-meta">
+            <span class="ch-no">20</span>
+            <span>2026-10-08 → 10-25</span>
+            <span>AgentZero · ev8 … ev13</span>
+            <span class="pill"
+              ><span data-lang="en">AgentZero is private</span
+              ><span data-lang="zh" lang="zh-Hans">AgentZero 未公开</span></span
+            >
+          </p>
+          <h2 id="h-sixty">
+            <span data-lang="en">Sixty frames at a time</span
+            ><span data-lang="zh" lang="zh-Hans">一次六十帧</span>
+          </h2>
+          <p class="lede" data-lang="en">
+            If a policy only carries on what it sees, ask it for more than the
+            next frame. For two weeks the policies read eight seconds and wrote
+            the next two at once. On 12 October they stood still on the Switch,
+            and the score that had ranked them stopped counting.
+          </p>
+          <p class="lede" data-lang="zh" lang="zh-Hans">
+            既然策略只会把看到的接着做下去，那就不只问它下一帧。整整两周，策略每次读
+            8 秒、一口气写出接下来的 2 秒。10 月 12 日上了
+            Switch，它们还是站着不动，给它们排名次的那个分数也从此不算数了。
+          </p>
+        </header>
+        <div class="prose">
+          <p data-lang="en">
+            ev8, on 8 October, asked for the next one or two seconds instead of
+            the next frame. It foresaw Azu's play far better that way (a
+            cross-entropy of 0.46 against 0.67), but hedged toward not turning
+            at all, and among 256 clustered manoeuvres it picked Azu's 7.5% of
+            the time.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            10 月 8 日的
+            ev8，不再只预测下一帧，而是预测接下来的一到两秒。这样预见 Azu
+            的打法要准得多（交叉熵 0.46 对
+            0.67），可它两头下注，干脆倾向于不转视角；在聚类出来的 256
+            种动作套路里，它只有 7.5% 的时候挑中了 Azu 用的那一种。
+          </p>
+          <p data-lang="en">
+            That evening the player laid out the scheme the rest of the month
+            followed: 240 frames in, the keys of the next 60 frames out, judged
+            on 300 random waves set aside before any training. Each version then
+            added one idea. ev10 scored the keys' running totals; ev11 wrote
+            eight plans with a head that scores them, and a head for the weapon;
+            ev12 trained its own image encoder end to end at 640 × 360; and
+            ev13, on 11 October, put it together: a ResNet-18 at stride 16 with
+            position embeddings, motion from frame differences, an expert for
+            each of 11 weapon classes, and plans it commits to. With
+            Bidirectional Decoding choosing among them, it switched plans a
+            third as often.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            当天晚上，玩家定下了这个月剩下的时间都照着走的方案：输入 240
+            帧，输出接下来 60 帧的按键，用训练之前就留出来的 300
+            个随机波次来评。之后每一版只加一个点子：ev10
+            给按键的累计量打分；ev11 一次写出 8
+            个计划，加一个给计划打分的输出头，再加一个武器头；ev12 在 640 × 360
+            上端到端地训练它自己的图像编码器；10 月 11 日的 ev13
+            把这些合在一起：步长 16 的 ResNet-18 加位置编码，从帧差里取运动，11
+            个武器类别各一个专家，计划一旦定下就照着执行。用双向解码在计划之间挑选，换计划的次数只剩原来的三分之一。
+          </p>
+          <p data-lang="en">
+            Offline the numbers crept the right way. The 60-frame score, a
+            distance where lower is better, went from 8.292 at ev13's first
+            epoch to 7.741 at its nineteenth, past ev11's 7.784. But past the
+            first half second no model's stick beat a fixed guess, the prior, at
+            8.07.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            离线的数字一点点往好的方向走。60 帧分数是一个距离，越低越好：ev13 第
+            1 个 epoch 是 8.292，到第 19 个是 7.741，超过了 ev11 的
+            7.784。可过了头半秒，没有一个模型的摇杆比一个固定的猜测（先验，8.07）更准。
+          </p>
+          <p data-lang="en">
+            On 12 October the three best went on the Switch, in six bot
+            sessions, and ev11, ev12 and ev13 all stood still: no shot at a
+            bomb, no dodge, no egg, never A. It was not a bug. Replayed offline
+            over the recordings, they gave their live outputs again, r 0.95 to
+            1.00. On the player's own play the same models pushed the stick 83
+            to 87% of the time; on the bot's own footage they predicted a player
+            who does nothing, pushing it 9 to 36% of the time and pressing A at
+            most 7%.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            10 月 12 日，最好的三个上了 Switch，一共六段 bot
+            录像：ev11、ev12、ev13 全都站着不动。不打炸弹，不躲，不捡蛋，从不按
+            A。这不是程序出错：离线把这些录像重放一遍，得到的输出和实机一模一样，r
+            0.95 到 1.00。在玩家自己打的录像上，同样这几个模型 83% 到 87%
+            的时间都推着摇杆；到了 bot
+            自己的画面上，它们预测的是一个什么都不做的玩家：推摇杆的时间只有 9%
+            到 36%，按 A 的概率最多 7%。
+          </p>
+          <aside class="note decision">
+            <p class="tag">
+              <span data-lang="en">Decision · judged by live play</span
+              ><span data-lang="zh" lang="zh-Hans">决定 · 以实机为准</span>
+            </p>
+            <p data-lang="en">
+              The 60-frame score ranked nothing that mattered live, and from 12
+              October it is no longer a ranking. A policy is judged by what it
+              does on the console, and on the bot's own footage.
+            </p>
+            <p data-lang="zh" lang="zh-Hans">
+              60 帧分数排出来的先后，和实机上要紧的东西毫无关系；10 月 12
+              日起，它不再拿来排名。一个策略好不好，看它在主机上做了什么，也看它在
+              bot 自己的画面上做了什么。
+            </p>
+          </aside>
+          <p data-lang="en">
+            On 19 October the diagnosis was put in one line: the models mirror
+            the footage. On the bot's plays they moved on 8% of the frames, as
+            the footage itself did. The same day came the player's caution about
+            everything learned so far: almost every ingredient called proven had
+            come from runs of 3 to 5 epochs, so each verdict stays unproven
+            until it is compared at equal, long budgets.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            10 月 19 日，诊断归结成一句话：模型只是在照着录像里的样子做。在 bot
+            自己的试玩里，它们只有 8%
+            的帧在动，和那些录像本身一样。同一天，玩家给之前学到的一切泼了点冷水：几乎每一样被称为“已证实”的做法，都只来自
+            3 到 5 个 epoch
+            的短训练；在同样长的训练下比过之前，哪个结论都还不算数。
+          </p>
+          <p data-lang="en">
+            The labels were questioned too. By 18 October 501 hours of top
+            players' jobs were downloaded, and ev13 had trained on the 144 hours
+            (1,669 jobs) labelled by 9 October. On someone else's video the
+            camera labels hold: the IDM's turn follows the picture's own shift
+            at r 0.64 on Azu's in-wave frames, against 0.65 on the player's
+            held-out jobs. The buttons do not: the labels press R 38.5 times a
+            minute where the player presses it 7.8 times, and 43% of the
+            labelled ZR presses last one or two frames, against 16% of real
+            ones. On 20 October the player judged the labels too poor to label
+            more video with until the IDM is better.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            标签本身也受到了质疑。到 10 月 18 日，顶级玩家的打工录像下载了 501
+            小时；ev13 训练用的，是 10 月 9 日之前打好标签的 144 小时（1,669
+            局）。在别人的视频上，镜头的标签站得住：在 Azu 波次内的画面上，IDM
+            给出的转动和画面本身的位移相关系数 0.64，在玩家自己留出的打工上是
+            0.65。按键的标签就不行了：标签里每分钟按 R 38.5 次，玩家自己只按 7.8
+            次；标出来的 ZR 有 43% 只持续一两帧，真实的按键里只有 16% 这样。10
+            月 20 日，玩家的判断是：标签质量太差，在 IDM
+            变好之前，不再拿它给更多视频打标签。
+          </p>
+          <p data-lang="en">
+            ev13, with 49 million parameters, trained into its twentieth epoch
+            and was stopped on 25 October at step 135,080. By then 264 policy
+            runs had come out of September and October, and not one of them had
+            learned to play.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            ev13 有 4,900 万个参数，一直训练到第 20 个 epoch，10 月 25 日在第
+            135,080 步时停下。到这时，九月和十月一共跑了 264
+            次策略训练，没有一个学会了打工。
+          </p>
+        </div>
+      </section>
+
+      <!-- ============================================================ 21 -->
+      <section class="chapter" id="ch-console" aria-labelledby="h-console">
+        <header class="ch-head">
+          <p class="ch-meta">
+            <span class="ch-no">21</span>
+            <span>2026-11-03 → 11-08</span>
+            <span>procon-rs 97ae514 · 2dd95f8 · cad41d2</span>
+          </p>
+          <h2 id="h-console">
+            <span data-lang="en">The real game, offline</span
+            ><span data-lang="zh" lang="zh-Hans">把真游戏离线跑起来</span>
+          </h2>
+          <p class="lede" data-lang="en">
+            A policy that copies its own footage needs a place to fail fast and
+            often, with the truth in hand. On 3 November that place became the
+            game itself, running offline in an emulator, with its state read
+            every frame.
+          </p>
+          <p class="lede" data-lang="zh" lang="zh-Hans">
+            一个只会照抄自己画面的策略，需要一个能快速、反复地失败，而且随时知道真相的地方。11
+            月 3
+            日，这个地方成了游戏本身：在模拟器里离线运行，每一帧的状态都读得出来。
+          </p>
+        </header>
+        <div class="prose">
+          <p data-lang="en">
+            Not a Salmon Run rewritten from its rules, but the real game,
+            offline, in an open-source emulator, which the lab drives as it
+            drives the Switch. The picture reaches the lab through a Unix
+            socket, the controller goes in through a virtual pad and a gyro
+            server, and the Studio records it like any console. The lab calls it
+            the software console.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            不是照着规则重写一个鲑鱼跑，而是真的游戏，离线跑在一个开源模拟器里，实验室驱动它就像驱动
+            Switch 一样。画面经由 Unix
+            套接字送进实验室，手柄输入通过一个虚拟手柄和一个陀螺仪服务器送进去，工作室录它就像录任何一台主机。
+          </p>
+          <p data-lang="en">
+            By that evening a solo job ran at 60 frames a second on 1.65 CPU
+            cores and 1.9 GB of video memory, and left unbounded it ran 1.65
+            times as fast as the game. Each frame is read back without holding
+            up the render thread, in 0.84 ms, and none is skipped. A desktop
+            window shows it 15.3 ms after it is presented (25.6 ms at the 99th
+            percentile), where ffplay took 33.7 ms and showed only 59% of the
+            frames, and a person's input reaches the console in 0.08 ms at the
+            median, down from 5.96.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            当天晚上，单人打工就能以每秒 60 帧跑起来，只用 1.65 个 CPU 核和 1.9
+            GB 显存；不限速的话，能跑到游戏正常速度的 1.65
+            倍。每一帧的回读都不卡渲染线程，只要 0.84
+            毫秒，一帧也不跳。桌面窗口在画面呈现后 15.3 毫秒就显示出来（p99 是
+            25.6 毫秒），ffplay 要 33.7 毫秒，而且只显示了 59%
+            的帧；人的输入送到模拟器，中位数从 5.96 毫秒降到了 0.08 毫秒。
+          </p>
+          <aside class="note deadend">
+            <p class="tag">
+              <span data-lang="en">Smaller is not cheaper</span
+              ><span data-lang="zh" lang="zh-Hans">小一点并不省</span>
+            </p>
+            <p data-lang="en">
+              A render scale below 1 crashed the GPU, so every job renders at
+              full size, and a job needs about 11 GiB of memory.
+            </p>
+            <p data-lang="zh" lang="zh-Hans">
+              渲染倍率一低于 1，GPU 就崩，所以每一局都按原尺寸渲染；一局要用大约
+              11 GiB 内存。
+            </p>
+          </aside>
+          <p data-lang="en">
+            What makes it more than a Switch is that the game's state can be
+            read. For what the picture cannot say we have an external analysis
+            environment, ChatGPT working with REA, that can analyse a boss's
+            aggro (whom it is after) and the game's numbers. From 22:18 that
+            night the lab wrote one row for every presented frame: the wave, the
+            timer and the quota, the players, every Salmonid with its kind,
+            place, HP, state, target and weak points, the eggs, and from the
+            next day every attack in the air. A row runs about one and a half
+            presents ahead of the picture it belongs to, as measured over 16
+            jobs.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            它比 Switch
+            多出来的，是能读出游戏的状态。画面说不出的东西，我们靠一个外部的分析环境：ChatGPT
+            加上
+            REA，它能分析出巨大鲑鱼的仇恨（它在盯着谁），也能分析出游戏里的各种数值。当晚
+            22:18
+            起，实验室每呈现一帧就写下一行：第几波、倒计时和指标，各个玩家，每一条鲑鱼的种类、位置、血量、状态、目标和弱点，金鲑鱼卵；第二天起，还有空中的每一次攻击。量了
+            16 局：状态行比它对应的画面大约早一帧半。
+          </p>
+          <p data-lang="en">
+            With the same tool's help we patched the open-source emulator so
+            that the lab can ask, while the game runs, how the ink covers the
+            stage (5 November). Against what the player's feet read over 17
+            jobs, it is right about our ink 80% of the time, about bare ground
+            75% and about the enemy's 36%, and it named 67% of the steps onto
+            enemy ink before they were taken, where the bot's own memory of what
+            it had seen named 17%.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            借助同一个工具，我们还给开源模拟器打了补丁，游戏运行时，实验室就能实时查询场上的墨水覆盖（11
+            月 5 日）。拿 17 局里脚下实际读到的来对照：我方的墨它 80%
+            说对，没涂的地面 75%，敌方的墨 36%；踩上敌方墨之前，它提前认出了 67%
+            的这种步子，bot 凭自己记住的只能认出 17%。
+          </p>
+          <p data-lang="en">
+            The Studio shows it all beside the picture: a Game map with the
+            player, the eggs, every Salmonid and its attacks (landing rings,
+            bombs, missiles, a Steel Eel's body), the ink in the job's own
+            colours, and over the preview what a playing bot foresees: its
+            chance of dying within four seconds, its eggs and its odds of
+            clearing. Nobody watching costs nothing: the console's picture is
+            read only while someone needs it, which took the lab from about a
+            core to under 1%.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            工作室把这些都摆在画面旁边：一张游戏地图，上面有玩家、金鲑鱼卵、每一条鲑鱼和它们的攻击（落点的圈、炸弹、导弹、蛇鱼的身体），墨按这一局自己的颜色画出来；预览画面上还叠着正在打的
+            bot 的预测：4
+            秒内倒下的概率、蛋数、过关的把握。没人看的时候什么都不花：只有有人要用时才读模拟器的画面，实验室的
+            CPU 占用从大约一个核降到了 1% 以下。
+          </p>
+          <aside class="note decision">
+            <p class="tag">
+              <span data-lang="en">Offline only</span
+              ><span data-lang="zh" lang="zh-Hans">只在离线时用</span>
+            </p>
+            <p data-lang="en">
+              The tools that run the software console are public on procon-rs's
+              main. The game itself is never in a repository, and the console
+              only ever runs offline.
+            </p>
+            <p data-lang="zh" lang="zh-Hans">
+              驱动模拟器的工具都公开在 procon-rs 的 main
+              上。游戏本身从不进任何仓库，模拟器也只在离线时运行。
+            </p>
+          </aside>
+          <p data-lang="en">
+            On 6 November at 12:09 two bots on two machines played one job
+            together and cleared waves 1 and 2 on Sockeye Station. And twice the
+            virtual pad fought the player's own input in a Steam game. It now
+            carries a device class that Steam and other games ignore, and only
+            the emulator looks for it.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            11 月 6 日 12:09，两台机器上的两个 bot
+            一起打了一局，在新卷堡过了第一波和第二波。另外，虚拟手柄有两次在
+            Steam 游戏里和玩家自己的输入抢控制。现在它带着一个 Steam
+            和其他游戏都不认的设备类别，只有模拟器会去找它。
+          </p>
+        </div>
+      </section>
+
+      <!-- ============================================================ 22 -->
+      <section class="chapter" id="ch-rl" aria-labelledby="h-rl">
+        <header class="ch-head">
+          <p class="ch-meta">
+            <span class="ch-no">22</span>
+            <span>2026-11-03 → 11-07 12:13</span>
+            <span>AgentZero · rl-loop … rl-big</span>
+            <span class="pill"
+              ><span data-lang="en">AgentZero is private</span
+              ><span data-lang="zh" lang="zh-Hans">AgentZero 未公开</span></span
+            >
+          </p>
+          <h2 id="h-rl">
+            <span data-lang="en">2,165 jobs, and no egg</span
+            ><span data-lang="zh" lang="zh-Hans">2,165 局，没交一个蛋</span>
+          </h2>
+          <p class="lede" data-lang="en">
+            With the real game a few milliseconds away, reinforcement learning
+            could do what imitation never could: learn by playing. Its first
+            milestone was modest, wave 1 cleared solo on a fixed seed in 8 jobs
+            of 10. Four days and 2,165 jobs later, no learned policy had banked
+            an egg of its own.
+          </p>
+          <p class="lede" data-lang="zh" lang="zh-Hans">
+            真游戏近在几毫秒之外，强化学习终于可以做模仿学习做不到的事：边打边学。第一个目标并不高：单人、固定种子，10
+            局里有 8 局打过第一波。四天、2,165
+            局之后，没有一个学出来的策略自己交过一个蛋。
+          </p>
+        </header>
+        <div class="prose">
+          <p data-lang="en">
+            The loop read the game's state every 2 presents and decided every 4,
+            with the pad held to a few buttons: ZR, ZL, B and A, and later R.
+            Picture and state were used together, and the start was ev13, the
+            best that imitation had made. Each run tried another way in.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            训练循环每 2 帧读一次游戏状态，每 4
+            帧做一次决定；手柄只放开几个键：ZR、ZL、B 和 A，后来加上
+            R。画面和状态一起用，起点是
+            ev13，模仿学习做出来的最好的那个。每一次训练，都换一条路进去。
+          </p>
+        </div>
+        <figure class="wide">
+          <div class="table-wrap">
+            <table class="ledger">
+              <thead>
+                <tr>
+                  <th>
+                    <span data-lang="en">Run</span
+                    ><span data-lang="zh" lang="zh-Hans">训练</span>
+                  </th>
+                  <th>
+                    <span data-lang="en">What it tried</span
+                    ><span data-lang="zh" lang="zh-Hans">试了什么</span>
+                  </th>
+                  <th>
+                    <span data-lang="en">Jobs</span
+                    ><span data-lang="zh" lang="zh-Hans">局数</span>
+                  </th>
+                  <th>
+                    <span data-lang="en">What came of it</span
+                    ><span data-lang="zh" lang="zh-Hans">结果</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="src">rl-loop</td>
+                  <td>
+                    <span data-lang="en"
+                      >random actions, then SAC from zero</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >先随机乱按，再从零开始用 SAC</span
+                    >
+                  </td>
+                  <td class="num">13</td>
+                  <td>
+                    <span data-lang="en">no egg; alive 15 s at the median</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >没交蛋；存活时间中位数 15 秒</span
+                    >
+                  </td>
+                </tr>
+                <tr>
+                  <td class="src">rl-prior</td>
+                  <td>
+                    <span data-lang="en"
+                      >ev13 frozen, with correlated noise</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >冻结的 ev13，加上相关噪声</span
+                    >
+                  </td>
+                  <td class="num">30</td>
+                  <td>
+                    <span data-lang="en"
+                      >alive 15.4 s, as long as random play; 0.16 kills a job
+                      (random 0.15)</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >存活 15.4 秒，和随机乱按一样；每局击杀 0.16（随机
+                      0.15）</span
+                    >
+                  </td>
+                </tr>
+                <tr>
+                  <td class="src">rl-residual</td>
+                  <td>
+                    <span data-lang="en"
+                      >a small actor on top of ev13, held near it</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >在 ev13 上接一个小的残差演员，不让它离 ev13 太远</span
+                    >
+                  </td>
+                  <td class="num">650</td>
+                  <td>
+                    <span data-lang="en"
+                      >no egg, no clear; the hold gave way, and it pressed A 33%
+                      of the time (ev13 never)</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >没交蛋，没过关；约束很快松到了底，它 33% 的时间按着
+                      A（ev13 从来不按）</span
+                    >
+                  </td>
+                </tr>
+                <tr>
+                  <td class="src">ev13</td>
+                  <td>
+                    <span data-lang="en"
+                      >15 checkpoints × 12 fixed seeds, the Splattershot</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >15 个检查点 × 12 个固定种子，斯普拉射击枪</span
+                    >
+                  </td>
+                  <td class="num">180</td>
+                  <td>
+                    <span data-lang="en"
+                      >no egg, no clear, 0 to 0.33 kills a job</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >没交蛋，没过关，每局击杀 0 到 0.33</span
+                    >
+                  </td>
+                </tr>
+                <tr>
+                  <td class="src">
+                    <span data-lang="en">ev13 + a rule's aim</span
+                    ><span data-lang="zh" lang="zh-Hans">ev13 + 规则瞄准</span>
+                  </td>
+                  <td>
+                    <span data-lang="en"
+                      >ev13 moves; a rule aims and fires from the state</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >ev13 负责走，一条规则根据状态瞄准、开火</span
+                    >
+                  </td>
+                  <td class="num">12</td>
+                  <td>
+                    <span data-lang="en"
+                      >2.00 kills a job, eight times ev13's 0.25</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >每局击杀 2.00，是 ev13 的 0.25 的八倍</span
+                    >
+                  </td>
+                </tr>
+                <tr>
+                  <td class="src">rl-v2, rl-v3</td>
+                  <td>
+                    <span data-lang="en"
+                      >ev13's weights, trained with the state beside the
+                      picture</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >用 ev13 的权重，在画面旁边加上状态来训练</span
+                    >
+                  </td>
+                  <td class="num">279</td>
+                  <td>
+                    <span data-lang="en"
+                      >no egg; 65 of rl-v3's 69 training jobs drowned</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >没交蛋；rl-v3 的 69 局训练里 65 局淹死</span
+                    >
+                  </td>
+                </tr>
+                <tr>
+                  <td class="src">rl-small</td>
+                  <td>
+                    <span data-lang="en"
+                      >a 0.8M actor from zero; one seed; the player's two jobs
+                      cloned</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >从零开始的 0.8M 演员；单一种子；克隆玩家自己的两局</span
+                    >
+                  </td>
+                  <td class="num">285</td>
+                  <td>
+                    <span data-lang="en">no egg</span
+                    ><span data-lang="zh" lang="zh-Hans">没交蛋</span>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="src">rl-small-bot</td>
+                  <td>
+                    <span data-lang="en">cloning the hand-written bot</span
+                    ><span data-lang="zh" lang="zh-Hans">克隆手写的 bot</span>
+                  </td>
+                  <td class="num">137</td>
+                  <td>
+                    <span data-lang="en"
+                      >no egg, alive 6.5 s at the median; the bot itself cleared
+                      wave 1 in 36 of 87</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >没交蛋，存活中位数 6.5 秒；bot 自己 87 局里有 36
+                      局过了第一波</span
+                    >
+                  </td>
+                </tr>
+                <tr>
+                  <td class="src">rl-big</td>
+                  <td>
+                    <span data-lang="en"
+                      >ev13's weights, 8 s of memory, the state, zones that
+                      kill, the bot as teacher, many seeds</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >ev13 的权重、8 秒记忆、状态、致命区域、bot
+                      当老师、许多种子</span
+                    >
+                  </td>
+                  <td class="num">548</td>
+                  <td>
+                    <span data-lang="en"
+                      >no egg in training or tests, 1 boss in 377 training jobs;
+                      the teacher cleared wave 1 in 91 of 184</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >训练和测试都没交蛋，377 局训练里打倒 1 个巨大鲑鱼；老师
+                      184 局里 91 局过了第一波</span
+                    >
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <figcaption>
+            <span data-lang="en"
+              ><b>The main runs of 4 to 7 November</b>, by the jobs a learned
+              policy played (the teacher's and the random ones not counted); all
+              learned-policy jobs together come to 2,165. In rl-big the teacher
+              also played 54 jobs up to their first egg and handed them over; 4
+              eggs were banked in 3 of those, and whose they were is unclear.
+              Source: AgentZero's episode logs and the experiment queue's
+              results.</span
+            ><span data-lang="zh" lang="zh-Hans"
+              ><b>11 月 4 日到 7 日的几次主要训练</b
+              >，局数只算学出来的策略打的（老师打的和随机乱按的不算）；学出来的策略一共打了
+              2,165 局。rl-big 里，还有 54
+              局是老师先打到第一个蛋，再把这一局交给模型；其中 3 局交了 4
+              个蛋，说不清是谁交的。来源：AgentZero
+              的每局日志和实验队列的结果。</span
+            >
+          </figcaption>
+        </figure>
+        <div class="prose">
+          <p data-lang="en">
+            One line in that table is bright, and it is not a learned one. When
+            ev13 moved and a simple rule aimed and fired from the game's state,
+            the kills went up eightfold. Aim was what the policies lacked, and
+            the critics, the part that judges each action, could not see it: in
+            rl-v2 turning toward a Salmonid and turning away differed in value
+            by 0.001 where 0.05 was expected, and in rl-big walking away from a
+            nearby Salmonid was worth 0.007 more than standing still, against a
+            temporal-difference error of about 0.21. The pull to copy the
+            teacher outweighed the critic's by 11 to 100 times.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            表里只有一行是亮的，可它恰恰不是学出来的：让 ev13
+            负责走，一条简单规则根据游戏状态来瞄准开火，击杀就翻了八倍。策略缺的正是瞄准，而评论家（给每个动作打分的那部分）偏偏看不见它：在
+            rl-v2 里，转向一条鲑鱼和转开，价值只差 0.001，按理该差 0.05；在
+            rl-big 里，从附近的鲑鱼旁走开，比站着不动只多
+            0.007，而时序差分误差在 0.21 左右。模仿老师的拉力，是评论家的 11 到
+            100 倍。
+          </p>
+          <aside class="note decision">
+            <p class="tag">
+              <span data-lang="en">Decision · 7 November, 12:13</span
+              ><span data-lang="zh" lang="zh-Hans"
+                >决定 · 11 月 7 日 12:13</span
+              >
+            </p>
+            <p data-lang="en">
+              Learned policies had played 2,165 jobs without an egg of their
+              own, while the hand-written teacher beside them cleared wave 1 in
+              about half of its jobs.
+            </p>
+            <p data-lang="zh" lang="zh-Hans">
+              学出来的策略打了 2,165
+              局，自己一个蛋也没交过；旁边那个手写的老师，大约一半的局都能过第一波。
+            </p>
+          </aside>
+          <p data-lang="en">
+            rl-big, from 6 November, put everything in: ev13's weights with 8
+            seconds of memory, the state's tokens, zones that kill marked as
+            such, many seeds, and the hand-written bot of the next chapter as
+            its teacher. In 377 training jobs and 117 tests the model banked no
+            egg, cleared no wave and killed one boss. The teacher, in the same
+            run, cleared wave 1 in 91 of its 184 jobs, banked 718 eggs and
+            killed 321 bosses. In a school of Flipper-Floppers on one seed on 7
+            November, the model killed none.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            11 月 6 日起的 rl-big 把能用的都放了进去：ev13 的权重加 8
+            秒记忆、状态 token、标出来的致命区域、许多种子，再让下一章那个手写
+            bot 当老师。377 局训练、117
+            局测试，模型没交一个蛋，没过一波，只打倒了一个巨大鲑鱼。同一次训练里，老师自己
+            184 局有 91 局过了第一波，交了 718 个蛋，打倒 321 个巨大鲑鱼。11 月
+            7 日在单一种子上专门对付潜水鱼，模型一条也没打倒。
+          </p>
+          <p data-lang="en">
+            At 12:13 that day the player stopped it: reinforcement learning ends
+            here, and all effort goes to the teacher.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            当天 12:13，玩家叫停：强化学习到此为止，全部精力转到老师身上。
+          </p>
+        </div>
+      </section>
+
+      <!-- ============================================================ 23 -->
+      <section class="chapter" id="ch-bot" aria-labelledby="h-bot">
+        <header class="ch-head">
+          <p class="ch-meta">
+            <span class="ch-no">23</span>
+            <span>2026-11-04 23:27 → 11-21</span>
+            <span>procon-rs 8a07821 · grizzco-bot</span>
+          </p>
+          <h2 id="h-bot">
+            <span data-lang="en">The Benchworker</span
+            ><span data-lang="zh" lang="zh-Hans">手搓打工人</span>
+          </h2>
+          <p class="lede" data-lang="en">
+            While reinforcement learning looked for a player, one was written by
+            hand beside it. Nothing in it is learned: what it knows was built in
+            rule by rule, and every rule had to earn its place on a bench of
+            thousands of jobs. Hence its name, the Benchworker.
+          </p>
+          <p class="lede" data-lang="zh" lang="zh-Hans">
+            强化学习还在找一个会打的玩家，旁边已经手写出了一个。它没有一样本事是学来的：会的东西是一条一条写进去的，每一条都得在几千局的测试台上站得住。所以叫它“手搓打工人”。
+          </p>
+        </header>
+        <div class="prose">
+          <aside class="note idea">
+            <p class="tag">
+              <span data-lang="en">The name</span
+              ><span data-lang="zh" lang="zh-Hans">名字的由来</span>
+            </p>
+            <p data-lang="en">
+              Workbench and test bench at once: made by hand at the one,
+              measured on the other, and a worker of the shift. Its code is the
+              <code>grizzco-bot</code> crate on procon-rs's main.
+            </p>
+            <p data-lang="zh" lang="zh-Hans">
+              “手搓”是在工作台上一点一点手工搓出来，“打工人”是上班打工的人：它在工作台上做成，在测试台上一局一局量出来。代码就是
+              procon-rs 的 main 上的 <code>grizzco-bot</code>。
+            </p>
+          </aside>
+          <p data-lang="en">
+            Its design, written on 4 November, follows the game bots that work:
+            SmashBot on libmelee, Valve's NextBot, Quake III's bot, Baritone and
+            RLBot. Every frame it reads the game's state and goes from the world
+            (what is where) to the danger (what will hit where, and when), to
+            tactics (what each thing proposes), to a forward check that plays
+            every candidate move out in its mind for five seconds, and on to the
+            controller as an action line, the kind the replay port takes. Every
+            decision is logged with what it chose and what it turned down, and a
+            kept job replays through any build.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            11 月 4 日写下的设计，学的是那些真正能打的游戏 bot：基于 libmelee 的
+            SmashBot、Valve 的 NextBot、雷神之锤 III 的 bot、Baritone 和
+            RLBot。每一帧它读出游戏状态，依次经过：世界（什么在哪），危险（什么会在什么时候打到哪里），战术（每样东西提议做什么），前瞻检查（把每个候选动作在脑子里推演
+            5
+            秒），最后变成一行动作，和回放端口收的是同一种。每一个决定都连同它选了什么、放弃了什么一起记进日志，留下来的任何一局都能拿任何一个版本重放。
+          </p>
+          <p data-lang="en">
+            At 23:27 that night it cleared wave 1 for the first time, on seed 5:
+            three eggs, alive 170.6 seconds, dead in wave 2. The next day it was
+            rebuilt on physics measured from the rows, frozen as b41, and
+            cleared wave 1 on 7 of 12 seeds on a bench of one job each. Seed 11
+            went 3 for 3; in longer runs it went 8 for 27. From then on nothing
+            was judged on one job.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            当天夜里 23:27，它第一次打过了第一波，种子 5：交了 3 个蛋，活了
+            170.6
+            秒，倒在第二波。第二天，它按照从状态行里实测出来的物理重写了一遍，定版为
+            b41，在每个种子只打一局的测试里，12 个种子过了 7 个。种子 11
+            三局全过；跑得久一些，就成了 27 局过 8
+            局。从那以后，什么都不再凭一局下结论。
+          </p>
+          <p data-lang="en">
+            Two builds were kept for good: version 1.0.0 (b97) on the afternoon
+            of 5 November, and version 2.0.0 (b142) early on the 6th, the
+            teacher of chapter 22, whose job 681 replays byte for byte.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            有两个版本被正式留了下来：11 月 5 日下午的 1.0.0（b97），和 6
+            日凌晨的 2.0.0（b142），也就是第 22 章里的那位老师；它的第 681
+            局重放出来，一个字节都不差。
+          </p>
+          <p data-lang="en">
+            From 7 November the bench ran day and night (chapter 24), always on
+            one setting: Spawning Grounds at high tide, seed 11, the
+            Splattershot, the lowest hazard with a quota of one egg a wave. On
+            its first day the Benchworker cleared wave 1 in 64.9% of its jobs
+            and finished none. On 18 November it cleared wave 1 in 94.6%, two
+            waves in 46.7%, and in a quarter of its jobs (25.4%) it was alive at
+            the end with every quota banked, at 15.5 eggs a job. In 3,343 jobs
+            over 158 builds the most it ever banked in one job was 25.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            11 月 7 日起，测试台日夜不停地跑（第 24
+            章），一直是同一个设定：鲑坝，满潮，种子
+            11，斯普拉射击枪，最低危险度，每波指标 1 个蛋。第一天，手搓打工人有
+            64.9% 的局过了第一波，一局也没打完。到 11 月 18 日：第一波
+            94.6%，两波
+            46.7%，还有四分之一的局（25.4%）活到了最后、每一波的指标都交够，平均每局
+            15.5 个蛋。158 个版本、3,343 局里，单局最多交过 25 个蛋。
+          </p>
+        </div>
+
+        <figure class="wide">
+          <div class="chart-legend"></div>
+          <div class="chart" data-chart="clear"></div>
+          <figcaption>
+            <span data-lang="en"
+              ><b>Learning to clear, at the lowest hazard.</b> Each day's jobs
+              on one stage and seed (Spawning Grounds, high tide, a quota of one
+              egg a wave): the share that cleared wave 1, two waves or more, and
+              the whole job, alive at its end with every quota banked. The
+              builds changed every day; no jobs ran on 9 November, and on the
+              21st the bench moved to hazard 100%. Source: the bench's job log,
+              dated by each job's start.</span
+            ><span data-lang="zh" lang="zh-Hans"
+              ><b>在最低危险度下，学会过关。</b
+              >同一个场地、同一个种子（鲑坝，满潮，每波指标 1
+              个蛋），每天的局里：过了第一波的、过了两波以上的，以及整局打完（活到最后、每波指标都交够）的比例。版本每天都在换；11
+              月 9 日没有跑，21 日起测试台转去了危险度
+              100%。来源：测试台的每局日志，按每局开始的日期。</span
+            >
+          </figcaption>
+          <details class="numbers">
+            <summary>
+              <span data-lang="en">The numbers</span
+              ><span data-lang="zh" lang="zh-Hans">数据</span>
+            </summary>
+            <div class="scroll"><table></table></div>
+          </details>
+        </figure>
+
+        <div class="prose">
+          <p data-lang="en">
+            Most of what moved those numbers was found by measuring, not by new
+            ideas. A Flipper-Flopper's ring was assumed to take paint at 0.0020
+            a frame and takes 0.0031; with that fixed, wave 1 went nine for nine
+            (8 November). The feet stalled at the edge of the enemy's ink,
+            waiting for a tap that never came, 37 times in 30 jobs, in every
+            build since b279 (11 November). A killed Steel Eel's head slides on
+            for 5.7 units and still bites for 72 frames, which was 83 of the 230
+            Eel hits in wave 2 (12 November). By 20 November it killed the
+            second Steel Eel in 135 of the 226 jobs that met it, 60%, against
+            39% before.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            让这些数字动起来的，多半是量出来的，不是新点子。原以为潜水鱼落点的圈每帧涂进
+            0.0020，实际是 0.0031；改过来之后，第一波九局全过（11 月 8
+            日）。脚步会停在敌方墨的边上，干等一次永远不会来的点按，30 局里停了
+            37 次，b279 以来的每个版本都这样（11 月 11
+            日）。被打倒的蛇鱼，头还会往前滑 5.7 个单位，咬人的判定还要持续 72
+            帧，第二波 230 次被蛇鱼咬到，有 83 次是这么来的（11 月 12 日）。到
+            11 月 20 日，遇到第二条蛇鱼的 226 局里有 135
+            局把它打倒了，60%，之前是 39%。
+          </p>
+          <p data-lang="en">
+            Not every idea paid. A version that held to its choices longer (b368
+            to b376) survived wave 2 in 21 of 71 jobs, against 42 of 99 for the
+            build before it (p 0.11), and was set aside.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            也不是每个点子都有回报。一个更坚持自己选择的版本（b368 到
+            b376），第二波只在 71 局里活下来 21 局，前一个版本是 99 局里 42
+            局（p 0.11），于是被放到了一边。
+          </p>
+          <p data-lang="en">
+            What still killed it at the lowest hazard was classed from the rows
+            and the decision log. In wave 1, the Maws from below, when the first
+            Flipper-Flopper's ring had not been painted down. In wave 2, the
+            second Steel Eel, and the Flyfish's missiles: an opening that got no
+            bomb ended in a death 35% of the time, one that got a bomb 9%.
+            Drowning after a knock at high tide: 29 of 33 drownings came after a
+            hit of 200 or more. In wave 3, Chums in the last 15 seconds, and
+            knocks into the sea while carrying an egg.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            最低危险度下还会害死它的，都根据状态行和决策日志一一归了类。第一波：第一个潜水鱼的圈没涂掉时，从脚下钻出来的鼹鼠鱼。第二波：第二条蛇鱼，还有垫肩飞鱼的导弹：舱口打开时没被扔进炸弹的，35%
+            以死亡收场，扔进了的只有 9%。满潮时被打飞后淹死：33 次淹死里有 29
+            次，之前刚挨了 200 以上的伤害。第三波：最后 15
+            秒里涌上来的小怪，以及拿着蛋时被打进海里。
+          </p>
+        </div>
+      </section>
+
+      <!-- ============================================================ 24 -->
+      <section class="chapter" id="ch-bench" aria-labelledby="h-bench">
+        <header class="ch-head">
+          <p class="ch-meta">
+            <span class="ch-no">24</span>
+            <span>2026-11-07 → 11-27</span>
+            <span
+              ><span data-lang="en">the bench's log: 10,158 jobs</span
+              ><span data-lang="zh" lang="zh-Hans"
+                >测试台日志：10,158 局</span
+              ></span
+            >
+          </p>
+          <h2 id="h-bench">
+            <span data-lang="en">One change, a control, a hundred jobs</span
+            ><span data-lang="zh" lang="zh-Hans"
+              >一个改动，一个对照，一百局</span
+            >
+          </h2>
+          <p class="lede" data-lang="en">
+            The Benchworker's smarts were measured, and the measuring became a
+            method of its own. Its rules were learned the way the bot's were:
+            mostly by being wrong first.
+          </p>
+          <p class="lede" data-lang="zh" lang="zh-Hans">
+            手搓打工人的本事是量出来的，而“怎么量”本身也成了一套方法。这套方法的规矩和
+            bot 的规矩一样，大多是先错过一次才学会的。
+          </p>
+        </header>
+        <div class="prose">
+          <p data-lang="en">
+            The bench is a software console that never rests. A loop rotates the
+            builds under test against a control, each job capped at 20 minutes,
+            and pauses whenever the player wants to play. Every job keeps its
+            rows, the actions it sent, its decision log and a summary; from 7 to
+            27 November that came to 10,158 jobs. Beside the live jobs, kept
+            stretches replay through a build's brain open loop, in a suite that
+            grew from 24 lines to 214 under one rule: no file may lose.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            测试台就是一台从不休息的模拟器。一个循环让要测的版本和一个对照组轮流上场，每局最多
+            20
+            分钟，玩家想自己玩的时候就停下来让位。每一局都留下状态行、发出的动作、决策日志和一份小结；从
+            11 月 7 日到 27 日，一共 10,158
+            局。除了实打的局，还有一套开环回归测试：把留下来的片段放进某个版本的大脑里重放，从
+            24 行长到了 214 行，只有一条规矩：哪个文件都不许变差。
+          </p>
+          <ul data-lang="en">
+            <li>
+              <b>One change a build</b> (11 November). Two changes in one build
+              cannot be told apart, and the noise is large: on the night of 6
+              November three fixes in a row read 8.3, 10.9 and 9.5 eggs a job,
+              over 6 to 8 jobs each.
+            </li>
+            <li>
+              <b>Twenty jobs at least</b> for a mean of eggs, and a change
+              judged first by its own mechanism's meter: a better way to paint a
+              column is judged by the frames spent on sides already painted
+              (27.3 of 75.3 before, 7.9 of 66.9 after).
+            </li>
+            <li>
+              <b
+                >A hundred jobs an arm, at the same time, where nothing
+                clears.</b
+              >
+              At hazard 100% every job dies in wave 1, so arms ran side by side
+              and the comparisons were counted: on 24 November b420 lived 27.4
+              seconds against 23.6 for the arm beside it, its longest tenth past
+              41.8 seconds against about 30 (a permutation test's p 0.002 to
+              0.008).
+            </li>
+            <li>
+              <b>An open-loop gain may not show as survival</b> (16 November),
+              and a better prediction is not a better survival.
+            </li>
+            <li>
+              <b>Measured, inferred or withdrawn.</b> Every number says which,
+              and a withdrawn claim stays in the record, marked.
+            </li>
+            <li>
+              <b>The lab is part of the experiment.</b> A lab that read more of
+              the game each frame delivered its rows 3.2 ms late instead of 0.4,
+              and its arms drowned in 17 of 58 jobs, against none of 8 (26
+              November). And the arms are not swapped for every small build (27
+              November).
+            </li>
+          </ul>
+          <ul data-lang="zh" lang="zh-Hans">
+            <li>
+              <b>一个版本只改一处</b>（11 月 11
+              日）。一个版本里改两处，就分不清是哪一处起的作用；而噪声很大：11
+              月 6 日夜里连着三处修改，每局的蛋数读出来是
+              8.3、10.9、9.5，每个只跑了 6 到 8 局。
+            </li>
+            <li>
+              <b>算平均蛋数，至少要 20 局</b
+              >；一个改动先用它自己那套机制的指标来评：涂柱子的新办法，就看花在已经涂好的那一面上的帧数（之前
+              75.3 帧里有 27.3，之后 66.9 帧里只有 7.9）。
+            </li>
+            <li>
+              <b>谁都过不了关的时候，每组一百局，同时跑。</b>危险度 100%
+              下，每一局都死在第一波，所以各组并排跑，比较的次数也要算上：11 月
+              24 日，b420 平均活了 27.4 秒，旁边那一组是 23.6
+              秒；活得最久的那一成，一个超过 41.8 秒，一个大约 30 秒（置换检验 p
+              0.002 到 0.008）。
+            </li>
+            <li>
+              <b>开环里的进步，不一定变成活得更久</b>（11 月 16
+              日）；预测得更准，也不等于活得更久。
+            </li>
+            <li>
+              <b>实测、推断，还是撤回。</b
+              >每个数字都说清楚是哪一种；撤回的说法也留在记录里，标上记号。
+            </li>
+            <li>
+              <b>实验室本身也是实验的一部分。</b
+              >有一版实验室每帧多读一些游戏数据，状态行晚到了 3.2 毫秒（原来是
+              0.4），那一组 58 局里淹死 17 局，对照的 8 局一局没淹（11 月 26
+              日）。还有：不要每出一个小版本就换掉对照组（11 月 27 日）。
+            </li>
+          </ul>
+          <aside class="note measured">
+            <p class="tag">
+              <span data-lang="en">The suite, as builds held it</span
+              ><span data-lang="zh" lang="zh-Hans"
+                >回归测试，各版本守住了几行</span
+              >
+            </p>
+            <p data-lang="en">
+              Of its 214 lines, b365 held 170, b366c 172, b390 179 and b394 171.
+            </p>
+            <p data-lang="zh" lang="zh-Hans">
+              214 行里，b365 守住 170 行，b366c 172 行，b390 179 行，b394 171
+              行。
+            </p>
+          </aside>
+          <p data-lang="en">
+            The bench had faults of its own, each found by a number that looked
+            wrong: an upgrade broke every job until a reboot; while a Fish Stick
+            stood, the ink reader never read the map; the arm counter reset at
+            every console restart; and offline runs lost the navigation table to
+            a bug in reading their arguments, which withdrew a result.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            测试台自己也出过毛病，每一次都是因为某个数字看着不对才查出来的：一次系统升级让之后每一局都坏掉，直到重启；柱鱼立着的时候，墨的读取器从没读到地图；每次重启模拟器，分组计数就清零；离线重放因为读参数的一个
+            bug 丢了导航表，结果撤回了一个结论。
+          </p>
+        </div>
+      </section>
+
+      <!-- ============================================================ 25 -->
+      <section class="chapter" id="ch-exact" aria-labelledby="h-exact">
+        <header class="ch-head">
+          <p class="ch-meta">
+            <span class="ch-no">25</span>
+            <span>2026-11-21 → 11-27 11:15</span>
+            <span
+              ><span data-lang="en">179 builds · 6,661 jobs</span
+              ><span data-lang="zh" lang="zh-Hans"
+                >179 个版本 · 6,661 局</span
+              ></span
+            >
+            <span class="pill"
+              ><span data-lang="en">the exact models are not published</span
+              ><span data-lang="zh" lang="zh-Hans">精确模型未公开</span></span
+            >
+          </p>
+          <h2 id="h-exact">
+            <span data-lang="en">Near exact, and still 24 seconds</span
+            ><span data-lang="zh" lang="zh-Hans">几乎算准了，还是 24 秒</span>
+          </h2>
+          <p class="lede" data-lang="en">
+            At the lowest hazard the Benchworker cleared wave 1 nine times in
+            ten. At hazard 100% it never did, in 6,661 jobs. Its last week went
+            into making its picture of the game exact, and the picture became
+            exact.
+          </p>
+          <p class="lede" data-lang="zh" lang="zh-Hans">
+            最低危险度下，手搓打工人十局里能过九局第一波；到了危险度 100%，6,661
+            局里一局也没过。最后一周，都花在让它脑子里的游戏变得精确上；它也真的变精确了。
+          </p>
+        </header>
+        <div class="prose">
+          <p data-lang="en">
+            Hazard 100% was the hardest setting the bench tried: Spawning
+            Grounds again, seed 7, high tide, a quota of four eggs a wave. The
+            first Steel Eel rises 2.9 seconds after GO with 5,000 HP, and the
+            bot died a median 18 seconds later; in 29 of 39 jobs looked at, the
+            Eel's driver never came within its reach. Over 179 builds and 6,661
+            jobs, from 21 to 27 November, it lived a mean of 24.0 seconds, the
+            longest 85.2. Thirty jobs banked the wave's four eggs and died
+            before the wave ended.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            危险度 100% 是测试台上试过的最难的设定：还是鲑坝，种子
+            7，满潮，每波指标 4 个蛋。开工 2.9 秒后，第一条蛇鱼就带着 5,000
+            血冒出来，bot 在那之后倒下的时间中位数是 18 秒；看过的 39 局里，有
+            29 局蛇鱼的驾驶员从没进过它的射程。从 11 月 21 日到 27 日，179
+            个版本、6,661 局，平均活 24.0 秒，最长 85.2 秒。有 30
+            局交够了这一波的 4 个蛋，却没撑到这一波结束。
+          </p>
+          <p data-lang="en">
+            The Eel decides it. It was killed in 428 jobs (6.4%); those lived a
+            median 34.3 seconds against 22.7 for the rest, and 78 of the 85 jobs
+            that lived past 45 seconds had killed it. The best of the old brain,
+            b420, with the lesser Salmonids' bites measured from the rows,
+            killed it in 90 of 630 jobs, against 46 of 729 for the build before
+            (p 1e-6, though the two did not run at the same time).
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            决定生死的是蛇鱼。打倒它的有 428
+            局（6.4%），这些局存活时间的中位数是 34.3 秒，其余的是 22.7 秒；活过
+            45 秒的 85 局里，有 78 局打倒了它。旧大脑里最好的
+            b420，加上了从状态行里实测出来的小怪咬人，630 局里打倒蛇鱼 90
+            次，前一个版本是 729 局里 46 次（p 1e-6，不过两者不是同时跑的）。
+          </p>
+          <p data-lang="en">
+            On 23 November b416 had died in wave 1 in all 947 of its hazard-100
+            jobs, and the player changed the method. Stop fitting: model the
+            game's own rules, fit only as a last resort, and gate every model on
+            how well it predicts the recorded rows, close to 100%. For what the
+            picture cannot show, the external analysis environment of chapter
+            21, ChatGPT with REA, read the bosses' aggro and the game's numbers,
+            and the models were written from its readings, each checked against
+            the rows.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            11 月 23 日，b416 在危险度 100% 下打的 947
+            局全部死在第一波，玩家换了做法：不再拟合，照着游戏自己的规则建模，拟合只当最后的办法；每一个模型都要拿它预测录下来的状态行准不准来把关，要接近
+            100%。画面上看不出来的，交给第 21 章那个外部分析环境（ChatGPT 加
+            REA），由它分析出巨大鲑鱼的仇恨和游戏里的各种数值；模型照着它读出来的写，每一个都拿状态行核对。
+          </p>
+          <p data-lang="en">
+            One by one the models came close to exact: a shot's spread, right to
+            1e-5 for 95.3% of 513 shots; whether a shot hits, and which foe, for
+            89.8% of 1,560; the Steel Eel's body within 0.05 rad in 81% of rows
+            instead of 28%; the Stinger's beam, r 0.96 instead of 0.23; the
+            lesser Salmonids' spawns, 845 of 862 placed instead of 583; the
+            bosses' draws, 96 of 96 within two frames; the drain of standing in
+            enemy ink, right in 97.54% of 11,172 updates, which refuted an older
+            guess of 9 HP a frame. The error in where an Eel's head would be two
+            seconds ahead fell from 6.33 to 1.47, then 0.63.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            模型一个接一个地接近精确：子弹的散布，513 发里 95.3% 精确到
+            1e-5；打没打中、打中了谁，1,560 发里对 89.8%；蛇鱼的身体，误差在
+            0.05 弧度以内的状态行从 28% 升到 81%；高塔鱼的光束，相关系数从 0.23
+            升到 0.96；小怪的生成，862 只里放对了 845 只（之前 583
+            只）；巨大鲑鱼的抽选，96 次全部在 2 帧以内；站在敌方墨里掉血，11,172
+            次更新里 97.54% 算对，推翻了以前“每帧掉
+            9”的猜测。预测两秒后蛇鱼头的位置，误差从 6.33 降到 1.47，再降到
+            0.63。
+          </p>
+        </div>
+
+        <figure class="wide">
+          <div class="chart-legend"></div>
+          <div class="chart" data-chart="exact"></div>
+          <figcaption>
+            <span data-lang="en"
+              ><b>More exact, not alive longer.</b> Left: how far off the bot's
+              picture put a Steel Eel's head two seconds ahead, in the game's
+              units, with the old models (b416), the exact head (b421) and the
+              later exact models (b448). Right: the seconds alive at hazard 100%
+              each day of 21 to 27 November, over every build run that day.
+              Source: the bot's working record and the bench's job log.</span
+            ><span data-lang="zh" lang="zh-Hans"
+              ><b>算得更准，却没活得更久。</b>左：bot
+              脑子里的游戏预测两秒后蛇鱼头的位置，差了多少（游戏里的单位）：旧模型（b416）、精确的蛇鱼头（b421）和后来的精确模型（b448）。右：11
+              月 21 日到 27 日，危险度 100% 下每天所有版本的存活秒数。来源：bot
+              的工作记录和测试台的每局日志。</span
+            >
+          </figcaption>
+          <details class="numbers">
+            <summary>
+              <span data-lang="en">The numbers</span
+              ><span data-lang="zh" lang="zh-Hans">数据</span>
+            </summary>
+            <div class="scroll"><table></table></div>
+          </details>
+        </figure>
+
+        <div class="prose">
+          <p data-lang="en">
+            Survival did not follow. Exact lesser Salmonids (b420) did better;
+            the exact head (b421) did worse, 19.1 seconds against 22.8, and no
+            Eel killed against 10. With the new Eel model the old brain killed
+            almost no bosses (0.02 a job). The later models took most surprises
+            out of the bot's plans (plans ended by an unforeseen lesser
+            Salmonid: 50 to 8; by the drain: 21 to 11), but not the deaths: 25.1
+            and 25.3 seconds, against 27.6.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            活得却没有跟着变长。小怪做精确的版本（b420）变好了；蛇鱼头做精确的版本（b421）反而变差：19.1
+            秒对 22.8 秒，打倒蛇鱼 0 次对 10
+            次。换上新的蛇鱼模型，旧大脑几乎打不倒任何巨大鲑鱼了（每局 0.02
+            个）。后来的模型让 bot
+            计划里的意外少了很多（被没料到的小怪打断的计划 50 → 8，被掉血打断的
+            21 → 11），死亡却没少：25.1 秒和 25.3 秒，对照是 27.6 秒。
+          </p>
+          <p data-lang="en">
+            The same days a planner was built on top of the models, by about
+            twenty agents in turn: goals with a worth and a deadline, each
+            pursued as a sequence of parts (go, stay, run, back off, climb,
+            paint a column, relay, bait), played out in the mind once under the
+            models and once under their 95th-percentile error; the best is
+            carried out on a thread of its own, its runner-up kept. Sixty
+            versions in three days. Job 8590 lived 62.0 seconds, killed the Fish
+            Stick, the Stinger and the Eel and banked four eggs, the planner's
+            first; a Steelhead's bomb ended it. Search was not the limit: half
+            to four times the budget changed no survival, while a decision went
+            from 36 to 111 ms. The best arm, plan-36b, lived 27.6 seconds over
+            88 jobs and killed the Eel in 7% of them. No later arm beat it.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            同一时间，在这些模型之上又搭了一个规划器，前后大约二十个代理接力：每个目标有价值、有期限，按一串步骤去完成（过去、守住、跑、后撤、爬墙、涂柱子、接力传蛋、引怪），在脑子里推演两遍，一遍按模型本来的样子，一遍按模型
+            95
+            分位的误差；最好的那个放到单独的线程上执行，第二好的留作备选。三天里出了六十个版本。第
+            8590 局活了 62.0 秒，打倒了柱鱼、高塔鱼和蛇鱼，交了 4
+            个蛋，这是规划器交的第一批蛋；最后被炸弹鱼的炸弹炸倒。瓶颈不在搜索：预算从一半加到四倍，生存时间纹丝不动，每次决策却从
+            36 毫秒涨到 111 毫秒。最好的一组 plan-36b，88 局平均活 27.6 秒，7%
+            打倒了蛇鱼。之后再没有哪一组超过它。
+          </p>
+          <aside class="note deadend">
+            <p class="tag">
+              <span data-lang="en"
+                >Withdrawn · the planner kills more bosses</span
+              ><span data-lang="zh" lang="zh-Hans"
+                >撤回 · 规划器打倒的巨大鲑鱼更多</span
+              >
+            </p>
+            <p data-lang="en">
+              The extra kills were Fish Sticks (0.54 a job against 0.02); the
+              Eel fell from 0.13 a job to 0.02, the Stinger from 0.29 to 0.02.
+            </p>
+            <p data-lang="zh" lang="zh-Hans">
+              多出来的都是柱鱼（每局 0.54 个对 0.02 个）；蛇鱼从每局 0.13 降到
+              0.02，高塔鱼从 0.29 降到 0.02。
+            </p>
+          </aside>
+          <p data-lang="en">
+            Why the planned kills failed: 10 of 14 planned Eel kills were
+            dropped before the kill frame (an unforeseen hit, something new, the
+            head off its place), and the mind expected 28,998 of the driver's HP
+            from its fire where the game showed 12,939. Even a far more exact
+            model of the player's own movement, which kept the player within a
+            tenth of a unit over a second in 90% of windows offline where the
+            bot's own model managed 17%, changed nothing live (23.8 seconds
+            against 24.0).
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            计划好的击杀为什么落空：14 次计划好的蛇鱼击杀，10
+            次在出手那一帧之前就放弃了（没料到的一下伤害、冒出来的新东西、蛇鱼头不在该在的地方）；它脑子里以为自己的火力能打掉驾驶员
+            28,998 血，游戏里实际是
+            12,939。就连一个精确得多的玩家移动模型，离线时 90%
+            的一秒窗口里都能把玩家的位置算到 0.1 个单位以内（bot 自己的模型只有
+            17%），到了实战里也什么都没改变（23.8 秒对 24.0 秒）。
+          </p>
+          <p data-lang="en">
+            On 26 November the player turned the question around:
+          </p>
+          <p data-lang="zh" lang="zh-Hans">11 月 26 日，玩家把问题倒了过来：</p>
+          <blockquote data-lang="en">
+            With plenty of time left, your goal is to find a way to kill, not to
+            scrape by. HP is a resource.
+          </blockquote>
+          <blockquote data-lang="zh" lang="zh-Hans">
+            如果剩余时间还多，你的目标是找到击杀的可能，而不是苟活。血量是资源啊。
+          </blockquote>
+          <p data-lang="en">
+            And a plan should see a whole wave at once, since Salmonids come in
+            waves, and every task, a kill, a carry or a lure, is a plan. The
+            two-level planner that followed had one objective, the eggs expected
+            by the wave's end, in which a kill counts three eggs times the share
+            still bankable, a death zeroes what comes after it, and HP is priced
+            by the risk of death it adds. A long-term planner ran on a thread of
+            its own, the old brain played as a second brain while no plan held,
+            and the rest of a plan was played out again every 6 presents, a
+            better plan taking over at a margin of one egg. It ran fast (the
+            second brain's 99th percentile 0.5 to 3 ms, against 28 to 68 in
+            line), and it survived no better.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            而且计划要一眼看到整整一波：鲑鱼是一波一波来的，就该一波一波地看；击杀、搬蛋、拉怪，每一件事都是计划。随后搭起来的两层规划器只有一个目标：到这一波结束时，预计能交多少蛋。打倒一个巨大鲑鱼算
+            3
+            个蛋，再乘上还来得及交的比例；倒下一次，之后的全部清零；血量按它带来的死亡风险定价。长期规划器在单独的线程上跑，没有计划时由旧大脑当“第二大脑”来打；计划剩下的部分每
+            6 帧重新推演一遍，新计划要多出一个蛋才换上来。它跑得很快（第二大脑的
+            p99 是 0.5 到 3 毫秒，放在一起时是 28 到 68 毫秒），可活得并不更久。
+          </p>
+          <p data-lang="en">
+            What the record says it died of: too slow on the ground (on its own
+            ink 48% of the time, against 74% at the lowest hazard, while the
+            Eel's head moved faster), plans not carried out (near the head a
+            task held for 35% of the next 48 frames), and slowest where it dies
+            most: decisions over 16.7 ms skip frames (r 0.97), and the Eel's
+            tactics took 67.7 ms at the median. On 27 November at 11:15 the bot
+            work stopped, at the player's word.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            记录里写着它是怎么死的：地面上太慢（站在自己墨上的时间只有
+            48%，最低危险度下是
+            74%，而蛇鱼头动得比它快）；计划执行不下去（在蛇鱼头附近，一个任务在接下来
+            48 帧里只坚持了 35%）；偏偏在最容易死的地方最慢：超过 16.7
+            毫秒的决策会跳帧（r 0.97），对付蛇鱼的战术中位数要 67.7 毫秒。11 月
+            27 日 11:15，按玩家的意思，bot 的工作停了下来。
+          </p>
+        </div>
+      </section>
+
+      <!-- ============================================================ 26 -->
+      <section class="chapter" id="ch-next" aria-labelledby="h-next">
+        <header class="ch-head">
+          <p class="ch-meta">
+            <span class="ch-no">26</span>
             <span>
-              <span data-lang="en">from 2026-09-30 on</span
-              ><span data-lang="zh" lang="zh-Hans">2026-09-30 以后</span>
+              <span data-lang="en">from 2026-12-08 on</span
+              ><span data-lang="zh" lang="zh-Hans">2026-12-08 以后</span>
             </span>
           </p>
           <h2 id="h-next">
             <span data-lang="en">What comes next</span
             ><span data-lang="zh" lang="zh-Hans">接下来</span>
           </h2>
+          <p class="lede" data-lang="en">
+            The work is out in the open now, and the record leaves a few
+            questions where it stopped.
+          </p>
+          <p class="lede" data-lang="zh" lang="zh-Hans">
+            这些工作现在都公开了；记录停下的地方，还留着几个问题。
+          </p>
         </header>
         <div class="prose">
           <ul data-lang="en">
             <li>
-              The copycat, live: <code>pd25</code> left alone, to see whether it
-              starts acting. Beside it, buttons drawn from their probabilities
-              every frame instead of through a latch, and the adversary on the
-              buttons and sticks only.
+              <b>In the open.</b> Grizzco Lab's code is public on
+              <a href="https://github.com/Grizzco-Lab/procon-rs">GitHub</a>, and
+              IDM v4, taught by 1.49 hours of the player's own play, can be
+              <a href="https://apps.cjr.host/grizzco-lab/download/idm/"
+                >downloaded</a
+              >
+              and run on anyone's footage; the
+              <a href="notes.html#idm">field notes</a> say how well it reads,
+              and where it does not.
             </li>
             <li>
-              Learning from a person's corrections, not done yet: the first
-              plays gave no usable corrections. Next, real corrections in real
-              jobs, about half an hour of bot runs, then HG-DAgger: the states
-              only the bot reaches, labelled by those corrections.
+              <b>Hazard 100%, wave 1.</b> Still never cleared. The record points
+              at the Steel Eel and at speed: the Benchworker is slowest where it
+              dies most.
             </li>
             <li>
-              The round-trip test, still to do: press, count the frames until
-              the game shows it, and fix the lead with it. A sweep of leads of
-              2, 4 and 6 frames runs beside it.
+              <b>Plans that hold.</b> The planner's open-loop gains have not
+              shown as survival, and the two-level planner survives no better so
+              far. Whether the limit is the candidates it weighs, the models, or
+              the hands that carry a plan out is open.
             </li>
             <li>
-              More top players: the IDM's labels and the scene for the other
-              players' first videos, about 24 hours so far, then
-              <code>f12-yes</code> on Azu and them together. Does variety beat
-              more hours of one player?
+              <b>The opening's paint.</b> At GO the bench had painted 23,535 on
+              the game's counter where the player paints 29,027 to 37,653, and
+              no build met all three of the player's asks for the opening; that
+              question is with the player.
             </li>
             <li>
-              AWR: the reward is the team's Golden Eggs, read off the HUD ten
-              times a second (on 32 of Azu's jobs all 92 wave totals match the
-              results screens). First a value head that has to beat simple
-              rules, which miss a wave's final count by 6 to 11 eggs where a
-              player misses by 2 to 5.
+              <b>A learned player</b> is still AgentZero's aim. The record
+              leaves it with the copycat unsolved and the IDM's button labels
+              too noisy to learn from until the IDM itself is better.
             </li>
             <li>
-              Weapons: each player's weapon and the stage, read per wave, then
-              an expert head per weapon class. The Studio's Techniques panel now
-              lists all 71 Salmon Run weapons and its 9 specials to practise,
-              with how often each was recorded.
-            </li>
-            <li>
-              From the old list, still open: the practice blocks for the IDM,
-              the detector at 200 labels, localisation on Marooner's Bay, and a
-              HUD reader for Eggstra Work's fourth and fifth waves.
-            </li>
-            <li>
-              Later, as the player put it: self-supervised next-frame prediction
-              on all video, as language models learn from text, with latent
-              actions mapped to the controller through the IDM. This time a
-              predictor that keeps several futures, since the averaged one of
-              chapter 9 added nothing.
+              This page gets a chapter after every milestone; the next one will
+              say how these came out.
             </li>
           </ul>
           <ul data-lang="zh" lang="zh-Hans">
             <li>
-              实机对付“复读机”：让 <code>pd25</code>
-              自己打，看它会不会动起来。同时试按键每帧按概率抽取、不经过锁存，以及只管按键和摇杆的对抗头。
+              <b>公开出来。</b>熊商会实验室的代码已经在
+              <a href="https://github.com/Grizzco-Lab/procon-rs">GitHub</a>
+              上公开；IDM v4（用玩家自己 1.49 小时的录像教出来）可以<a
+                href="https://apps.cjr.host/grizzco-lab/download/idm/"
+                >下载</a
+              >，拿谁的录像都能跑；它读得多准、哪里读不准，<a
+                href="notes.html#idm"
+                >实验手记</a
+              >里都写着。
             </li>
             <li>
-              从人的纠正中学习，还没做到：第一次试玩没有留下能用的纠正。下一步是在真实打工里攒下真正的纠正，大约半小时的
-              bot 运行，然后用 HG-DAgger：只有 bot
-              才会走到的那些局面，由这些纠正来标注。
+              <b>危险度 100% 的第一波。</b
+              >还是没过。记录指向蛇鱼，也指向速度：手搓打工人偏偏在最容易死的地方最慢。
             </li>
             <li>
-              往返测试仍然没做：按一下键，数几帧之后游戏上才显示出来，用它来定提前量。旁边同时在测
-              2、4、6 帧三种提前量。
+              <b>让计划站得住。</b
+              >规划器在开环里的进步，还没变成活得更久；两层规划器目前也没活得更久。瓶颈是它掂量的候选、是模型，还是执行计划的那双“手”，还没有定论。
             </li>
             <li>
-              更多顶级玩家：给其他玩家的第一批视频（目前约 24 小时）打上 IDM
-              标签、算好画面特征，再让 <code>f12-yes</code> 同时学 Azu
-              和这些玩家。多样性能不能胜过同一个玩家的更多小时？
+              <b>开局涂地。</b>开工时，测试台在游戏的涂墨计数上涂到
+              23,535，玩家自己是 29,027 到
+              37,653；没有一个版本同时满足玩家对开局的三个要求，这个问题现在在玩家手里。
             </li>
             <li>
-              AWR：奖励是全队交付的金鲑鱼卵，每秒从 HUD 上读 10 次（Azu 的 32
-              局里，92
-              个波次的最终数与结算画面全部一致）。先要一个价值头，它得胜过简单规则：简单规则预测一波的最终交付数要差
-              6 到 11 个蛋，而玩家凭观察只差 2 到 5 个。
+              <b>一个学出来的玩家</b>，仍然是 AgentZero
+              的目标。记录停在这里：复读机没有解决；在 IDM
+              变好之前，它打出来的按键标签噪声太大，学不了。
             </li>
             <li>
-              武器：每一波读出每位玩家的武器和场地，再给每类武器一个专门的输出头。工作室的“技巧”面板现在列出了打工的全部
-              71 把武器和 9 种大招，可以照着练，并显示每样录了几次。
-            </li>
-            <li>
-              旧清单上还没完成的：给 IDM 录练习片段、标满 200
-              帧训练检测器、在漂浮落难船上做定位，以及让 HUD
-              读取器读懂团队打工竞赛的第四和第五波。
-            </li>
-            <li>
-              更远一些，照玩家的说法：像语言模型从文字里学那样，在所有视频上做自监督的下一帧预测，再通过
-              IDM 把潜在动作对应到手柄上。这一次预测器要能保留几种未来，因为第 9
-              章那个把未来平均掉的预测器什么也没带来。
+              这一页每过一个里程碑就加一章；下一章会写这些问题后来怎么样了。
             </li>
           </ul>
         </div>
@@ -8056,6 +10030,125 @@ LEAD_FRAMES = lead_frames()
                 </td>
                 <td class="src">743f9f7</td>
               </tr>
+              <tr>
+                <td>
+                  <span data-lang="en"
+                    >A console's picture, nobody watching</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >没人看时的模拟器画面</span
+                  >
+                </td>
+                <td class="num">
+                  <span data-lang="en">about a core → under 1% CPU</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >约一个核 → 不到 1% CPU</span
+                  >
+                </td>
+                <td>
+                  <span data-lang="en">read only while someone needs it</span
+                  ><span data-lang="zh" lang="zh-Hans">只在有人要用时才读</span>
+                </td>
+                <td class="src">2dd95f8</td>
+              </tr>
+              <tr>
+                <td>
+                  <span data-lang="en">The console in a desktop window</span
+                  ><span data-lang="zh" lang="zh-Hans">桌面窗口里的模拟器</span>
+                </td>
+                <td class="num">
+                  <span data-lang="en">33.7 → 15.3 ms, every frame</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >33.7 → 15.3 毫秒，帧帧都显示</span
+                  >
+                </td>
+                <td>
+                  <span data-lang="en"
+                    >the newest frame from its socket, scaled by the GPU</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >直接从套接字取最新一帧，由 GPU 缩放</span
+                  >
+                </td>
+                <td class="src">cad41d2</td>
+              </tr>
+              <tr>
+                <td>
+                  <span data-lang="en">A person's input to the console</span
+                  ><span data-lang="zh" lang="zh-Hans">人的输入送到模拟器</span>
+                </td>
+                <td class="num">
+                  <span data-lang="en">5.96 → 0.08 ms (median)</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >5.96 → 0.08 毫秒（中位数）</span
+                  >
+                </td>
+                <td>
+                  <span data-lang="en"
+                    >a report goes on as it arrives, not at the next tick</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >报告一到就送出去，不等下一拍</span
+                  >
+                </td>
+                <td class="src">97ae514</td>
+              </tr>
+              <tr>
+                <td>
+                  <span data-lang="en">Enemy ink named before the step</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >踩上敌方墨之前就认出来</span
+                  >
+                </td>
+                <td class="num">17% → 67%</td>
+                <td>
+                  <span data-lang="en"
+                    >the game's own ink coverage, read live</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >实时查询游戏自己的墨水覆盖</span
+                  >
+                </td>
+                <td class="src">cad41d2</td>
+              </tr>
+              <tr>
+                <td>
+                  <span data-lang="en">Wave 1 cleared, lowest hazard</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >最低危险度下过第一波</span
+                  >
+                </td>
+                <td class="num">
+                  <span data-lang="en">64.9% → 94.6% of a day's jobs</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >一天的局里 64.9% → 94.6%</span
+                  >
+                </td>
+                <td>
+                  <span data-lang="en"
+                    >one change a build, measured on the bench</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >一个版本只改一处，在测试台上量</span
+                  >
+                </td>
+                <td class="src">8a07821</td>
+              </tr>
+              <tr>
+                <td>
+                  <span data-lang="en">Eel head error, 2 s ahead</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >两秒后蛇鱼头的位置误差</span
+                  >
+                </td>
+                <td class="num">6.33 → 0.63</td>
+                <td>
+                  <span data-lang="en"
+                    >exact models, each checked against the rows</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >精确模型，每一个都拿状态行核对</span
+                  >
+                </td>
+                <td class="src">
+                  <span data-lang="en">not published</span
+                  ><span data-lang="zh" lang="zh-Hans">未公开</span>
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -8224,6 +10317,28 @@ LEAD_FRAMES = lead_frames()
                   >
                 </td>
               </tr>
+              <tr>
+                <td class="num">2026-12-08</td>
+                <td class="num">12, 19–26</td>
+                <td>
+                  <span data-lang="en"
+                    >Seven chapters from October and November (19–25), from
+                    AgentZero's records and procon-rs's main; “What comes next”
+                    moved to the end as 26 and brought up to date. The
+                    milestones at the top. The page in the site's five themes
+                    and its type, under the same top bar. Chapter 12 tells of
+                    drawing on the video and its danmaku, with a picture. Two
+                    charts, a table of the reinforcement-learning runs, and six
+                    rows in the ledger.</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >新增十月和十一月的七章（19–25），依据 AgentZero 的记录和
+                    procon-rs 的 main；“接下来”挪到最后，成为第 26
+                    章，并按现状更新。开头加上里程碑。整页换上和其他页面一样的五套主题、字体和顶栏。第
+                    12
+                    章讲了在视频上圈圈点点和弹幕，配了一张图。新增两张图表、一张强化学习训练的表，优化清单多了六行。</span
+                  >
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -8274,6 +10389,14 @@ LEAD_FRAMES = lead_frames()
               The working notes kept between sessions: the player's decisions
               and the workshop's rules.
             </li>
+            <li>
+              From October on: AgentZero's run folders, evaluation files,
+              episode logs and experiment queue up to 7 November; the bench's
+              log of 10,158 jobs with each job's rows, decisions and summary;
+              and the bot's working record, where the agents' reports and the
+              player's decisions were kept between sessions. They were gathered
+              for the <a href="notes.html">field notes</a> on 7 December.
+            </li>
           </ul>
           <ul data-lang="zh" lang="zh-Hans">
             <li>
@@ -8311,24 +10434,52 @@ LEAD_FRAMES = lead_frames()
             <li>
               每次工作之间保留下来的工作笔记：玩家的决定，以及工坊的规矩。
             </li>
+            <li>
+              十月以后：AgentZero 截至 11 月 7
+              日的运行目录、评测文件、每局日志和实验队列；测试台 10,158
+              局的日志，以及每一局的状态行、决策和小结；还有 bot
+              的工作记录，代理们的报告和玩家的决定都在每次工作之间记在里面。这些资料是
+              12 月 7 日为<a href="notes.html">实验手记</a>整理的。
+            </li>
           </ul>
         </div>
       </section>
-
-      <footer>
-        <span data-lang="en"
-          >Shift Log · procon-rs and AgentZero · told by the agents who built
-          them, for the player who plays</span
-        ><span data-lang="zh" lang="zh-Hans"
-          >打工日志 · procon-rs 与 AgentZero ·
-          由参与搭建的代理讲给那位玩家</span
-        >
-        <a href="#top">
-          <span data-lang="en">Back to the top</span
-          ><span data-lang="zh" lang="zh-Hans">回到顶部</span>
-        </a>
-      </footer>
     </main>
+    <footer class="foot">
+      <div class="wrap foot-row">
+        <div>
+          <p data-lang="en">
+            Shift Log · Grizzco Lab and AgentZero · told by the agents who built
+            them, for the player who plays.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            打工日志 · 熊商会实验室与 AgentZero · 由参与搭建的代理讲给那位玩家。
+          </p>
+          <p data-lang="en">
+            Grizzco Lab is a personal project, not affiliated with Nintendo.
+            Splatoon and Salmon Run are Nintendo's.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            熊商会实验室是个人项目，与任天堂无关。斯普拉遁和鲑鱼跑归任天堂所有。
+          </p>
+        </div>
+        <nav aria-label="More">
+          <a href="#top"
+            ><span data-lang="en">Back to the top</span
+            ><span data-lang="zh" lang="zh-Hans">回到顶部</span></a
+          >
+          <a href="index.html"
+            ><span data-lang="en">Features</span
+            ><span data-lang="zh" lang="zh-Hans">功能</span></a
+          >
+          <a href="notes.html"
+            ><span data-lang="en">Field notes</span
+            ><span data-lang="zh" lang="zh-Hans">实验手记</span></a
+          >
+          <a href="https://github.com/Grizzco-Lab/procon-rs">GitHub</a>
+        </nav>
+      </div>
+    </footer>
     <div id="tip" role="tooltip" hidden></div>
 
     <script type="application/json" id="story-strings">
@@ -8520,6 +10671,26 @@ LEAD_FRAMES = lead_frames()
           },
           "charts": {
             "metric": "measure",
+            "cl_aria": "The Benchworker at the lowest hazard, 7 to 21 November: the share of each day's jobs that cleared wave 1, two waves or more, and the whole job.",
+            "cl_w1": "Wave 1 cleared",
+            "cl_w2": "Two waves or more",
+            "cl_all": "The whole job",
+            "cl_nov": "November",
+            "cl_jobs_of": "jobs",
+            "cl_day": "Day",
+            "cl_jobs": "Jobs",
+            "cl_eggs": "Eggs a job",
+            "ex_aria": "Left: the error in where a Steel Eel's head would be two seconds ahead fell from 6.33 (b416) to 1.47 (b421) and 0.63 (b448). Right: the mean seconds alive at hazard 100% stayed between 22.5 and 25.1 from 21 to 27 November.",
+            "ex_err": "A Steel Eel's head, 2 s ahead: how far off",
+            "ex_err_short": "Eel head error, 2 s ahead",
+            "ex_units": "game units",
+            "ex_alive": "Seconds alive at hazard 100%",
+            "ex_mean": "Mean",
+            "ex_p90": "Longest tenth (p90)",
+            "ex_median": "median",
+            "ex_eel": "Eel killed",
+            "ex_what": "What",
+            "ex_value": "Value",
             "hb_aria": "Commits per hour in procon-rs and AgentZero from Thursday 24 September, 21:00, to Wednesday 30 September, 12:00, with twenty moments marked.",
             "day24": "Thu 24",
             "day25": "Fri 25",
@@ -8947,6 +11118,26 @@ LEAD_FRAMES = lead_frames()
           },
           "charts": {
             "metric": "指标",
+            "cl_aria": "最低危险度下的手搓打工人，11 月 7 日到 21 日：每天的局里，过了第一波、过了两波以上、打完整局的比例。",
+            "cl_w1": "过了第一波",
+            "cl_w2": "过了两波以上",
+            "cl_all": "打完整局",
+            "cl_nov": "11 月",
+            "cl_jobs_of": "局",
+            "cl_day": "日期",
+            "cl_jobs": "局数",
+            "cl_eggs": "每局蛋数",
+            "ex_aria": "左：预测两秒后蛇鱼头的位置，误差从 6.33（b416）降到 1.47（b421）和 0.63（b448）。右：11 月 21 日到 27 日，危险度 100% 下的平均存活时间一直在 22.5 到 25.1 秒之间。",
+            "ex_err": "两秒后的蛇鱼头：差了多远",
+            "ex_err_short": "两秒后蛇鱼头的误差",
+            "ex_units": "游戏里的单位",
+            "ex_alive": "危险度 100% 下的存活秒数",
+            "ex_mean": "平均",
+            "ex_p90": "活得最久的一成（p90）",
+            "ex_median": "中位数",
+            "ex_eel": "打倒蛇鱼",
+            "ex_what": "项目",
+            "ex_value": "数值",
             "hb_aria": "从 9 月 24 日周四 21:00 到 9 月 30 日周三 12:00，procon-rs 和 AgentZero 每小时的提交数，标出了二十个时刻。",
             "day24": "周四 24",
             "day25": "周五 25",
@@ -9368,7 +11559,7 @@ LEAD_FRAMES = lead_frames()
       const scale = (d0, d1, r0, r1) => (v) =>
         r0 + ((v - d0) / (d1 - d0)) * (r1 - r0);
       const fmt = (v, digits = 2) =>
-        v == null ? "—" : Number(v).toFixed(digits);
+        v == null ? "–" : Number(v).toFixed(digits);
 
       /* ------------------------------------------------------------ the numbers */
 
@@ -10012,11 +12203,66 @@ LEAD_FRAMES = lead_frames()
             ["win11", "11:51:21", "12:00:00", "nj_adv", "g-adv-train"],
           ],
         },
+        /* The Benchworker at the lowest hazard (Spawning Grounds, high tide,
+     seed 11, the Splattershot, a quota of 1 egg a wave): each November day's
+     jobs, the share that cleared wave 1, two waves or more, and the whole
+     job (alive at its end with every quota banked), and eggs a job. From the
+     bench's job log, dated by each job's start; none ran on 9 November */
+        clear: {
+          days: [7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21],
+          jobs: [
+            194, 328, 124, 332, 268, 265, 215, 267, 201, 288, 276, 269, 263, 53,
+          ],
+          w1: [
+            64.9, 82.3, 87.1, 85.2, 93.3, 89.8, 90.7, 92.5, 91.5, 92.0, 94.6,
+            90.0, 94.7, 92.5,
+          ],
+          w2: [
+            0.5, 6.4, 15.3, 16.0, 20.1, 27.5, 31.6, 31.1, 32.8, 37.8, 46.7,
+            42.4, 45.6, 34.0,
+          ],
+          all: [
+            0.0, 1.5, 3.2, 4.5, 6.0, 10.6, 8.4, 13.9, 16.9, 19.8, 25.4, 23.8,
+            22.1, 18.9,
+          ],
+          eggs: [
+            4.4, 8.5, 10.7, 10.8, 12.3, 12.9, 13.1, 13.8, 14.1, 14.4, 15.5,
+            14.9, 15.5, 14.5,
+          ],
+        },
+        /* Hazard 100% (Spawning Grounds, seed 7, high tide, a quota of 4): how
+     far off the bot's look put a Steel Eel's head 2 s (120 frames) ahead,
+     by build (b416 the old models, b421 the exact head, b448 the later
+     exact models), from the bot's working record; and the seconds alive
+     each November day over every build that ran, with the share of jobs
+     that killed the Eel, from the bench's job log */
+        exact: {
+          builds: [
+            ["b416", 6.33],
+            ["b421", 1.47],
+            ["b448", 0.63],
+          ],
+          days: [21, 22, 23, 24, 25, 26, 27],
+          jobs: [389, 1097, 1128, 1213, 1116, 1166, 552],
+          mean: [22.5, 23.7, 24.4, 22.9, 24.0, 25.1, 24.9],
+          median: [21.1, 22.6, 22.7, 22.0, 23.0, 23.8, 24.2],
+          p90: [29.4, 31.1, 33.1, 30.7, 32.2, 34.0, 33.0],
+          eel: [4.9, 6.1, 8.3, 7.3, 7.2, 5.4, 2.9],
+        },
       };
 
       /* ------------------------------------------------------------- the charts */
 
       const CHARTS = {};
+
+      /** A row's name: left of the row, or above it on a phone */
+      function rowName(left, cy, words, narrow) {
+        return narrow
+          ? label(0, cy - 15, words, "t-label")
+          : label(left - 12, cy + 4, words, "t-label", {
+              "text-anchor": "end",
+            });
+      }
 
       /** Legend entries: [class of the mark, words, shape] */
       function legend(entries) {
@@ -10308,7 +12554,7 @@ LEAD_FRAMES = lead_frames()
             rows: DATA.delays.map(([name, v, lo, hi, s]) => [
               name,
               fmt(v, 1),
-              lo != null ? `${fmt(lo, 1)} – ${fmt(hi, 1)}` : "—",
+              lo != null ? `${fmt(lo, 1)} – ${fmt(hi, 1)}` : "–",
               L(`dl_${s}`),
             ]),
           };
@@ -10317,9 +12563,11 @@ LEAD_FRAMES = lead_frames()
 
       /** One row per metric, one mark per version: a dot plot of correlations */
       function versionDots(rows, versions, w, L, ariaKey) {
-        const left = w < 560 ? 132 : 210;
+        const narrow = w < 560;
+        const left = narrow ? 6 : 210;
         const right = 40;
-        const rowH = 38;
+        const rowH = narrow ? 56 : 38;
+        const lift = 38;
         const top = 26;
         const h = top + rows.length * rowH + 10;
         const x = scale(0, 1, left, w - right);
@@ -10348,12 +12596,8 @@ LEAD_FRAMES = lead_frames()
         }
         const marks = ["m-first", "m-mid", "m-last"];
         rows.forEach(([key, values], r) => {
-          const cy = top + r * rowH + rowH / 2;
-          root.append(
-            label(left - 12, cy + 4, L(key), "t-label", {
-              "text-anchor": "end",
-            }),
-          );
+          const cy = top + r * rowH + (narrow ? lift : rowH / 2);
+          root.append(rowName(left, cy, L(key), narrow));
           const known = values.map((v, i) => [v, i]).filter(([v]) => v != null);
           if (known.length > 1)
             root.append(
@@ -10568,10 +12812,11 @@ LEAD_FRAMES = lead_frames()
               );
               root.append(
                 label(
-                  right + 4,
-                  y(ref) + 4,
+                  right,
+                  y(ref) + 16,
                   `${L("rf_truthLine")} ${fmt(ref)}`,
                   "t-note",
+                  { "text-anchor": "end" },
                 ),
               );
             }
@@ -10628,9 +12873,11 @@ LEAD_FRAMES = lead_frames()
       CHARTS.hours = {
         draw(w, L) {
           const rows = DATA.hours;
-          const left = w < 560 ? 150 : 290;
+          const narrow = w < 560;
+          const left = narrow ? 6 : 290;
           const right = 70;
-          const rowH = 34;
+          const rowH = narrow ? 50 : 34;
+          const lift = 34;
           const top = 20;
           const h = top + rows.length * rowH + 6;
           const x = scale(0, 90, left, w - right);
@@ -10658,12 +12905,8 @@ LEAD_FRAMES = lead_frames()
             );
           }
           rows.forEach(([key, v, who], r) => {
-            const cy = top + r * rowH + rowH / 2;
-            root.append(
-              label(left - 12, cy + 4, L(key), "t-label", {
-                "text-anchor": "end",
-              }),
-            );
+            const cy = top + r * rowH + (narrow ? lift : rowH / 2);
+            root.append(rowName(left, cy, L(key), narrow));
             const bw = Math.max(3, x(v) - x(0));
             root.append(
               svg("path", {
@@ -11142,9 +13385,11 @@ LEAD_FRAMES = lead_frames()
       CHARTS.latency = {
         draw(w, L) {
           const d = DATA.latency;
-          const left = w < 560 ? 132 : 250;
+          const narrow = w < 560;
+          const left = narrow ? 6 : 250;
           const right = 60;
-          const rowH = 46;
+          const rowH = narrow ? 60 : 46;
+          const lift = 40;
           const top = 30;
           const h = top + d.rows.length * rowH + 30;
           const x = scale(0, 340, left, w - right);
@@ -11172,12 +13417,8 @@ LEAD_FRAMES = lead_frames()
             );
           }
           d.rows.forEach(([key, median, p99], r) => {
-            const cy = top + r * rowH + rowH / 2;
-            root.append(
-              label(left - 12, cy + 4, L(key), "t-label", {
-                "text-anchor": "end",
-              }),
-            );
+            const cy = top + r * rowH + (narrow ? lift : rowH / 2);
+            root.append(rowName(left, cy, L(key), narrow));
             root.append(
               svg("rect", {
                 x: x(0),
@@ -11866,6 +14107,280 @@ LEAD_FRAMES = lead_frames()
             to,
           ]),
         }),
+      };
+
+      /** A November day in the page's language */
+      const novDay = (day) =>
+        LANG === "zh" ? `11 月 ${day} 日` : `${day} Nov`;
+
+      /** The Benchworker learning to clear at the lowest hazard, day by day */
+      CHARTS.clear = {
+        draw(w, L) {
+          const d = DATA.clear;
+          const narrow = w < 560;
+          const left = 46;
+          const right = 14;
+          const top = 14;
+          const bottom = 214;
+          const h = bottom + 46;
+          const x = scale(
+            d.days[0],
+            d.days[d.days.length - 1],
+            left,
+            w - right,
+          );
+          const y = scale(0, 100, bottom, top);
+          const root = svg("svg", {
+            viewBox: `0 0 ${w} ${h}`,
+            width: w,
+            height: h,
+            role: "img",
+            "aria-label": L("cl_aria"),
+          });
+          for (const v of [0, 25, 50, 75, 100]) {
+            root.append(
+              svg("line", {
+                x1: left,
+                x2: w - right,
+                y1: y(v),
+                y2: y(v),
+                class: v ? "grid" : "baseline",
+              }),
+            );
+            root.append(
+              label(left - 8, y(v) + 4, `${v}%`, "t-axis", {
+                "text-anchor": "end",
+              }),
+            );
+          }
+          d.days.forEach((day, i) => {
+            if (narrow && i % 2) return;
+            root.append(
+              label(x(day), bottom + 18, `${day}`, "t-axis", {
+                "text-anchor": "middle",
+              }),
+            );
+          });
+          root.append(
+            label(w - right, bottom + 38, L("cl_nov"), "t-axis", {
+              "text-anchor": "end",
+            }),
+          );
+          for (const [key, cls] of [
+            ["w1", "c-idm"],
+            ["w2", "c-you"],
+            ["all", "c-policy"],
+          ]) {
+            const values = d[key];
+            root.append(
+              svg("polyline", {
+                points: values
+                  .map((v, i) => `${x(d.days[i])},${y(v)}`)
+                  .join(" "),
+                class: `line ${cls}-stroke`,
+              }),
+            );
+            values.forEach((v, i) =>
+              root.append(
+                svg("circle", {
+                  cx: x(d.days[i]),
+                  cy: y(v),
+                  r: narrow ? 3.5 : 4.5,
+                  class: `dot ${cls}`,
+                  "data-tip": `${L(`cl_${key}`)} · ${novDay(d.days[i])} · ${fmt(v, 1)}% (${d.jobs[i]} ${L("cl_jobs_of")})`,
+                }),
+              ),
+            );
+          }
+          return root;
+        },
+        legend: (L) =>
+          legend([
+            ["c-idm", L("cl_w1")],
+            ["c-you", L("cl_w2")],
+            ["c-policy", L("cl_all")],
+          ]),
+        table(L) {
+          const d = DATA.clear;
+          return {
+            head: [
+              L("cl_day"),
+              L("cl_jobs"),
+              L("cl_w1"),
+              L("cl_w2"),
+              L("cl_all"),
+              L("cl_eggs"),
+            ],
+            rows: d.days.map((day, i) => [
+              novDay(day),
+              d.jobs[i],
+              `${fmt(d.w1[i], 1)}%`,
+              `${fmt(d.w2[i], 1)}%`,
+              `${fmt(d.all[i], 1)}%`,
+              fmt(d.eggs[i], 1),
+            ]),
+          };
+        },
+      };
+
+      /** Exact models: the Eel head's error fell; the seconds alive did not */
+      CHARTS.exact = {
+        draw(w, L) {
+          const d = DATA.exact;
+          const narrow = w < 640;
+          const pw = narrow ? w : (w - 56) / 2;
+          const hA = 196;
+          const hB = 246;
+          const h = narrow ? hA + 30 + hB : hB;
+          const root = svg("svg", {
+            viewBox: `0 0 ${w} ${h}`,
+            width: w,
+            height: h,
+            role: "img",
+            "aria-label": L("ex_aria"),
+          });
+          // Left: the error of the look by build, as bars
+          {
+            const left = 52;
+            const right = pw - 46;
+            const top = 40;
+            const rowH = 40;
+            const end = top + d.builds.length * rowH - 8;
+            const x = scale(0, 7, left, right);
+            root.append(label(0, 14, L("ex_err"), "t-label"));
+            for (const v of [0, 2, 4, 6]) {
+              root.append(
+                svg("line", {
+                  x1: x(v),
+                  x2: x(v),
+                  y1: top - 8,
+                  y2: end,
+                  class: v ? "grid" : "baseline",
+                }),
+              );
+              root.append(
+                label(x(v), end + 18, `${v}`, "t-axis", {
+                  "text-anchor": "middle",
+                }),
+              );
+            }
+            root.append(
+              label(right, end + 38, L("ex_units"), "t-axis", {
+                "text-anchor": "end",
+              }),
+            );
+            d.builds.forEach(([name, err], i) => {
+              const yy = top + i * rowH;
+              root.append(
+                label(left - 8, yy + 15, name, "t-axis", {
+                  "text-anchor": "end",
+                }),
+              );
+              root.append(
+                svg("rect", {
+                  x: x(0),
+                  y: yy,
+                  width: x(err) - x(0),
+                  height: 22,
+                  rx: 3,
+                  class: "bar c-idm",
+                  "data-tip": `${name} · ${L("ex_err_short")} · ${fmt(err)}`,
+                }),
+              );
+              root.append(label(x(err) + 6, yy + 15, fmt(err), "t-value"));
+            });
+          }
+          // Right: the seconds alive by day, every build that day
+          {
+            const ox = narrow ? 0 : pw + 56;
+            const oy = narrow ? hA + 30 : 0;
+            const left = ox + 34;
+            const right = ox + pw - 8;
+            const top = oy + 40;
+            const bottom = oy + hB - 46;
+            const x = scale(d.days[0], d.days[d.days.length - 1], left, right);
+            const y = scale(0, 40, bottom, top);
+            root.append(label(ox, oy + 14, L("ex_alive"), "t-label"));
+            for (const v of [0, 10, 20, 30, 40]) {
+              root.append(
+                svg("line", {
+                  x1: left,
+                  x2: right,
+                  y1: y(v),
+                  y2: y(v),
+                  class: v ? "grid" : "baseline",
+                }),
+              );
+              root.append(
+                label(left - 8, y(v) + 4, `${v}`, "t-axis", {
+                  "text-anchor": "end",
+                }),
+              );
+            }
+            for (const day of d.days)
+              root.append(
+                label(x(day), bottom + 18, `${day}`, "t-axis", {
+                  "text-anchor": "middle",
+                }),
+              );
+            root.append(
+              label(right, bottom + 38, L("cl_nov"), "t-axis", {
+                "text-anchor": "end",
+              }),
+            );
+            for (const [key, extra] of [
+              ["p90", " dashed"],
+              ["mean", ""],
+            ]) {
+              const values = d[key];
+              root.append(
+                svg("polyline", {
+                  points: values
+                    .map((v, i) => `${x(d.days[i])},${y(v)}`)
+                    .join(" "),
+                  class: `line c-policy-stroke${extra}`,
+                }),
+              );
+              values.forEach((v, i) =>
+                root.append(
+                  svg("circle", {
+                    cx: x(d.days[i]),
+                    cy: y(v),
+                    r: key === "mean" ? 4.5 : 3,
+                    class:
+                      key === "mean"
+                        ? "dot c-policy"
+                        : "hollow c-policy-stroke",
+                    "data-tip": `${L(`ex_${key}`)} · ${novDay(d.days[i])} · ${fmt(v, 1)} s (${d.jobs[i]} ${L("cl_jobs_of")})`,
+                  }),
+                ),
+              );
+            }
+          }
+          return root;
+        },
+        legend: (L) =>
+          legend([
+            ["c-idm", L("ex_err_short"), "box"],
+            ["c-policy", L("ex_mean")],
+            ["c-policy", L("ex_p90"), "dash"],
+          ]),
+        table(L) {
+          const d = DATA.exact;
+          return {
+            head: [L("ex_what"), L("ex_value")],
+            rows: [
+              ...d.builds.map(([name, err]) => [
+                `${name} · ${L("ex_err_short")}`,
+                fmt(err),
+              ]),
+              ...d.days.map((day, i) => [
+                `${novDay(day)} · ${d.jobs[i]} ${L("cl_jobs_of")}`,
+                `${L("ex_mean")} ${fmt(d.mean[i], 1)} s · ${L("ex_median")} ${fmt(d.median[i], 1)} s · p90 ${fmt(d.p90[i], 1)} s · ${L("ex_eel")} ${fmt(d.eel[i], 1)}%`,
+              ]),
+            ],
+          };
+        },
       };
 
       /* Scenes: canvas animations that explain a mechanism. Each is drawn from the
@@ -14512,7 +17027,8 @@ LEAD_FRAMES = lead_frames()
                 { once: true },
               );
             }
-            document.fonts.ready.then(poster);
+            // The scenes' own faces first, as the videos were drawn
+            window.storyRender.ready().then(poster);
             if (live) draw();
           },
         };
