@@ -1,0 +1,7 @@
+# Grizzco Lab's virtual controller, the uinput gamepad emu_proxy makes for the software console, is for the emulator alone.
+# Without ID_INPUT_JOYSTICK, programs that find controllers through udev (Steam, SDL and Godot games) do not take it for one,
+# and systemd gives it no uaccess. ID_CLASS matters as much: SDL guesses a class from the capabilities of an input device
+# udev gives none, and found the pad a gamepad again (Steam held it open on 11-08); a class SDL does not know makes it pass
+# the device by. The emulator still finds it: console.sh gives it a libudev SDL cannot use, since SDL3 asks udev for the
+# class even with SDL_JOYSTICK_DISABLE_UDEV, and SDL then reads /dev/input by capabilities (the input group may open it).
+ACTION=="add|change", SUBSYSTEM=="input", ATTRS{name}=="Grizzco Lab virtual controller", ENV{ID_INPUT_JOYSTICK}="", ENV{ID_INPUT_GAMEPAD}="", ENV{ID_CLASS}="grizzco"

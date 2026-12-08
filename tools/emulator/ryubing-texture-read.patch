@@ -1,0 +1,1096 @@
+diff --git a/src/Ryujinx.Graphics.GAL/ITextureRead.cs b/src/Ryujinx.Graphics.GAL/ITextureRead.cs
+new file mode 100644
+index 0000000..b29b4ca
+--- /dev/null
++++ b/src/Ryujinx.Graphics.GAL/ITextureRead.cs
+@@ -0,0 +1,54 @@
++using System;
++
++namespace Ryujinx.Graphics.GAL
++{
++    /// <summary>What asked for a texture's pixels, told once how it went, on a thread of the backend's.</summary>
++    public interface ITextureRead
++    {
++        /// <summary>Rectangles in host texels. An empty list reads the whole first layer and level.</summary>
++        ReadOnlyMemory<TextureReadRegion> Regions { get; }
++
++        /// <summary>
++        /// The staged pixels of the texture's first layer and level. Each slice has tightly packed rows.
++        /// Slice offsets may include alignment padding. Pixels are valid during the call.
++        /// </summary>
++        void Done(ReadOnlySpan<byte> pixels, TextureReadInfo info);
++
++        /// <summary>The staging buffer is in use or the byte budget has not yet recovered.</summary>
++        void Busy(long retryMs);
++
++        /// <summary>The read could not be done.</summary>
++        void Failed(string reason);
++    }
++
++    /// <summary>A rectangle in host texture coordinates, measured from its top left.</summary>
++    public readonly record struct TextureReadRegion(int X, int Y, int Width, int Height)
++    {
++        public bool Fits(int width, int height) =>
++            X >= 0 && Y >= 0 && Width > 0 && Height > 0 && X <= width - Width && Y <= height - Height;
++    }
++
++    /// <summary>A rectangle's packed rows and their offset in the shared staging buffer.</summary>
++    public readonly record struct TextureReadSlice(TextureReadRegion Region, int Offset, int Bytes);
++
++    /// <summary>What goes with the pixels of a read.</summary>
++    /// <param name="Format">The host texture's format</param>
++    /// <param name="Slices">The rectangles in request order</param>
++    /// <param name="Bytes">The sum of their packed byte lengths</param>
++    /// <param name="BytesPerPixel">Bytes a pixel</param>
++    /// <param name="Frame">The frame last presented when the copy was recorded</param>
++    /// <param name="FrameTime">That frame's present time on CLOCK_MONOTONIC, in ns</param>
++    /// <param name="RecordUs">The time the render thread spent on the copy, in microseconds</param>
++    /// <param name="GpuUs">The time from submission to the worker observing the fence, in microseconds</param>
++    /// <param name="CopyUs">The time mapping the staging bytes, in microseconds</param>
++    public readonly record struct TextureReadInfo(
++        Format Format,
++        ReadOnlyMemory<TextureReadSlice> Slices,
++        int Bytes,
++        int BytesPerPixel,
++        ulong Frame,
++        long FrameTime,
++        long RecordUs,
++        long GpuUs,
++        long CopyUs);
++}
+diff --git a/src/Ryujinx.Graphics.GAL/IWindow.cs b/src/Ryujinx.Graphics.GAL/IWindow.cs
+index 48144f0..8feeb8c 100644
+--- a/src/Ryujinx.Graphics.GAL/IWindow.cs
++++ b/src/Ryujinx.Graphics.GAL/IWindow.cs
+@@ -7,6 +7,13 @@ namespace Ryujinx.Graphics.GAL
+     {
+         void Present(ITexture texture, ImageCrop crop, Action swapBuffersCallback);
+ 
++        /// <summary>
++        /// Read a texture's pixels back to the host, ordered after what was asked of the renderer before this call,
++        /// without waiting for them: the render thread only records a copy, and <paramref name="read"/> hears when
++        /// the GPU has done it. A backend's window without this refuses.
++        /// </summary>
++        void ReadTexture(ITexture texture, ITextureRead read) => read.Failed("this window cannot read textures back");
++
+         void SetSize(int width, int height);
+ 
+         void ChangeVSyncMode(VSyncMode vSyncMode);
+diff --git a/src/Ryujinx.Graphics.GAL/Multithreading/CommandHelper.cs b/src/Ryujinx.Graphics.GAL/Multithreading/CommandHelper.cs
+index a1e6db9..c987dfe 100644
+--- a/src/Ryujinx.Graphics.GAL/Multithreading/CommandHelper.cs
++++ b/src/Ryujinx.Graphics.GAL/Multithreading/CommandHelper.cs
+@@ -93,6 +93,7 @@ namespace Ryujinx.Graphics.GAL.Multithreading
+             Register<TextureArraySetTexturesCommand>(CommandType.TextureArraySetTextures);
+ 
+             Register<WindowPresentCommand>(CommandType.WindowPresent);
++            Register<WindowReadTextureCommand>(CommandType.WindowReadTexture);
+ 
+             Register<BarrierCommand>(CommandType.Barrier);
+             Register<BeginTransformFeedbackCommand>(CommandType.BeginTransformFeedback);
+diff --git a/src/Ryujinx.Graphics.GAL/Multithreading/CommandType.cs b/src/Ryujinx.Graphics.GAL/Multithreading/CommandType.cs
+index 348c8e4..813dd86 100644
+--- a/src/Ryujinx.Graphics.GAL/Multithreading/CommandType.cs
++++ b/src/Ryujinx.Graphics.GAL/Multithreading/CommandType.cs
+@@ -53,6 +53,7 @@ namespace Ryujinx.Graphics.GAL.Multithreading
+         TextureArraySetTextures,
+ 
+         WindowPresent,
++        WindowReadTexture,
+ 
+         Barrier,
+         BeginTransformFeedback,
+diff --git a/src/Ryujinx.Graphics.GAL/Multithreading/Commands/Window/WindowReadTextureCommand.cs b/src/Ryujinx.Graphics.GAL/Multithreading/Commands/Window/WindowReadTextureCommand.cs
+new file mode 100644
+index 0000000..fc55cbe
+--- /dev/null
++++ b/src/Ryujinx.Graphics.GAL/Multithreading/Commands/Window/WindowReadTextureCommand.cs
+@@ -0,0 +1,23 @@
++using Ryujinx.Graphics.GAL.Multithreading.Model;
++using Ryujinx.Graphics.GAL.Multithreading.Resources;
++
++namespace Ryujinx.Graphics.GAL.Multithreading.Commands.Window
++{
++    struct WindowReadTextureCommand : IGALCommand, IGALCommand<WindowReadTextureCommand>
++    {
++        public readonly CommandType CommandType => CommandType.WindowReadTexture;
++        private TableRef<ThreadedTexture> _texture;
++        private TableRef<ITextureRead> _read;
++
++        public void Set(TableRef<ThreadedTexture> texture, TableRef<ITextureRead> read)
++        {
++            _texture = texture;
++            _read = read;
++        }
++
++        public static void Run(ref WindowReadTextureCommand command, ThreadedRenderer threaded, IRenderer renderer)
++        {
++            renderer.Window.ReadTexture(command._texture.Get(threaded)?.Base, command._read.Get(threaded));
++        }
++    }
++}
+diff --git a/src/Ryujinx.Graphics.GAL/Multithreading/ThreadedWindow.cs b/src/Ryujinx.Graphics.GAL/Multithreading/ThreadedWindow.cs
+index 78c39c4..d939349 100644
+--- a/src/Ryujinx.Graphics.GAL/Multithreading/ThreadedWindow.cs
++++ b/src/Ryujinx.Graphics.GAL/Multithreading/ThreadedWindow.cs
+@@ -27,6 +27,12 @@ namespace Ryujinx.Graphics.GAL.Multithreading
+             _renderer.QueueCommand();
+         }
+ 
++        public unsafe void ReadTexture(ITexture texture, ITextureRead read)
++        {
++            _renderer.New<WindowReadTextureCommand>()->Set(new TableRef<ThreadedTexture>(_renderer, texture as ThreadedTexture), new TableRef<ITextureRead>(_renderer, read));
++            _renderer.QueueCommand();
++        }
++
+         public void SetSize(int width, int height)
+         {
+             _impl.Window.SetSize(width, height);
+diff --git a/src/Ryujinx.Graphics.Gpu/GpuContext.cs b/src/Ryujinx.Graphics.Gpu/GpuContext.cs
+index 7ee32e8..014ed7a 100644
+--- a/src/Ryujinx.Graphics.Gpu/GpuContext.cs
++++ b/src/Ryujinx.Graphics.Gpu/GpuContext.cs
+@@ -3,6 +3,7 @@ using Ryujinx.Common.Configuration;
+ using Ryujinx.Graphics.Device;
+ using Ryujinx.Graphics.GAL;
+ using Ryujinx.Graphics.Gpu.Engine.GPFifo;
++using Ryujinx.Graphics.Gpu.Image;
+ using Ryujinx.Graphics.Gpu.Memory;
+ using Ryujinx.Graphics.Gpu.Shader;
+ using Ryujinx.Graphics.Gpu.Synchronization;
+@@ -87,6 +88,11 @@ namespace Ryujinx.Graphics.Gpu
+         /// </summary>
+         internal ConcurrentDictionary<ulong, PhysicalMemory> PhysicalMemoryRegistry { get; }
+ 
++        /// <summary>
++        /// Reads of textures by guest address for what runs beside the emulator, when asked for.
++        /// </summary>
++        internal TextureReadServer TextureReads { get; } = TextureReadServer.StartIfWanted();
++
+         /// <summary>
+         /// Support buffer updater.
+         /// </summary>
+diff --git a/src/Ryujinx.Graphics.Gpu/Image/TextureCache.cs b/src/Ryujinx.Graphics.Gpu/Image/TextureCache.cs
+index 390d7c5..08aef0d 100644
+--- a/src/Ryujinx.Graphics.Gpu/Image/TextureCache.cs
++++ b/src/Ryujinx.Graphics.Gpu/Image/TextureCache.cs
+@@ -1152,6 +1152,26 @@ namespace Ryujinx.Graphics.Gpu.Image
+             return texture;
+         }
+ 
++        /// <summary>
++        /// Find the textures overlapping a range of guest memory, without creating any.
++        /// </summary>
++        /// <param name="range">The range</param>
++        /// <param name="overlaps">Overwritten with the textures, grown when needed</param>
++        /// <returns>How many there are</returns>
++        internal int FindOverlapping(MultiRange range, ref Texture[] overlaps)
++        {
++            _texturesLock.EnterReadLock();
++
++            try
++            {
++                return _textures.FindOverlaps(range, ref overlaps);
++            }
++            finally
++            {
++                _texturesLock.ExitReadLock();
++            }
++        }
++
+         /// <summary>
+         /// Attempt to find a texture on the short duration cache.
+         /// </summary>
+diff --git a/src/Ryujinx.Graphics.Gpu/Image/TextureReadServer.cs b/src/Ryujinx.Graphics.Gpu/Image/TextureReadServer.cs
+new file mode 100644
+index 0000000..d26e6c6
+--- /dev/null
++++ b/src/Ryujinx.Graphics.Gpu/Image/TextureReadServer.cs
+@@ -0,0 +1,511 @@
++using Ryujinx.Common.Logging;
++using Ryujinx.Graphics.GAL;
++using Ryujinx.Memory.Range;
++using System;
++using System.Buffers;
++using System.Collections.Concurrent;
++using System.Diagnostics;
++using System.IO;
++using System.Net;
++using System.Net.Sockets;
++using System.Runtime.CompilerServices;
++using System.Text.Json;
++using System.Threading;
++
++namespace Ryujinx.Graphics.Gpu.Image
++{
++    /// <summary>
++    /// Reads of the GPU's textures for what runs beside the emulator, on a Unix socket or a TCP listener named by
++    /// <see cref="SocketVariable"/>: what the guest drew, which its memory need not hold. Off unless that is set, and
++    /// read only: nothing goes back to the guest's memory and nothing in the cache changes. One JSON line a request.
++    ///
++    /// {"op":"list","address":N,"size":N} answers "textures", the textures in the cache overlapping that range of
++    /// guest memory (each one's address, bytes, format, width, height, depth, levels, samples, target, scale,
++    /// linear, sequence, view, swizzle, host: the same for aliases of one host texture), at their next present.
++    ///
++    /// {"op":"read","address":N, optional "width", "height", "format", "index"} answers a line with format, width, height,
++    /// bytes_per_pixel, row_pitch, bytes, f and t_ns (the frame last presented when the copy was recorded, as the
++    /// frame sockets number them), sequence, record_us, gpu_us and copy_us, followed by that many bytes of raw pixels:
++    /// the texture's first layer and level as the host's texture holds them. The texture is the one starting at that
++    /// address and matching what is given; none is an "error", several an "error" and "textures" unless "index" picks
++    /// one, counted as they are listed: the cache may hold old textures on reused memory ("sequence" not 0) and
++    /// aliases of one range. With both "x" and "y", width and height instead give a rectangle in host texels,
++    /// and the reply echoes x and y. Use "texture_width" and "texture_height" to filter by guest dimensions in
++    /// that case. A "regions" array instead gives several {x,y,width,height} rectangles from the same texture.
++    /// Its reply has a "regions" array in request order, with each rectangle's offset, row_pitch and bytes.
++    /// All slices share the reply's frame and timings. TCP is enabled explicitly with tcp,PORT.
++    ///
++    /// {"busy":true,"retry_ms":N} means not now: the reads go on the render thread at a present, one at a time, and
++    /// within the shared readback byte budget. At most one batch is queued per present.
++    /// </summary>
++    sealed class TextureReadServer
++    {
++        private const string SocketVariable = "RYUJINX_TEXTURE_SOCKET";
++
++        private const int QueueRetryMs = 100;
++        private const int MaxRegions = 64;
++        /// <summary>Requests waiting for a present.</summary>
++        private const int MaxWaiting = 4;
++        /// <summary>A client gets an error when nothing was presented for so long.</summary>
++        private const int AnswerTimeoutMs = 5000;
++
++        private readonly ConcurrentQueue<Request> _waiting = new();
++        private int _waitingCount;
++        private Texture[] _overlaps = new Texture[8];
++
++        /// <summary>A server listening on the named socket, or null when none is named.</summary>
++        internal static TextureReadServer StartIfWanted()
++        {
++            string path = Environment.GetEnvironmentVariable(SocketVariable);
++
++            if (string.IsNullOrEmpty(path))
++            {
++                return null;
++            }
++
++            TextureReadServer server = new();
++
++            new Thread(() => server.Listen(path)) { Name = "GPU.TextureReads", IsBackground = true }.Start();
++
++            return server;
++        }
++
++        private sealed class Request : ITextureRead
++        {
++            public bool IsList;
++            public ulong Address;
++            public ulong Size;
++            public int Width;
++            public int Height;
++            public string Format;
++            public int Index = -1;
++            public ReadOnlyMemory<TextureReadRegion> Regions { get; init; }
++            public bool IsBatch { get; init; }
++
++            public readonly ManualResetEventSlim Answered = new();
++            public int Sequence;
++            public byte[] Answer;
++            public byte[] Pixels;
++            public int Bytes;
++            private bool _left;
++
++            /// <summary>The answer's line, once: a client that left gets nothing.</summary>
++            public void Finish(byte[] answer)
++            {
++                Answer = answer;
++                Answered.Set();
++            }
++
++            public void Done(ReadOnlySpan<byte> pixels, TextureReadInfo info)
++            {
++                long started = Stopwatch.GetTimestamp();
++                int length = info.Bytes;
++                byte[] copy = ArrayPool<byte>.Shared.Rent(length);
++                int offset = 0;
++
++                foreach (TextureReadSlice slice in info.Slices.Span)
++                {
++                    pixels.Slice(slice.Offset, slice.Bytes).CopyTo(copy.AsSpan(offset, slice.Bytes));
++                    offset += slice.Bytes;
++                }
++                long copyUs = info.CopyUs + (long)Stopwatch.GetElapsedTime(started).TotalMicroseconds;
++
++                byte[] line = Line(json =>
++                {
++                    json.WriteString("format", info.Format.ToString());
++                    json.WriteNumber("bytes_per_pixel", info.BytesPerPixel);
++
++                    if (IsBatch)
++                    {
++                        json.WriteStartArray("regions");
++                        int payloadOffset = 0;
++
++                        foreach (TextureReadSlice slice in info.Slices.Span)
++                        {
++                            json.WriteStartObject();
++                            WriteRegion(json, slice.Region, info.BytesPerPixel, includeOrigin: true);
++                            json.WriteNumber("offset", payloadOffset);
++                            json.WriteNumber("bytes", slice.Bytes);
++                            json.WriteEndObject();
++                            payloadOffset += slice.Bytes;
++                        }
++
++                        json.WriteEndArray();
++                    }
++                    else
++                    {
++                        WriteRegion(json, info.Slices.Span[0].Region, info.BytesPerPixel, !Regions.IsEmpty);
++                    }
++
++                    json.WriteNumber("bytes", length);
++                    json.WriteNumber("f", info.Frame);
++                    json.WriteNumber("t_ns", info.FrameTime);
++                    json.WriteNumber("sequence", Sequence);
++                    json.WriteNumber("record_us", info.RecordUs);
++                    json.WriteNumber("gpu_us", info.GpuUs);
++                    json.WriteNumber("copy_us", copyUs);
++                });
++
++                bool left;
++
++                lock (this)
++                {
++                    left = _left;
++
++                    if (!left)
++                    {
++                        Pixels = copy;
++                        Bytes = length;
++                    }
++                }
++
++                if (left)
++                {
++                    ArrayPool<byte>.Shared.Return(copy);
++                }
++                else
++                {
++                    Finish(line);
++                }
++            }
++
++            private static void WriteRegion(Utf8JsonWriter json, TextureReadRegion region, int bytesPerPixel, bool includeOrigin)
++            {
++                if (includeOrigin)
++                {
++                    json.WriteNumber("x", region.X);
++                    json.WriteNumber("y", region.Y);
++                }
++
++                json.WriteNumber("width", region.Width);
++                json.WriteNumber("height", region.Height);
++                json.WriteNumber("row_pitch", region.Width * bytesPerPixel);
++            }
++
++            public void Busy(long retryMs) => Finish(Line(json =>
++            {
++                json.WriteBoolean("busy", true);
++                json.WriteNumber("retry_ms", retryMs);
++            }));
++
++            public void Failed(string reason) => Finish(Error(reason));
++
++            /// <summary>The client stopped waiting; pixels that come later are given back.</summary>
++            public byte[] Leave()
++            {
++                lock (this)
++                {
++                    _left = true;
++                    return Pixels;
++                }
++            }
++        }
++
++        private static byte[] Line(Action<Utf8JsonWriter> write)
++        {
++            ArrayBufferWriter<byte> answer = new();
++
++            using (Utf8JsonWriter json = new(answer))
++            {
++                json.WriteStartObject();
++                write(json);
++                json.WriteEndObject();
++            }
++
++            answer.Write("\n"u8);
++
++            return answer.WrittenSpan.ToArray();
++        }
++
++        private static byte[] Error(string reason) => Line(json => json.WriteString("error", reason));
++
++        private void Listen(string path)
++        {
++            try
++            {
++                bool tcp = path.StartsWith("tcp,", StringComparison.Ordinal);
++                using Socket listener = new(tcp ? AddressFamily.InterNetwork : AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
++
++                if (tcp)
++                {
++                    listener.Bind(new IPEndPoint(IPAddress.Any, ushort.Parse(path.AsSpan(4))));
++                }
++                else
++                {
++                    File.Delete(path);
++                    listener.Bind(new UnixDomainSocketEndPoint(path));
++
++                    if (!OperatingSystem.IsWindows())
++                    {
++                        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
++                    }
++                }
++
++                listener.Listen(8);
++                Logger.Info?.Print(LogClass.Gpu, $"Texture reads on {path}");
++
++                while (true)
++                {
++                    Socket client = listener.Accept();
++
++                    if (tcp)
++                    {
++                        client.NoDelay = true;
++                    }
++
++                    new Thread(() => ServeClient(client)) { Name = "GPU.TextureReads.Client", IsBackground = true }.Start();
++                }
++            }
++            catch (Exception exception)
++            {
++                Logger.Error?.Print(LogClass.Gpu, $"Texture read socket {path}: {exception.Message}");
++            }
++        }
++
++        private void ServeClient(Socket client)
++        {
++            using NetworkStream stream = new(client, ownsSocket: true);
++            using StreamReader reader = new(stream);
++
++            try
++            {
++                while (reader.ReadLine() is { } line)
++                {
++                    Request request = Parse(line, out byte[] refused);
++
++                    if (request == null)
++                    {
++                        stream.Write(refused);
++                        continue;
++                    }
++
++                    if (Interlocked.Increment(ref _waitingCount) > MaxWaiting)
++                    {
++                        Interlocked.Decrement(ref _waitingCount);
++                        stream.Write(Line(json =>
++                        {
++                            json.WriteBoolean("busy", true);
++                            json.WriteNumber("retry_ms", QueueRetryMs);
++                        }));
++                        continue;
++                    }
++
++                    _waiting.Enqueue(request);
++
++                    if (!request.Answered.Wait(AnswerTimeoutMs))
++                    {
++                        byte[] late = request.Leave();
++
++                        if (late != null)
++                        {
++                            ArrayPool<byte>.Shared.Return(late);
++                        }
++
++                        stream.Write(Error("nothing was presented"));
++                        continue;
++                    }
++
++                    stream.Write(request.Answer);
++
++                    if (request.Pixels is { } pixels)
++                    {
++                        try
++                        {
++                            stream.Write(pixels, 0, request.Bytes);
++                        }
++                        finally
++                        {
++                            ArrayPool<byte>.Shared.Return(pixels);
++                        }
++                    }
++                }
++            }
++            catch (IOException)
++            {
++                // The client left
++            }
++            catch (Exception exception)
++            {
++                // A thread of this socket must never take the emulator down
++                Logger.Error?.Print(LogClass.Gpu, $"Texture read client: {exception}");
++            }
++        }
++
++        private static Request Parse(string line, out byte[] refused)
++        {
++            refused = null;
++
++            try
++            {
++                using JsonDocument document = JsonDocument.Parse(line);
++                JsonElement root = document.RootElement;
++                string op = root.GetProperty("op").GetString();
++
++                if (op is not ("list" or "read"))
++                {
++                    refused = Error($"no op {op}");
++                    return null;
++                }
++
++                bool isRead = op == "read";
++                bool hasOrigin = root.TryGetProperty("x", out _) || root.TryGetProperty("y", out _);
++                bool isBatch = isRead && root.TryGetProperty("regions", out _);
++                TextureReadRegion[] regions = null;
++
++                if (isBatch)
++                {
++                    if (hasOrigin || root.TryGetProperty("width", out _) || root.TryGetProperty("height", out _))
++                    {
++                        throw new FormatException("use only regions for the rectangle coordinates and texture_width/texture_height for filters");
++                    }
++
++                    JsonElement array = root.GetProperty("regions");
++                    int count = array.GetArrayLength();
++
++                    if (count is < 1 or > MaxRegions)
++                    {
++                        throw new FormatException($"regions needs between 1 and {MaxRegions} rectangles");
++                    }
++
++                    regions = new TextureReadRegion[count];
++                    int rectangleIndex = 0;
++
++                    foreach (JsonElement item in array.EnumerateArray())
++                    {
++                        regions[rectangleIndex++] = ParseRegion(item);
++                    }
++                }
++                else if (isRead && hasOrigin)
++                {
++                    regions = [ParseRegion(root)];
++                }
++
++                string widthKey = regions != null ? "texture_width" : "width";
++                string heightKey = regions != null ? "texture_height" : "height";
++
++                return new Request
++                {
++                    IsList = op == "list",
++                    Address = root.GetProperty("address").GetUInt64(),
++                    Size = root.TryGetProperty("size", out JsonElement size) ? size.GetUInt64() : 1,
++                    Width = root.TryGetProperty(widthKey, out JsonElement width) ? width.GetInt32() : 0,
++                    Height = root.TryGetProperty(heightKey, out JsonElement height) ? height.GetInt32() : 0,
++                    Regions = regions,
++                    IsBatch = isBatch,
++                    Format = root.TryGetProperty("format", out JsonElement format) ? format.GetString() : null,
++                    Index = root.TryGetProperty("index", out JsonElement index) ? index.GetInt32() : -1,
++                };
++            }
++            catch (Exception exception) when (exception is JsonException or InvalidOperationException or FormatException or System.Collections.Generic.KeyNotFoundException)
++            {
++                refused = Error($"cannot read the request: {exception.Message}");
++                return null;
++            }
++        }
++
++        private static TextureReadRegion ParseRegion(JsonElement item)
++        {
++            TextureReadRegion region = new(
++                item.GetProperty("x").GetInt32(),
++                item.GetProperty("y").GetInt32(),
++                item.GetProperty("width").GetInt32(),
++                item.GetProperty("height").GetInt32());
++
++            if (!region.Fits(int.MaxValue, int.MaxValue))
++            {
++                throw new FormatException("invalid region coordinates or dimensions");
++            }
++
++            return region;
++        }
++
++        /// <summary>Answer what waits, on the GPU thread, just after a present was asked of the renderer.</summary>
++        internal void Serve(IWindow window, TextureCache cache)
++        {
++            for (int i = 0; i < MaxWaiting && _waiting.TryDequeue(out Request request); i++)
++            {
++                Interlocked.Decrement(ref _waitingCount);
++
++                if (request.IsList)
++                {
++                    int count = cache.FindOverlapping(new MultiRange(request.Address, request.Size), ref _overlaps);
++
++                    request.Finish(Listing(_overlaps, count));
++                }
++                else if (Read(window, cache, request))
++                {
++                    break;
++                }
++            }
++        }
++
++        private bool Read(IWindow window, TextureCache cache, Request request)
++        {
++            int overlaps = cache.FindOverlapping(new MultiRange(request.Address, request.Size), ref _overlaps);
++            int matching = 0;
++
++            for (int index = 0; index < overlaps; index++)
++            {
++                Texture texture = _overlaps[index];
++
++                if (texture.Range.GetSubRange(0).Address == request.Address &&
++                    (request.Width == 0 || texture.Info.Width == request.Width) &&
++                    (request.Height == 0 || texture.Info.Height == request.Height) &&
++                    (request.Format == null || texture.Info.FormatInfo.Format.ToString() == request.Format))
++                {
++                    _overlaps[matching++] = texture;
++                }
++            }
++
++            if (matching == 0 || request.Index >= matching || (matching > 1 && request.Index < 0))
++            {
++                request.Finish(matching == 0 || request.Index >= matching ? Error("no such texture") : Listing(_overlaps, matching, "several textures match"));
++                return false;
++            }
++
++            Texture chosen = _overlaps[Math.Max(request.Index, 0)];
++            request.Sequence = chosen.InvalidatedSequence;
++            window.ReadTexture(chosen.HostTexture, request);
++            return true;
++        }
++
++        private static byte[] Listing(Texture[] textures, int count, string error = null)
++        {
++            return Line(json =>
++            {
++                if (error != null)
++                {
++                    json.WriteString("error", error);
++                }
++
++                json.WriteStartArray("textures");
++
++                for (int index = 0; index < count; index++)
++                {
++                    Texture texture = textures[index];
++                    TextureInfo info = texture.Info;
++
++                    json.WriteStartObject();
++                    json.WriteNumber("address", texture.Range.GetSubRange(0).Address);
++                    json.WriteNumber("bytes", texture.Range.GetSize());
++                    json.WriteString("format", info.FormatInfo.Format.ToString());
++                    json.WriteNumber("width", info.Width);
++                    json.WriteNumber("height", info.Height);
++                    json.WriteNumber("depth", info.DepthOrLayers);
++                    json.WriteNumber("levels", info.Levels);
++                    json.WriteNumber("samples", info.Samples);
++                    json.WriteString("target", info.Target.ToString());
++                    json.WriteNumber("scale", texture.ScaleFactor);
++                    json.WriteBoolean("linear", info.IsLinear);
++                    json.WriteNumber("sequence", texture.InvalidatedSequence);
++                    json.WriteBoolean("view", texture.IsView);
++                    json.WriteNumber("host", RuntimeHelpers.GetHashCode(texture.HostTexture));
++                    json.WriteString("swizzle", $"{info.SwizzleR} {info.SwizzleG} {info.SwizzleB} {info.SwizzleA}");
++                    json.WriteEndObject();
++                }
++
++                json.WriteEndArray();
++            });
++        }
++    }
++}
+diff --git a/src/Ryujinx.Graphics.Gpu/Window.cs b/src/Ryujinx.Graphics.Gpu/Window.cs
+index 5c3463f..6daaeef 100644
+--- a/src/Ryujinx.Graphics.Gpu/Window.cs
++++ b/src/Ryujinx.Graphics.Gpu/Window.cs
+@@ -240,6 +240,8 @@ namespace Ryujinx.Graphics.Gpu
+ 
+                 _context.Renderer.Window.Present(texture.HostTexture, crop, swapBuffersCallback);
+ 
++                _context.TextureReads?.Serve(_context.Renderer.Window, pt.Cache);
++
+                 pt.ReleaseCallback(pt.UserObj);
+             }
+         }
+diff --git a/src/Ryujinx.Graphics.Vulkan/OffscreenWindow.cs b/src/Ryujinx.Graphics.Vulkan/OffscreenWindow.cs
+index adb0a1f..a3d0563 100644
+--- a/src/Ryujinx.Graphics.Vulkan/OffscreenWindow.cs
++++ b/src/Ryujinx.Graphics.Vulkan/OffscreenWindow.cs
+@@ -24,7 +24,7 @@ namespace Ryujinx.Graphics.Vulkan
+     /// read back, so a busy GPU costs frames at the sockets (their numbers show
+     /// it), not the game's own rate.
+     /// </summary>
+-    class OffscreenWindow : WindowBase
++    class OffscreenWindow : WindowBase, IWindow
+     {
+         /// <summary>The environment variable naming the sockets, separated by ':'; set, every window is offscreen.</summary>
+         public const string SocketVariable = "RYUJINX_FRAME_SOCKET";
+@@ -38,6 +38,7 @@ namespace Ryujinx.Graphics.Vulkan
+         private readonly Readbacks _readbacks;
+         private readonly FrameSender[] _senders;
+         private readonly FramePool _pool = new(FrameBytes);
++        private readonly TextureReadback _textureReads;
+         private ulong _number;
+         private bool _isLinear = true;
+ 
+@@ -49,6 +50,7 @@ namespace Ryujinx.Graphics.Vulkan
+                 .Select(path => new FrameSender(path, Width, Height, _pool))
+                 .ToArray();
+             _readbacks = new Readbacks(gd, FrameBytes, _pool, _senders);
++            _textureReads = new TextureReadback(gd);
+             _target = (TextureView)gd.CreateTexture(new TextureCreateInfo(
+                 Width,
+                 Height,
+@@ -132,6 +134,8 @@ namespace Ryujinx.Graphics.Vulkan
+             }
+         }
+ 
++        public void ReadTexture(ITexture texture, ITextureRead read) => _textureReads.Read(texture as TextureView, read);
++
+         public override void SetSize(int width, int height) { }
+ 
+         public override void ChangeVSyncMode(VSyncMode vSyncMode) { }
+@@ -150,6 +154,7 @@ namespace Ryujinx.Graphics.Vulkan
+         public override void Dispose()
+         {
+             _readbacks.Dispose();
++            _textureReads.Dispose();
+ 
+             foreach (FrameSender sender in _senders)
+             {
+diff --git a/src/Ryujinx.Graphics.Vulkan/TextureReadback.cs b/src/Ryujinx.Graphics.Vulkan/TextureReadback.cs
+new file mode 100644
+index 0000000..0d8f011
+--- /dev/null
++++ b/src/Ryujinx.Graphics.Vulkan/TextureReadback.cs
+@@ -0,0 +1,219 @@
++using Ryujinx.Common;
++using Ryujinx.Graphics.GAL;
++using System;
++using System.Collections.Generic;
++using System.Diagnostics;
++using System.Threading;
++
++namespace Ryujinx.Graphics.Vulkan
++{
++    /// <summary>
++    /// Reads textures back one at a time, for <see cref="ITextureRead"/>: the render thread records the copy into a
++    /// staging buffer kept for the next read and goes on, and a thread of its own waits for the GPU and hands the
++    /// pixels over. A read asked while another is on its way is refused, never waited for.
++    /// </summary>
++    sealed class TextureReadback(VulkanRenderer gd) : IDisposable
++    {
++        private const int MaxBytes = 64 * 1024 * 1024;
++        private const int SmallWholeReadBytes = 64 * 1024;
++        private const int WholeReadGapMs = 100;
++        private const int DefaultBytesPerSecond = 24_000_000;
++
++        private readonly int _bytesPerSecond = int.TryParse(Environment.GetEnvironmentVariable("RYUJINX_TEXTURE_BYTES_PER_SECOND"), out int limit) && limit > 0
++            ? limit
++            : DefaultBytesPerSecond;
++
++        private readonly object _lock = new();
++        private readonly Queue<Action> _work = new();
++        private BufferHolder _staging;
++        private int _stagingBytes;
++        private long _nextReadAt;
++        private Thread _thread;
++        private bool _busy;
++        private bool _stopped;
++
++        /// <summary>Record a read on the render thread, or refuse it.</summary>
++        public void Read(TextureView view, ITextureRead read)
++        {
++            if (view == null || !view.Valid)
++            {
++                read.Failed("the texture is gone");
++                return;
++            }
++
++            Format format = view.Info.Format;
++
++            if (view.Info.Target.IsMultisample || format.IsDepthOrStencil || view.Info.BlockWidth != 1 || view.Info.BlockHeight != 1)
++            {
++                read.Failed($"cannot read {format} {view.Info.Target}");
++                return;
++            }
++
++            long started = Stopwatch.GetTimestamp();
++
++            if (started < _nextReadAt)
++            {
++                read.Busy((_nextReadAt - started) * 1000 / Stopwatch.Frequency + 1);
++                return;
++            }
++
++            ReadOnlySpan<TextureReadRegion> regions = read.Regions.Span;
++            bool whole = regions.IsEmpty;
++            TextureReadSlice[] slices = new TextureReadSlice[whole ? 1 : regions.Length];
++            int bytesPerPixel = view.Info.BytesPerPixel;
++            int bytes = 0;
++            int stagingBytes = 0;
++            // Buffer offsets satisfy both the texel block size and the four-byte transfer alignment.
++            int alignment = 4 * bytesPerPixel;
++
++            for (int i = 0; i < slices.Length; i++)
++            {
++                TextureReadRegion region = whole ? new(0, 0, view.Width, view.Height) : regions[i];
++
++                if (!region.Fits(view.Width, view.Height))
++                {
++                    read.Failed($"region {i} is outside the {view.Width}x{view.Height} host texture");
++                    return;
++                }
++
++                int offset = (stagingBytes + alignment - 1) / alignment * alignment;
++                long length = (long)region.Width * region.Height * bytesPerPixel;
++
++                if (length > MaxBytes - offset)
++                {
++                    read.Failed($"read exceeds the {MaxBytes}-byte staging limit");
++                    return;
++                }
++
++                slices[i] = new(region, offset, (int)length);
++                stagingBytes = offset + (int)length;
++                bytes += (int)length;
++            }
++
++            lock (_lock)
++            {
++                if (_busy)
++                {
++                    read.Busy(1);
++                    return;
++                }
++
++                _busy = true;
++            }
++
++            long gapTicks = bytes * Stopwatch.Frequency / _bytesPerSecond;
++
++            if (whole && bytes > SmallWholeReadBytes)
++            {
++                gapTicks = Math.Max(WholeReadGapMs * Stopwatch.Frequency / 1000, gapTicks);
++            }
++
++            _nextReadAt = started + gapTicks;
++
++            // OffscreenWindow.Present already flushed the draw commands before this read.
++
++            if (stagingBytes > _stagingBytes)
++            {
++                _staging?.Dispose();
++                _staging = gd.BufferManager.Create(gd, stagingBytes);
++                _stagingBytes = stagingBytes;
++            }
++
++            FenceHolder fence;
++
++            using (CommandBufferScoped cbs = gd.CommandBufferPool.Rent())
++            {
++                view.CopyAnyUseToHostBuffer(cbs, _staging, slices);
++
++                // Kept past this command buffer's return to its pool, which replaces its fence once used
++                fence = cbs.GetFence();
++                fence.Get();
++            }
++
++            PresentClock.TryGet(out ulong frame, out long frameTime);
++
++            long submitted = Stopwatch.GetTimestamp();
++            TextureReadInfo info = new(
++                format,
++                slices,
++                bytes,
++                bytesPerPixel,
++                frame,
++                frameTime,
++                Microseconds(submitted - started),
++                0,
++                0);
++
++            lock (_lock)
++            {
++                _thread ??= StartThread();
++                _work.Enqueue(() => Finish(_staging, stagingBytes, fence, submitted, info, read));
++                Monitor.Pulse(_lock);
++            }
++        }
++
++        private void Finish(BufferHolder staging, int bytes, FenceHolder fence, long submitted, TextureReadInfo info, ITextureRead read)
++        {
++            fence.Wait();
++            fence.Put();
++
++            long done = Stopwatch.GetTimestamp();
++            ReadOnlySpan<byte> pixels = staging.GetDataStorage(0, bytes);
++
++            read.Done(pixels, info with { GpuUs = Microseconds(done - submitted), CopyUs = Microseconds(Stopwatch.GetTimestamp() - done) });
++
++            lock (_lock)
++            {
++                _busy = false;
++            }
++        }
++
++        private Thread StartThread()
++        {
++            Thread thread = new(Run) { Name = "GUI.TextureReadback", IsBackground = true };
++
++            thread.Start();
++
++            return thread;
++        }
++
++        private void Run()
++        {
++            while (true)
++            {
++                Action work;
++
++                lock (_lock)
++                {
++                    while (_work.Count == 0 && !_stopped)
++                    {
++                        Monitor.Wait(_lock);
++                    }
++
++                    if (_work.Count == 0)
++                    {
++                        return;
++                    }
++
++                    work = _work.Dequeue();
++                }
++
++                work();
++            }
++        }
++
++        private static long Microseconds(long ticks) => ticks * 1_000_000 / Stopwatch.Frequency;
++
++        public void Dispose()
++        {
++            lock (_lock)
++            {
++                _stopped = true;
++                Monitor.Pulse(_lock);
++            }
++
++            _thread?.Join();
++            _staging?.Dispose();
++        }
++    }
++}
+diff --git a/src/Ryujinx.Graphics.Vulkan/TextureView.cs b/src/Ryujinx.Graphics.Vulkan/TextureView.cs
+old mode 100755
+new mode 100644
+index 3abcaf6..31eeed8
+--- a/src/Ryujinx.Graphics.Vulkan/TextureView.cs
++++ b/src/Ryujinx.Graphics.Vulkan/TextureView.cs
+@@ -683,6 +683,85 @@ namespace Ryujinx.Graphics.Vulkan
+                 1);
+         }
+ 
++        /// <summary>
++        /// Record a copy of this view's first layer and level, whatever last wrote it, into <paramref name="holder"/>,
++        /// on a command buffer the caller submits: once that buffer's fence has signalled, the host can read it.
++        /// </summary>
++        public unsafe void CopyAnyUseToHostBuffer(CommandBufferScoped cbs, BufferHolder holder, ReadOnlySpan<TextureReadSlice> slices)
++        {
++            const AccessFlags Writes = AccessFlags.ColorAttachmentWriteBit | AccessFlags.ShaderWriteBit | AccessFlags.TransferWriteBit;
++            const AccessFlags Uses = Writes | AccessFlags.ColorAttachmentReadBit | AccessFlags.ShaderReadBit | AccessFlags.TransferReadBit;
++
++            VkBuffer buffer = holder.GetBuffer(cbs.CommandBuffer).Get(cbs).Value;
++            Image image = GetImage().Get(cbs).Value;
++
++            // Nothing here changes the image's layout (always General) or what the storage tracks: these only add order
++            InsertImageBarrier(
++                _gd.Api,
++                cbs.CommandBuffer,
++                image,
++                Writes,
++                AccessFlags.TransferReadBit,
++                PipelineStageFlags.AllCommandsBit,
++                PipelineStageFlags.TransferBit,
++                ImageAspectFlags.ColorBit,
++                FirstLayer,
++                FirstLevel,
++                1,
++                1);
++
++            ImageSubresourceLayers layer = new(ImageAspectFlags.ColorBit, (uint)FirstLevel, (uint)FirstLayer, 1);
++            BufferImageCopy* copies = stackalloc BufferImageCopy[slices.Length];
++
++            for (int i = 0; i < slices.Length; i++)
++            {
++                TextureReadSlice slice = slices[i];
++                TextureReadRegion region = slice.Region;
++                copies[i] = new(
++                    (ulong)slice.Offset,
++                    0,
++                    0,
++                    layer,
++                    new Offset3D(region.X, region.Y, 0),
++                    new Extent3D((uint)region.Width, (uint)region.Height, 1));
++            }
++
++            _gd.Api.CmdCopyImageToBuffer(cbs.CommandBuffer, image, ImageLayout.General, buffer, (uint)slices.Length, copies);
++
++            MemoryBarrier toHost = new()
++            {
++                SType = StructureType.MemoryBarrier,
++                SrcAccessMask = AccessFlags.TransferWriteBit,
++                DstAccessMask = AccessFlags.HostReadBit,
++            };
++
++            _gd.Api.CmdPipelineBarrier(
++                cbs.CommandBuffer,
++                PipelineStageFlags.TransferBit,
++                PipelineStageFlags.HostBit,
++                0,
++                1,
++                in toHost,
++                0,
++                null,
++                0,
++                null);
++
++            InsertImageBarrier(
++                _gd.Api,
++                cbs.CommandBuffer,
++                image,
++                AccessFlags.TransferReadBit,
++                Uses,
++                PipelineStageFlags.TransferBit,
++                PipelineStageFlags.AllCommandsBit,
++                ImageAspectFlags.ColorBit,
++                FirstLayer,
++                FirstLevel,
++                1,
++                1);
++        }
++
+         public byte[] GetData(int x, int y, int width, int height)
+         {
+             int size = width * height * Info.BytesPerPixel;

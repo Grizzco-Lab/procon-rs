@@ -33,13 +33,18 @@ pub const OBJECTS_EXT: &str = ".objects.jsonl";
 /// lesser Salmonids, then the bosses, golden eggs, players (alive and
 /// waiting for rescue), the egg basket, the King Salmonids, the Snatcher,
 /// and the Salmonids of the known occurrences (Goldie, Griller, Mudmouth and
-/// its gold one, Chinook, Mothership). Every row of Lean's `CoopEnemyInfo`
-/// that has a name is covered; both Goldies (`SakelienGolden`,
-/// `SakelienGeyser`) are one class. `(name, label, color)`, in the order and
+/// its gold one, Chinook, Mothership), then the cannon a Big Shot leaves on
+/// the shore, which players fire (no official name of its own: Lean's data
+/// names only the Big Shot), then the weak points to aim at: the
+/// Steelhead's bomb, the Scrapper's and the Steel Eel's drivers, the Salmonid
+/// inside the Drizzler's umbrella, the Stinger's pot, the Flyfish's open
+/// hatch and the Maws' mouth. Every row of Lean's `CoopEnemyInfo` that has a
+/// name is covered; both Goldies (`SakelienGolden`, `SakelienGeyser`) are
+/// one class. `(name, label, color)`, in the order and
 /// colors of the labeling tool's list (`grizzco-lab`'s `inspect::objects::STARTER_CLASSES`);
 /// only ever appended to, since labels name classes and the labeling mode's
 /// keys follow the order.
-pub const STARTER_CLASSES: [(&str, &str, &str); 28] = [
+pub const STARTER_CLASSES: [(&str, &str, &str); 36] = [
     ("smallfry", "Smallfry", "#8bd450"),
     ("chum", "Chum", "#4fb3ff"),
     ("cohock", "Cohock", "#2f6fdf"),
@@ -68,6 +73,14 @@ pub const STARTER_CLASSES: [(&str, &str, &str); 28] = [
     ("gold_mudmouth", "Gold Mudmouth", "#eedd82"),
     ("chinook", "Chinook", "#87ceeb"),
     ("mothership", "Mothership", "#ff00ff"),
+    ("big_shot_cannon", "Big Shot cannon", "#4a5d73"),
+    ("steelhead_bomb", "Steelhead bomb", "#cddc39"),
+    ("scrapper_driver", "Scrapper driver", "#00e5ff"),
+    ("steel_eel_driver", "Steel Eel driver", "#7a3cff"),
+    ("drizzler_inside", "Drizzler (inside)", "#ff7043"),
+    ("stinger_pot", "Stinger pot", "#ffb3c7"),
+    ("flyfish_hatch", "Flyfish hatch", "#c0581b"),
+    ("maws_mouth", "Maws mouth", "#0b8a74"),
 ];
 
 /// One class in `classes.json`

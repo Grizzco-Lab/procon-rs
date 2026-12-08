@@ -1,0 +1,25 @@
+# procon-proxy reading the Pro Controller plugged into this machine, for a software console
+# (console.sh --local-controller). emu_proxy reads its frames; the lab's link stays emu_proxy's.
+
+[proxy]
+hidg_retry_delay_ms = 1000
+# No console on a USB gadget: the controller is only read and streamed
+console = false
+
+[dump]
+autostart = false
+prefix = "/tmp/procon-"
+
+[stream]
+# Frames, which emu_proxy reads: console.sh's reader_port. Not 7340 or 7341 (Follow's tracker, the detector)
+port = 7351
+
+[replay]
+# Nothing plays here: the replay port that counts is emu_proxy's
+port = 7352
+
+[performance]
+enable_cpu_affinity = false
+
+[logging]
+level = "info"

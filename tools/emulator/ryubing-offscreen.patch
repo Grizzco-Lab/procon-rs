@@ -1,0 +1,1376 @@
+diff --git a/src/Ryujinx.Common/PresentClock.cs b/src/Ryujinx.Common/PresentClock.cs
+new file mode 100644
+index 0000000..0e908ed
+--- /dev/null
++++ b/src/Ryujinx.Common/PresentClock.cs
+@@ -0,0 +1,35 @@
++namespace Ryujinx.Common
++{
++    /// <summary>
++    /// The frame last presented: its number and its present time on
++    /// CLOCK_MONOTONIC in ns, as the frame sockets carry them, for what reads
++    /// guest memory to say which picture a read goes with.
++    /// </summary>
++    public static class PresentClock
++    {
++        private static readonly object _lock = new();
++        private static bool _any;
++        private static ulong _frame;
++        private static long _time;
++
++        public static void Publish(ulong frame, long time)
++        {
++            lock (_lock)
++            {
++                _any = true;
++                _frame = frame;
++                _time = time;
++            }
++        }
++
++        public static bool TryGet(out ulong frame, out long time)
++        {
++            lock (_lock)
++            {
++                frame = _frame;
++                time = _time;
++                return _any;
++            }
++        }
++    }
++}
+diff --git a/src/Ryujinx.Graphics.Vulkan/OffscreenWindow.cs b/src/Ryujinx.Graphics.Vulkan/OffscreenWindow.cs
+new file mode 100644
+index 0000000..adb0a1f
+--- /dev/null
++++ b/src/Ryujinx.Graphics.Vulkan/OffscreenWindow.cs
+@@ -0,0 +1,513 @@
++using Ryujinx.Common;
++using Ryujinx.Common.Configuration;
++using Ryujinx.Common.Logging;
++using Ryujinx.Graphics.GAL;
++using System;
++using System.Collections.Generic;
++using System.Diagnostics;
++using System.Linq;
++using System.Net.Sockets;
++using System.Runtime.InteropServices;
++using System.Threading;
++
++namespace Ryujinx.Graphics.Vulkan
++{
++    /// <summary>
++    /// A window without a surface: each presented frame is drawn on an image of
++    /// its own, read back once and sent to every Unix socket named by
++    /// <see cref="SocketVariable"/>, so no display and no presentation engine
++    /// is needed (NVIDIA's driver has no VK_EXT_headless_surface).
++    ///
++    /// The render thread never waits for a readback: it records the copy into a
++    /// free staging buffer and goes on, and <see cref="Readbacks"/> waits for the
++    /// GPU on a thread of its own. With no staging buffer free the frame is not
++    /// read back, so a busy GPU costs frames at the sockets (their numbers show
++    /// it), not the game's own rate.
++    /// </summary>
++    class OffscreenWindow : WindowBase
++    {
++        /// <summary>The environment variable naming the sockets, separated by ':'; set, every window is offscreen.</summary>
++        public const string SocketVariable = "RYUJINX_FRAME_SOCKET";
++
++        private const int Width = 1920;
++        private const int Height = 1080;
++        private const int FrameBytes = Width * Height * 4;
++
++        private readonly VulkanRenderer _gd;
++        private readonly TextureView _target;
++        private readonly Readbacks _readbacks;
++        private readonly FrameSender[] _senders;
++        private readonly FramePool _pool = new(FrameBytes);
++        private ulong _number;
++        private bool _isLinear = true;
++
++        public OffscreenWindow(VulkanRenderer gd, string socketPaths)
++        {
++            _gd = gd;
++            _senders = socketPaths
++                .Split(':', StringSplitOptions.RemoveEmptyEntries)
++                .Select(path => new FrameSender(path, Width, Height, _pool))
++                .ToArray();
++            _readbacks = new Readbacks(gd, FrameBytes, _pool, _senders);
++            _target = (TextureView)gd.CreateTexture(new TextureCreateInfo(
++                Width,
++                Height,
++                1,
++                1,
++                1,
++                1,
++                1,
++                4,
++                Format.R8G8B8A8Unorm,
++                DepthStencilMode.Depth,
++                Target.Texture2D,
++                SwizzleComponent.Red,
++                SwizzleComponent.Green,
++                SwizzleComponent.Blue,
++                SwizzleComponent.Alpha));
++        }
++
++        public override void Present(ITexture texture, ImageCrop crop, Action swapBuffersCallback)
++        {
++            // What a capture card's timestamp is to a console: the frame leaves for the screen
++            long presented = Stopwatch.GetTimestamp();
++            ulong number = _number++;
++            PresentClock.Publish(number, presented);
++
++            _gd.PipelineInternal.AutoFlush.Present();
++            _gd.FlushAllCommands();
++
++            Readback readback = _readbacks.TakeFree();
++
++            if (readback != null)
++            {
++                Record((TextureView)texture, crop, readback);
++                readback.Number = number;
++                readback.Presented = presented;
++                _readbacks.Submit(readback);
++            }
++
++            _readbacks.NotePresent(number, presented, readback == null);
++        }
++
++        /// <summary>Draw the frame on the target and record its copy into a staging buffer, submitted before this returns.</summary>
++        private void Record(TextureView view, ImageCrop crop, Readback readback)
++        {
++
++            int srcX0 = crop.Left == 0 && crop.Right == 0 ? 0 : crop.Left;
++            int srcX1 = crop.Left == 0 && crop.Right == 0 ? view.Width : crop.Right;
++            int srcY0 = crop.Top == 0 && crop.Bottom == 0 ? 0 : crop.Top;
++            int srcY1 = crop.Top == 0 && crop.Bottom == 0 ? view.Height : crop.Bottom;
++
++            float ratioX = crop.IsStretched ? 1.0f : MathF.Min(1.0f, Height * crop.AspectRatioX / (Width * crop.AspectRatioY));
++            float ratioY = crop.IsStretched ? 1.0f : MathF.Min(1.0f, Width * crop.AspectRatioY / (Height * crop.AspectRatioX));
++
++            int dstWidth = (int)(Width * ratioX);
++            int dstHeight = (int)(Height * ratioY);
++            int dstPaddingX = (Width - dstWidth) / 2;
++            int dstPaddingY = (Height - dstHeight) / 2;
++
++            int dstX0 = crop.FlipX ? Width - dstPaddingX : dstPaddingX;
++            int dstX1 = crop.FlipX ? dstPaddingX : Width - dstPaddingX;
++            int dstY0 = crop.FlipY ? dstPaddingY : Height - dstPaddingY;
++            int dstY1 = crop.FlipY ? Height - dstPaddingY : dstPaddingY;
++
++            using (CommandBufferScoped cbs = _gd.CommandBufferPool.Rent())
++            {
++                _gd.HelperShader.BlitColor(
++                    _gd,
++                    cbs,
++                    view,
++                    _target,
++                    new Extents2D(srcX0, srcY0, srcX1, srcY1),
++                    new Extents2D(dstX0, dstY1, dstX1, dstY0),
++                    _isLinear,
++                    true);
++
++                _target.CopyToHostBuffer(cbs, 0, 0, Width, Height, readback.Buffer);
++
++                // Kept past this command buffer's return to its pool, which replaces its fence once used
++                readback.Fence = cbs.GetFence();
++                readback.Fence.Get();
++            }
++        }
++
++        public override void SetSize(int width, int height) { }
++
++        public override void ChangeVSyncMode(VSyncMode vSyncMode) { }
++
++        public override void SetAntiAliasing(AntiAliasing effect) { }
++
++        public override void SetScalingFilter(ScalingFilter type)
++        {
++            _isLinear = type != ScalingFilter.Nearest;
++        }
++
++        public override void SetScalingFilterLevel(float scale) { }
++
++        public override void SetColorSpacePassthrough(bool colorSpacePassthroughEnabled) { }
++
++        public override void Dispose()
++        {
++            _readbacks.Dispose();
++
++            foreach (FrameSender sender in _senders)
++            {
++                sender.Dispose();
++            }
++
++            _target.Dispose();
++        }
++    }
++
++    /// <summary>A staging buffer and what is on its way into it.</summary>
++    sealed class Readback(BufferHolder buffer)
++    {
++        public readonly BufferHolder Buffer = buffer;
++        public FenceHolder Fence;
++        public ulong Number;
++        public long Presented;
++        public long Submitted;
++    }
++
++    /// <summary>
++    /// A small ring of staging buffers and the thread that waits for the GPU to fill them, reads them and hands the
++    /// frames to the senders, oldest first. Every <see cref="StatsEvery"/> presents it logs what the frames cost.
++    /// </summary>
++    sealed class Readbacks : IDisposable
++    {
++        /// <summary>One being filled, one waiting, one being read.</summary>
++        private const int Ring = 3;
++        private const int StatsEvery = 600;
++        /// <summary>A copy that takes longer than this would have held the render thread up, were it waiting.</summary>
++        private const long WaitWorthCounting = 1_000_000;
++
++        private readonly int _bytes;
++        private readonly FramePool _pool;
++        private readonly FrameSender[] _senders;
++        private readonly Stack<Readback> _free = new();
++        private readonly Queue<Readback> _submitted = new();
++        private readonly Readback[] _all;
++        private readonly Thread _thread;
++        private bool _stopped;
++
++        // Under the lock of _free
++        private long _gpuTotal;
++        private long _gpuMost;
++        private long _gpuOverLimit;
++        private long _copyTotal;
++        private long _copyMost;
++        private long _readBack;
++
++        // The render thread's own
++        private long _skipped;
++        private long _presentTotal;
++        private long _presentMost;
++        private long _lastPresented;
++        private long _gapMost;
++        private int _sinceStats;
++
++        public Readbacks(VulkanRenderer gd, int bytes, FramePool pool, FrameSender[] senders)
++        {
++            _bytes = bytes;
++            _pool = pool;
++            _senders = senders;
++            _all = new Readback[Ring];
++
++            for (int index = 0; index < Ring; index++)
++            {
++                _all[index] = new Readback(gd.BufferManager.Create(gd, bytes));
++                _free.Push(_all[index]);
++            }
++
++            _thread = new Thread(Run) { Name = "GUI.FrameReadback", IsBackground = true };
++            _thread.Start();
++        }
++
++        /// <summary>A staging buffer, or null when all are on their way: never a wait.</summary>
++        public Readback TakeFree()
++        {
++            lock (_free)
++            {
++                return _free.Count > 0 ? _free.Pop() : null;
++            }
++        }
++
++        /// <summary>A copy was submitted: its frame goes out when the GPU has done it.</summary>
++        public void Submit(Readback readback)
++        {
++            readback.Submitted = Stopwatch.GetTimestamp();
++
++            lock (_submitted)
++            {
++                _submitted.Enqueue(readback);
++                Monitor.Pulse(_submitted);
++            }
++        }
++
++        /// <summary>A present ended on the render thread.</summary>
++        public void NotePresent(ulong number, long presented, bool skipped)
++        {
++            long took = Stopwatch.GetTimestamp() - presented;
++
++            _presentTotal += took;
++            _presentMost = Math.Max(_presentMost, took);
++            _skipped += skipped ? 1 : 0;
++            _gapMost = _lastPresented != 0 ? Math.Max(_gapMost, presented - _lastPresented) : 0;
++            _lastPresented = presented;
++
++            if (++_sinceStats < StatsEvery)
++            {
++                return;
++            }
++
++            double ms(long ticks) => ticks / (Stopwatch.Frequency / 1000.0);
++
++            lock (_free)
++            {
++                long read = Math.Max(_readBack, 1);
++
++                Logger.Info?.Print(
++                    LogClass.Gpu,
++                    $"Frames to {number}: {_skipped} of {_sinceStats} not read back; " +
++                    $"Present {ms(_presentTotal / _sinceStats):F2} ms (most {ms(_presentMost):F2}), longest gap between presents {ms(_gapMost):F1} ms; " +
++                    $"the GPU took {ms(_gpuTotal / read):F2} ms more for a copy (most {ms(_gpuMost):F2}), {_gpuOverLimit} of {_readBack} over {ms(WaitWorthCounting):F0} ms; " +
++                    $"reading one {ms(_copyTotal / read):F2} ms (most {ms(_copyMost):F2})");
++
++                _gpuTotal = _gpuMost = _gpuOverLimit = _copyTotal = _copyMost = _readBack = 0;
++            }
++
++            _skipped = _presentTotal = _presentMost = _gapMost = 0;
++            _sinceStats = 0;
++        }
++
++        private void Run()
++        {
++            while (true)
++            {
++                Readback readback;
++
++                lock (_submitted)
++                {
++                    while (_submitted.Count == 0 && !_stopped)
++                    {
++                        Monitor.Wait(_submitted);
++                    }
++
++                    if (_submitted.Count == 0)
++                    {
++                        return;
++                    }
++
++                    readback = _submitted.Dequeue();
++                }
++
++                readback.Fence.Wait();
++                readback.Fence.Put();
++                readback.Fence = null;
++
++                long done = Stopwatch.GetTimestamp();
++                SharedFrame frame = _pool.Rent(readback.Number, readback.Presented, _senders.Length);
++                readback.Buffer.GetDataStorage(0, _bytes).CopyTo(frame.Pixels);
++                long read = Stopwatch.GetTimestamp();
++
++                foreach (FrameSender sender in _senders)
++                {
++                    sender.Post(frame);
++                }
++
++                lock (_free)
++                {
++                    long gpu = done - readback.Submitted;
++
++                    _gpuTotal += gpu;
++                    _gpuMost = Math.Max(_gpuMost, gpu);
++                    _gpuOverLimit += gpu > WaitWorthCounting * Stopwatch.Frequency / 1_000_000_000 ? 1 : 0;
++                    _copyTotal += read - done;
++                    _copyMost = Math.Max(_copyMost, read - done);
++                    _readBack++;
++                    _free.Push(readback);
++                }
++            }
++        }
++
++        public void Dispose()
++        {
++            lock (_submitted)
++            {
++                _stopped = true;
++                Monitor.Pulse(_submitted);
++            }
++
++            _thread.Join();
++
++            foreach (Readback readback in _all)
++            {
++                readback.Buffer.Dispose();
++            }
++        }
++    }
++
++    /// <summary>One frame read back, shared by the senders until the last one is done with it.</summary>
++    sealed class SharedFrame(int bytes)
++    {
++        public readonly byte[] Pixels = new byte[bytes];
++        public ulong Number;
++        public long Presented;
++        public int Users;
++    }
++
++    /// <summary>Frames to reuse, so that reading every frame back allocates nothing.</summary>
++    sealed class FramePool(int bytes)
++    {
++        private readonly Stack<SharedFrame> _free = new();
++
++        public SharedFrame Rent(ulong number, long presented, int users)
++        {
++            SharedFrame frame;
++
++            lock (_free)
++            {
++                frame = _free.Count > 0 ? _free.Pop() : new SharedFrame(bytes);
++            }
++
++            frame.Number = number;
++            frame.Presented = presented;
++            frame.Users = users;
++
++            return frame;
++        }
++
++        public void Release(SharedFrame frame)
++        {
++            if (Interlocked.Decrement(ref frame.Users) == 0)
++            {
++                lock (_free)
++                {
++                    _free.Push(frame);
++                }
++            }
++        }
++    }
++
++    /// <summary>
++    /// Sends frames to one socket on a thread of its own, newest first: a slow
++    /// or absent reader loses frames (their numbers show it) and costs nothing
++    /// to the emulator or the other readers. Each is a 32-byte header,
++    /// little-endian: "PCFR", "RGBA", width, height (u32), frame number,
++    /// presented time on CLOCK_MONOTONIC in ns (u64); then its
++    /// width * height * 4 bytes, top row first.
++    /// </summary>
++    sealed class FrameSender : IDisposable
++    {
++        private const int HeaderBytes = 32;
++
++        private readonly string _path;
++        private readonly int _width;
++        private readonly int _height;
++        private readonly FramePool _pool;
++        private readonly Thread _thread;
++        private readonly object _lock = new();
++        private SharedFrame _pending;
++        private bool _stopped;
++
++        public FrameSender(string path, int width, int height, FramePool pool)
++        {
++            _path = path;
++            _width = width;
++            _height = height;
++            _pool = pool;
++            _thread = new Thread(Run) { Name = "GUI.FrameSender", IsBackground = true };
++            _thread.Start();
++        }
++
++        public void Post(SharedFrame frame)
++        {
++            lock (_lock)
++            {
++                if (_pending != null)
++                {
++                    _pool.Release(_pending);
++                }
++
++                _pending = frame;
++                Monitor.Pulse(_lock);
++            }
++        }
++
++        private void Run()
++        {
++            Socket socket = null;
++            byte[] header = new byte[HeaderBytes];
++            "PCFRRGBA"u8.CopyTo(header);
++            MemoryMarshal.Cast<byte, int>(header.AsSpan(8, 8))[0] = _width;
++            MemoryMarshal.Cast<byte, int>(header.AsSpan(8, 8))[1] = _height;
++
++            while (true)
++            {
++                SharedFrame frame;
++
++                lock (_lock)
++                {
++                    while (_pending == null && !_stopped)
++                    {
++                        Monitor.Wait(_lock);
++                    }
++
++                    if (_stopped)
++                    {
++                        socket?.Dispose();
++                        return;
++                    }
++
++                    frame = _pending;
++                    _pending = null;
++                }
++
++                try
++                {
++                    if (socket == null)
++                    {
++                        Socket connecting = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
++                        connecting.Connect(new UnixDomainSocketEndPoint(_path));
++                        socket = connecting;
++                        Logger.Info?.Print(LogClass.Gpu, $"Sending frames to {_path}");
++                    }
++
++                    MemoryMarshal.Cast<byte, ulong>(header.AsSpan(16, 16))[0] = frame.Number;
++                    MemoryMarshal.Cast<byte, long>(header.AsSpan(16, 16))[1] = frame.Presented;
++
++                    for (int sent = 0; sent < header.Length;)
++                    {
++                        sent += socket.Send(header.AsSpan(sent));
++                    }
++
++                    for (int sent = 0; sent < frame.Pixels.Length;)
++                    {
++                        sent += socket.Send(frame.Pixels.AsSpan(sent));
++                    }
++                }
++                catch (SocketException)
++                {
++                    socket?.Dispose();
++                    socket = null;
++                    // Nobody's listening yet; frames meanwhile are lost
++                    Thread.Sleep(200);
++                }
++
++                _pool.Release(frame);
++            }
++        }
++
++        public void Dispose()
++        {
++            lock (_lock)
++            {
++                _stopped = true;
++                Monitor.Pulse(_lock);
++            }
++
++            _thread.Join();
++        }
++    }
++}
+diff --git a/src/Ryujinx.Graphics.Vulkan/TextureView.cs b/src/Ryujinx.Graphics.Vulkan/TextureView.cs
+index b6c0b83..3abcaf6 100644
+--- a/src/Ryujinx.Graphics.Vulkan/TextureView.cs
++++ b/src/Ryujinx.Graphics.Vulkan/TextureView.cs
+@@ -621,6 +621,68 @@ namespace Ryujinx.Graphics.Vulkan
+             return new TextureView(_gd, _device, info, Storage, FirstLayer + firstLayer, FirstLevel + firstLevel);
+         }
+ 
++        /// <summary>
++        /// Record a copy of a color attachment's region into <paramref name="holder"/>, on a command buffer the caller
++        /// submits: once that buffer's fence has signalled, the host can read it. The image is left ready to be drawn
++        /// on again, whether or not the copy has finished by then.
++        /// </summary>
++        public unsafe void CopyToHostBuffer(CommandBufferScoped cbs, int x, int y, int width, int height, BufferHolder holder)
++        {
++            int size = width * height * Info.BytesPerPixel;
++
++            VkBuffer buffer = holder.GetBuffer(cbs.CommandBuffer).Get(cbs).Value;
++            Image image = GetImage().Get(cbs).Value;
++
++            InsertImageBarrier(
++                _gd.Api,
++                cbs.CommandBuffer,
++                image,
++                AccessFlags.ColorAttachmentWriteBit,
++                AccessFlags.TransferReadBit,
++                PipelineStageFlags.ColorAttachmentOutputBit,
++                PipelineStageFlags.TransferBit,
++                ImageAspectFlags.ColorBit,
++                FirstLayer,
++                FirstLevel,
++                1,
++                1);
++
++            CopyFromOrToBuffer(cbs.CommandBuffer, buffer, image, size, true, 0, 0, x, y, width, height);
++
++            MemoryBarrier toHost = new()
++            {
++                SType = StructureType.MemoryBarrier,
++                SrcAccessMask = AccessFlags.TransferWriteBit,
++                DstAccessMask = AccessFlags.HostReadBit,
++            };
++
++            _gd.Api.CmdPipelineBarrier(
++                cbs.CommandBuffer,
++                PipelineStageFlags.TransferBit,
++                PipelineStageFlags.HostBit,
++                0,
++                1,
++                in toHost,
++                0,
++                null,
++                0,
++                null);
++
++            InsertImageBarrier(
++                _gd.Api,
++                cbs.CommandBuffer,
++                image,
++                AccessFlags.TransferReadBit,
++                AccessFlags.ColorAttachmentWriteBit | AccessFlags.ColorAttachmentReadBit,
++                PipelineStageFlags.TransferBit,
++                PipelineStageFlags.ColorAttachmentOutputBit,
++                ImageAspectFlags.ColorBit,
++                FirstLayer,
++                FirstLevel,
++                1,
++                1);
++        }
++
+         public byte[] GetData(int x, int y, int width, int height)
+         {
+             int size = width * height * Info.BytesPerPixel;
+diff --git a/src/Ryujinx.Graphics.Vulkan/VulkanInitialization.cs b/src/Ryujinx.Graphics.Vulkan/VulkanInitialization.cs
+index 9cd8f90..7e60d13 100644
+--- a/src/Ryujinx.Graphics.Vulkan/VulkanInitialization.cs
++++ b/src/Ryujinx.Graphics.Vulkan/VulkanInitialization.cs
+@@ -254,7 +254,12 @@ namespace Ryujinx.Graphics.Vulkan
+             {
+                 ref QueueFamilyProperties property = ref physicalDevice.QueueFamilyProperties[index];
+ 
+-                khrSurface.GetPhysicalDeviceSurfaceSupport(physicalDevice.PhysicalDevice, index, surface, out Bool32 surfaceSupported).ThrowOnError();
++                Bool32 surfaceSupported = true;
++
++                if (surface.Handle != 0)
++                {
++                    khrSurface.GetPhysicalDeviceSurfaceSupport(physicalDevice.PhysicalDevice, index, surface, out surfaceSupported).ThrowOnError();
++                }
+ 
+                 if (property.QueueFlags.HasFlag(RequiredFlags) && surfaceSupported)
+                 {
+diff --git a/src/Ryujinx.Graphics.Vulkan/VulkanRenderer.cs b/src/Ryujinx.Graphics.Vulkan/VulkanRenderer.cs
+index 62fa4b4..816f399 100644
+--- a/src/Ryujinx.Graphics.Vulkan/VulkanRenderer.cs
++++ b/src/Ryujinx.Graphics.Vulkan/VulkanRenderer.cs
+@@ -80,6 +80,9 @@ namespace Ryujinx.Graphics.Vulkan
+ 
+         public IWindow Window => _window;
+ 
++        /// <summary>Frames go to a Unix socket instead of a window (see <see cref="OffscreenWindow"/>).</summary>
++        public static bool IsOffscreen => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(OffscreenWindow.SocketVariable));
++
+         private readonly Func<Instance, Vk, SurfaceKHR> _getSurface;
+         private readonly Func<string[]> _getRequiredExtensions;
+         private readonly string _preferredGpuId;
+@@ -529,7 +532,9 @@ namespace Ryujinx.Graphics.Vulkan
+ 
+             QueueFamilyIndex = queueFamilyIndex;
+ 
+-            _window = new Window(this, _surface, _physicalDevice.PhysicalDevice, _device);
++            _window = IsOffscreen
++                ? new OffscreenWindow(this, Environment.GetEnvironmentVariable(OffscreenWindow.SocketVariable))
++                : new Window(this, _surface, _physicalDevice.PhysicalDevice, _device);
+ 
+             _initialized = true;
+         }
+@@ -1120,7 +1125,10 @@ namespace Ryujinx.Graphics.Vulkan
+                 sampler.Dispose();
+             }
+ 
+-            SurfaceApi.DestroySurface(_instance.Instance, _surface, null);
++            if (_surface.Handle != 0)
++            {
++                SurfaceApi.DestroySurface(_instance.Instance, _surface, null);
++            }
+ 
+             Api.DestroyDevice(_device, null);
+ 
+diff --git a/src/Ryujinx.HLE/HOS/GuestMemoryServer.cs b/src/Ryujinx.HLE/HOS/GuestMemoryServer.cs
+new file mode 100644
+index 0000000..8b37114
+--- /dev/null
++++ b/src/Ryujinx.HLE/HOS/GuestMemoryServer.cs
+@@ -0,0 +1,452 @@
++using Ryujinx.Common;
++using Ryujinx.Common.Logging;
++using Ryujinx.HLE.HOS.Kernel.Process;
++using Ryujinx.HLE.Loaders.Executables;
++using Ryujinx.HLE.Loaders.Processes;
++using System;
++using System.Buffers;
++using System.Collections.Generic;
++using System.Diagnostics;
++using System.IO;
++using System.Linq;
++using System.Net.Sockets;
++using System.Text.Json;
++using System.Threading;
++
++namespace Ryujinx.HLE.HOS
++{
++    /// <summary>
++    /// Access to guest memory for what runs beside the emulator, on the Unix
++    /// socket named by <see cref="SocketVariable"/>. JSON lines, one answer per
++    /// request. Read only unless <see cref="WriteVariable"/> is 1, which RL's
++    /// training asks for to set its job parameters.
++    ///
++    /// {"op":"info"} answers the title, version, each module (name, guest
++    /// base, segments as [address, length], build id, the source NSO's
++    /// SHA-256 kept at load time) and the latest frame's f and t_ns.
++    ///
++    /// {"op":"read","ranges":[[address,length],...]} answers "data", each range
++    /// as base64 or null when any of it is unmapped, with f and t_ns of the
++    /// latest present and read_start_ns and read_end_ns (CLOCK_MONOTONIC). At
++    /// most 64 KiB a range and 1 MiB a request. A read does not pause the
++    /// guest, so several ranges are not one snapshot.
++    ///
++    /// {"op":"write","ranges":[[address,"base64"],...]} answers "written", for
++    /// each range whether it was written, "refused", why not or null, with f and
++    /// t_ns of the latest present and write_start_ns and write_end_ns. The same
++    /// limits. All of a request's ranges or none: a range is refused if it
++    /// touches a loaded module's .text or .rodata, or memory that is unmapped or
++    /// that the guest could not write itself. Each accepted range is logged at
++    /// info level with a count, so a run's writes can be audited.
++    /// </summary>
++    sealed class GuestMemoryServer
++    {
++        public const string SocketVariable = "RYUJINX_MEM_SOCKET";
++        public const string WriteVariable = "RYUJINX_MEM_WRITE";
++
++        private const int MaxRange = 64 * 1024;
++        private const int MaxRequest = 1024 * 1024;
++
++        private static readonly List<Module> _modules = [];
++        private static ulong _pid;
++        private static readonly bool _writes = Environment.GetEnvironmentVariable(WriteVariable) == "1";
++        private static long _written;
++
++        private readonly Switch _device;
++
++        private readonly record struct Segment(uint Offset, ulong Length);
++
++        /// <summary>What is kept of a module: the numbers, not its program.</summary>
++        private sealed record Module(string Name, ulong Base, string BuildId, string Sha256, Segment Text, Segment Ro, Segment Data, Segment Bss);
++
++        private GuestMemoryServer(Switch device)
++        {
++            _device = device;
++        }
++
++        /// <summary>Whether a socket was asked for, so loading keeps what it would answer.</summary>
++        public static bool Wanted => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(SocketVariable));
++
++        /// <summary>Note a module of the application being loaded; a new process starts the list afresh.</summary>
++        public static void AddModule(ulong pid, ulong baseAddress, IExecutable image)
++        {
++            if (!Wanted)
++            {
++                return;
++            }
++
++            (string name, string buildId, string sha256) = image switch
++            {
++                NsoExecutable nso => (nso.Name, Convert.ToHexStringLower(nso.BuildId), nso.Sha256),
++                NroExecutable nro => ("nro", Convert.ToHexStringLower(nro.Header.BuildId), null),
++                _ => (image.GetType().Name, null, null),
++            };
++
++            lock (_modules)
++            {
++                if (_pid != pid)
++                {
++                    _pid = pid;
++                    _modules.Clear();
++                }
++
++                _modules.Add(new Module(
++                    name,
++                    baseAddress,
++                    buildId,
++                    sha256,
++                    new Segment(image.TextOffset, (ulong)image.Text.Length),
++                    new Segment(image.RoOffset, (ulong)image.Ro.Length),
++                    new Segment(image.DataOffset, (ulong)image.Data.Length),
++                    new Segment(image.BssOffset, image.BssSize)));
++            }
++        }
++
++        /// <summary>Serve on a thread of its own, when a socket is named.</summary>
++        public static void StartIfWanted(Switch device)
++        {
++            if (!Wanted)
++            {
++                return;
++            }
++
++            string path = Environment.GetEnvironmentVariable(SocketVariable);
++            GuestMemoryServer server = new(device);
++
++            new Thread(() => server.Listen(path)) { Name = "HLE.GuestMemory", IsBackground = true }.Start();
++        }
++
++        private void Listen(string path)
++        {
++            try
++            {
++                File.Delete(path);
++
++                using Socket listener = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
++                listener.Bind(new UnixDomainSocketEndPoint(path));
++                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
++                listener.Listen(8);
++                Logger.Info?.Print(LogClass.Application, $"Guest memory, {(_writes ? "read and write" : "read only")}, on {path}");
++
++                while (true)
++                {
++                    Socket client = listener.Accept();
++
++                    new Thread(() => Serve(client)) { Name = "HLE.GuestMemory.Client", IsBackground = true }.Start();
++                }
++            }
++            catch (Exception exception)
++            {
++                Logger.Error?.Print(LogClass.Application, $"Guest memory socket {path}: {exception.Message}");
++            }
++        }
++
++        private void Serve(Socket client)
++        {
++            using NetworkStream stream = new(client, ownsSocket: true);
++            using StreamReader reader = new(stream);
++
++            try
++            {
++                while (reader.ReadLine() is { } line)
++                {
++                    ArrayBufferWriter<byte> answer = new();
++
++                    using (Utf8JsonWriter json = new(answer))
++                    {
++                        Answer(line, json);
++                    }
++
++                    answer.Write("\n"u8);
++                    stream.Write(answer.WrittenSpan);
++                }
++            }
++            catch (IOException)
++            {
++                // The client left
++            }
++        }
++
++        private void Answer(string line, Utf8JsonWriter json)
++        {
++            json.WriteStartObject();
++
++            try
++            {
++                using JsonDocument request = JsonDocument.Parse(line);
++
++                switch (request.RootElement.GetProperty("op").GetString())
++                {
++                    case "info":
++                        Info(json);
++                        break;
++                    case "read":
++                        Read(request.RootElement.GetProperty("ranges"), json);
++                        break;
++                    case "write":
++                        Write(request.RootElement.GetProperty("ranges"), json);
++                        break;
++                    default:
++                        json.WriteString("error", "unknown op");
++                        break;
++                }
++            }
++            catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or IndexOutOfRangeException)
++            {
++                json.WriteString("error", $"bad request: {exception.Message}");
++            }
++
++            json.WriteEndObject();
++        }
++
++        /// <summary>The latest present, null before the first.</summary>
++        private static void WriteFrame(Utf8JsonWriter json)
++        {
++            if (PresentClock.TryGet(out ulong frame, out long time))
++            {
++                json.WriteNumber("f", frame);
++                json.WriteNumber("t_ns", time);
++            }
++            else
++            {
++                json.WriteNull("f");
++                json.WriteNull("t_ns");
++            }
++        }
++
++        private void Info(Utf8JsonWriter json)
++        {
++            lock (_modules)
++            {
++                if (_device.Processes.TryGetProcess(_pid, out ProcessResult process))
++                {
++                    json.WriteString("title", process.Name);
++                    json.WriteString("version", process.DisplayVersion);
++                    json.WriteString("program_id", process.ProgramIdText);
++                }
++                else
++                {
++                    json.WriteNull("title");
++                    json.WriteNull("version");
++                    json.WriteNull("program_id");
++                }
++
++                json.WriteStartArray("modules");
++
++                foreach (Module module in _modules)
++                {
++                    json.WriteStartObject();
++                    json.WriteString("name", module.Name);
++                    json.WriteNumber("base", module.Base);
++                    json.WriteString("build_id", module.BuildId);
++                    json.WriteString("sha256", module.Sha256);
++                    json.WriteStartObject("segments");
++                    WriteSegment(json, ".text", module.Base, module.Text);
++                    WriteSegment(json, ".rodata", module.Base, module.Ro);
++                    WriteSegment(json, ".data", module.Base, module.Data);
++                    WriteSegment(json, ".bss", module.Base, module.Bss);
++                    json.WriteEndObject();
++                    json.WriteEndObject();
++                }
++
++                json.WriteEndArray();
++            }
++
++            WriteFrame(json);
++        }
++
++        private static void WriteSegment(Utf8JsonWriter json, string name, ulong moduleBase, Segment segment)
++        {
++            json.WriteStartArray(name);
++            json.WriteNumberValue(moduleBase + segment.Offset);
++            json.WriteNumberValue(segment.Length);
++            json.WriteEndArray();
++        }
++
++        private void Read(JsonElement ranges, Utf8JsonWriter json)
++        {
++            List<(ulong Address, int Length)> wanted = [];
++            long total = 0;
++
++            foreach (JsonElement range in ranges.EnumerateArray())
++            {
++                ulong address = range[0].GetUInt64();
++                long length = range[1].GetInt64();
++
++                if (length is <= 0 or > MaxRange)
++                {
++                    json.WriteString("error", $"a range is 1 to {MaxRange} bytes, not {length}");
++                    return;
++                }
++
++                total += length;
++
++                if (total > MaxRequest)
++                {
++                    json.WriteString("error", $"a request is at most {MaxRequest} bytes");
++                    return;
++                }
++
++                wanted.Add((address, (int)length));
++            }
++
++            ulong pid;
++
++            lock (_modules)
++            {
++                pid = _pid;
++            }
++
++            if (!_device.System.KernelContext.Processes.TryGetValue(pid, out KProcess process))
++            {
++                json.WriteString("error", "no process yet");
++                return;
++            }
++
++            WriteFrame(json);
++
++            byte[] buffer = new byte[MaxRange];
++            long start = Stopwatch.GetTimestamp();
++            string[] data = new string[wanted.Count];
++
++            for (int i = 0; i < wanted.Count; i++)
++            {
++                Span<byte> bytes = buffer.AsSpan(0, wanted[i].Length);
++
++                if (process.MemoryManager.TryReadMapped(process.CpuMemory, wanted[i].Address, bytes))
++                {
++                    data[i] = Convert.ToBase64String(bytes);
++                }
++            }
++
++            json.WriteNumber("read_start_ns", start);
++            json.WriteNumber("read_end_ns", Stopwatch.GetTimestamp());
++            json.WriteStartArray("data");
++
++            foreach (string range in data)
++            {
++                json.WriteStringValue(range);
++            }
++
++            json.WriteEndArray();
++        }
++
++        private void Write(JsonElement ranges, Utf8JsonWriter json)
++        {
++            if (!_writes)
++            {
++                json.WriteString("error", $"writes are off: {WriteVariable}=1 turns them on");
++                return;
++            }
++
++            List<(ulong Address, byte[] Data)> wanted = [];
++            long total = 0;
++
++            foreach (JsonElement range in ranges.EnumerateArray())
++            {
++                ulong address = range[0].GetUInt64();
++                byte[] data = range[1].GetBytesFromBase64();
++
++                if (data.Length is 0 or > MaxRange)
++                {
++                    json.WriteString("error", $"a range is 1 to {MaxRange} bytes, not {data.Length}");
++                    return;
++                }
++
++                total += data.Length;
++
++                if (total > MaxRequest)
++                {
++                    json.WriteString("error", $"a request is at most {MaxRequest} bytes");
++                    return;
++                }
++
++                wanted.Add((address, data));
++            }
++
++            string[] refused = new string[wanted.Count];
++            bool allowed = true;
++            ulong pid;
++
++            lock (_modules)
++            {
++                pid = _pid;
++
++                for (int i = 0; i < wanted.Count; i++)
++                {
++                    refused[i] = CodeAt(wanted[i].Address, (ulong)wanted[i].Data.Length);
++                    allowed &= refused[i] == null;
++                }
++            }
++
++            if (!_device.System.KernelContext.Processes.TryGetValue(pid, out KProcess process))
++            {
++                json.WriteString("error", "no process yet");
++                return;
++            }
++
++            WriteFrame(json);
++
++            long start = Stopwatch.GetTimestamp();
++            int written = allowed ? process.MemoryManager.TryWriteMapped(process.CpuMemory, wanted, refused) : 0;
++
++            json.WriteNumber("write_start_ns", start);
++            json.WriteNumber("write_end_ns", Stopwatch.GetTimestamp());
++            json.WriteStartArray("written");
++
++            for (int i = 0; i < wanted.Count; i++)
++            {
++                json.WriteBooleanValue(i < written);
++            }
++
++            json.WriteEndArray();
++            json.WriteStartArray("refused");
++
++            for (int i = 0; i < wanted.Count; i++)
++            {
++                json.WriteStringValue(i < written ? null : refused[i] ?? "another range of the request was refused");
++            }
++
++            json.WriteEndArray();
++
++            for (int i = 0; i < written; i++)
++            {
++                Logger.Info?.Print(LogClass.Application, $"Guest memory write {Interlocked.Increment(ref _written)}: 0x{wanted[i].Address:x}, {wanted[i].Data.Length} bytes");
++            }
++
++            if (written < wanted.Count)
++            {
++                Logger.Warning?.Print(LogClass.Application, $"Guest memory write refused, {wanted.Count - written} of {wanted.Count} ranges not written: {string.Join("; ", wanted.Select((range, i) => $"0x{range.Address:x}: {refused[i]}"))}");
++            }
++        }
++
++        /// <summary>Which module's code or read-only data a range touches, null when none. The caller holds the list's lock.</summary>
++        private static string CodeAt(ulong address, ulong length)
++        {
++            if (address > ulong.MaxValue - length)
++            {
++                return "past the end of the address space";
++            }
++
++            foreach (Module module in _modules)
++            {
++                if (Touches(address, length, module.Base + module.Text.Offset, module.Text.Length))
++                {
++                    return $"{module.Name} .text";
++                }
++
++                if (Touches(address, length, module.Base + module.Ro.Offset, module.Ro.Length))
++                {
++                    return $"{module.Name} .rodata";
++                }
++            }
++
++            return null;
++        }
++
++        private static bool Touches(ulong address, ulong length, ulong start, ulong size)
++        {
++            return size != 0 && address < start + size && start < address + length;
++        }
++    }
++}
+diff --git a/src/Ryujinx.HLE/HOS/Kernel/Memory/KPageTableBase.cs b/src/Ryujinx.HLE/HOS/Kernel/Memory/KPageTableBase.cs
+index 8f56879..55487c6 100644
+--- a/src/Ryujinx.HLE/HOS/Kernel/Memory/KPageTableBase.cs
++++ b/src/Ryujinx.HLE/HOS/Kernel/Memory/KPageTableBase.cs
+@@ -436,6 +436,113 @@ namespace Ryujinx.HLE.HOS.Kernel.Memory
+             }
+         }
+ 
++        /// <summary>
++        /// Copy guest memory without touching its tracking, if every page of it
++        /// is mapped; the lock keeps it from being unmapped during the copy, so
++        /// a reader outside the guest can never fault on it.
++        /// </summary>
++        public bool TryReadMapped(IVirtualMemoryManager memory, ulong address, Span<byte> output)
++        {
++            lock (_blockManager)
++            {
++                try
++                {
++                    if (!memory.IsRangeMapped(address, (ulong)output.Length))
++                    {
++                        return false;
++                    }
++
++                    memory.GetSpan(address, output.Length).CopyTo(output);
++
++                    return true;
++                }
++                catch (InvalidMemoryRegionException)
++                {
++                    return false;
++                }
++            }
++        }
++
++        /// <summary>
++        /// Write guest memory through its tracking, for a writer outside the
++        /// guest: all of the ranges or none. The lock keeps them from being
++        /// unmapped or changing permission between the check and the write. A range
++        /// must be mapped, and memory the guest could write itself and not run,
++        /// so code is never changed behind the translator's back; why not goes
++        /// into <paramref name="refused"/>.
++        /// </summary>
++        /// <returns>How many ranges were written, from the first.</returns>
++        public int TryWriteMapped(IVirtualMemoryManager memory, List<(ulong Address, byte[] Data)> ranges, string[] refused)
++        {
++            lock (_blockManager)
++            {
++                bool allowed = true;
++
++                for (int i = 0; i < ranges.Count; i++)
++                {
++                    refused[i] = WriteRefusal(memory, ranges[i].Address, (ulong)ranges[i].Data.Length);
++                    allowed &= refused[i] == null;
++                }
++
++                if (!allowed)
++                {
++                    return 0;
++                }
++
++                for (int i = 0; i < ranges.Count; i++)
++                {
++                    try
++                    {
++                        memory.Write(ranges[i].Address, (ReadOnlySpan<byte>)ranges[i].Data);
++                    }
++                    catch (InvalidMemoryRegionException)
++                    {
++                        refused[i] = "unmapped";
++
++                        return i;
++                    }
++                }
++
++                return ranges.Count;
++            }
++        }
++
++        private string WriteRefusal(IVirtualMemoryManager memory, ulong address, ulong size)
++        {
++            try
++            {
++                if (!memory.IsRangeMapped(address, size))
++                {
++                    return "unmapped";
++                }
++            }
++            catch (InvalidMemoryRegionException)
++            {
++                return "unmapped";
++            }
++
++            ulong end = address + size;
++
++            while (address < end)
++            {
++                KMemoryBlock block = _blockManager.FindBlock(address);
++
++                if (block == null)
++                {
++                    return "unmapped";
++                }
++
++                if ((block.Permission & KMemoryPermission.Write) == 0 || (block.Permission & KMemoryPermission.Execute) != 0)
++                {
++                    return $"not writable to the guest ({block.Permission})";
++                }
++
++                address = block.BaseAddress + block.PagesCount * PageSize;
++            }
++
++            return null;
++        }
++
+         public Result UnmapPages(ulong address, KPageList pageList, MemoryState stateExpected)
+         {
+             ulong pagesCount = pageList.GetPagesCount();
+diff --git a/src/Ryujinx.HLE/Loaders/Executables/NsoExecutable.cs b/src/Ryujinx.HLE/Loaders/Executables/NsoExecutable.cs
+index 84f229d..25beb95 100644
+--- a/src/Ryujinx.HLE/Loaders/Executables/NsoExecutable.cs
++++ b/src/Ryujinx.HLE/Loaders/Executables/NsoExecutable.cs
+@@ -4,7 +4,10 @@ using LibHac.Loader;
+ using LibHac.Tools.FsSystem;
+ using Ryujinx.Common.Helper;
+ using Ryujinx.Common.Logging;
++using Ryujinx.HLE.HOS;
+ using System;
++using System.IO;
++using System.Security.Cryptography;
+ using System.Text;
+ using System.Text.RegularExpressions;
+ 
+@@ -30,10 +33,19 @@ namespace Ryujinx.HLE.Loaders.Executables
+         public string Name;
+         public Array32<byte> BuildId;
+ 
++        /// <summary>SHA-256 of the source file as loaded, when guest memory is served (see <see cref="GuestMemoryServer"/>).</summary>
++        public string Sha256;
++
+         public NsoExecutable(IStorage inStorage, string name = null)
+         {
+             NsoReader reader = new();
+ 
++            if (GuestMemoryServer.Wanted)
++            {
++                using Stream source = inStorage.AsStream();
++                Sha256 = Convert.ToHexStringLower(SHA256.HashData(source));
++            }
++
+             reader.Initialize(inStorage.AsFile(OpenMode.Read)).ThrowIfFailure();
+ 
+             TextOffset = reader.Header.Segments[0].MemoryOffset;
+diff --git a/src/Ryujinx.HLE/Loaders/Processes/ProcessLoader.cs b/src/Ryujinx.HLE/Loaders/Processes/ProcessLoader.cs
+index f32dc65..fc30b92 100644
+--- a/src/Ryujinx.HLE/Loaders/Processes/ProcessLoader.cs
++++ b/src/Ryujinx.HLE/Loaders/Processes/ProcessLoader.cs
+@@ -9,6 +9,7 @@ using LibHac.Tools.FsSystem.NcaUtils;
+ using Ryujinx.Common;
+ using Ryujinx.Common.Logging;
+ using Ryujinx.Graphics.Gpu;
++using Ryujinx.HLE.HOS;
+ using Ryujinx.HLE.HOS.SystemState;
+ using Ryujinx.HLE.Loaders.Executables;
+ using Ryujinx.HLE.Loaders.Processes.Extensions;
+@@ -91,6 +92,7 @@ namespace Ryujinx.HLE.Loaders.Processes
+         {
+             _device = device;
+             _processesByPid = new ConcurrentDictionary<ulong, ProcessResult>();
++            GuestMemoryServer.StartIfWanted(device);
+         }
+ 
+         public bool TryGetProcess(ulong pid, out ProcessResult process)
+diff --git a/src/Ryujinx.HLE/Loaders/Processes/ProcessLoaderHelper.cs b/src/Ryujinx.HLE/Loaders/Processes/ProcessLoaderHelper.cs
+index a2b7d0d..a6faef3 100644
+--- a/src/Ryujinx.HLE/Loaders/Processes/ProcessLoaderHelper.cs
++++ b/src/Ryujinx.HLE/Loaders/Processes/ProcessLoaderHelper.cs
+@@ -406,6 +406,8 @@ namespace Ryujinx.HLE.Loaders.Processes
+             {
+                 Logger.Info?.Print(LogClass.Loader, $"Loading image {index} at 0x{nsoBase[index]:x16}...");
+ 
++                GuestMemoryServer.AddModule(process.Pid, nsoBase[index], executables[index]);
++
+                 result = LoadIntoMemory(process, executables[index], nsoBase[index]);
+                 if (result != Result.Success)
+                 {
+diff --git a/src/Ryujinx/Headless/Windows/VulkanWindow.cs b/src/Ryujinx/Headless/Windows/VulkanWindow.cs
+index b71dbd7..ff577f1 100644
+--- a/src/Ryujinx/Headless/Windows/VulkanWindow.cs
++++ b/src/Ryujinx/Headless/Windows/VulkanWindow.cs
+@@ -1,5 +1,6 @@
+ using Ryujinx.Common.Configuration;
+ using Ryujinx.Common.Logging;
++using Ryujinx.Graphics.Vulkan;
+ using Ryujinx.Input.HLE;
+ using Ryujinx.SDL3.Common;
+ using System;
+@@ -22,7 +23,7 @@ namespace Ryujinx.Headless
+         {
+         }
+ 
+-        public override SDL_WindowFlags WindowFlags => SDL_WindowFlags.SDL_WINDOW_VULKAN;
++        public override SDL_WindowFlags WindowFlags => VulkanRenderer.IsOffscreen ? SDL_WindowFlags.SDL_WINDOW_HIDDEN : SDL_WindowFlags.SDL_WINDOW_VULKAN;
+ 
+         protected override void InitializeWindowRenderer() { }
+ 
+@@ -42,6 +43,11 @@ namespace Ryujinx.Headless
+ 
+         public unsafe nint CreateWindowSurface(nint instance)
+         {
++            if (VulkanRenderer.IsOffscreen)
++            {
++                return nint.Zero;
++            }
++
+             VkSurfaceKHR_T surface = new();
+             VkSurfaceKHR_T* surfaceHandle = &surface;
+             VkSurfaceKHR_T** surfaceHandleHandle = &surfaceHandle;
+@@ -72,6 +78,11 @@ namespace Ryujinx.Headless
+ 
+         public unsafe static string[] GetRequiredInstanceExtensions()
+         {
++            if (VulkanRenderer.IsOffscreen)
++            {
++                return [];
++            }
++
+             uint extensionCount = 0;
+             byte** extensions = SDL_Vulkan_GetInstanceExtensions(&extensionCount);
+             if (extensionCount == 0) {

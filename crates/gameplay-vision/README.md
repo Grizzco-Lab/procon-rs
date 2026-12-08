@@ -81,8 +81,11 @@ that holds the session; `prelabel` refuses a folder inside the dataset. If
 `golden_egg`, `player`, `dead_player`, `basket`, the King Salmonids
 `cohozuna`, `horrorboros`, `megalodontia`, then `snatcher` and the Salmonids
 of the known occurrences `goldie`, `griller`, `mudmouth`, `gold_mudmouth`,
-`chinook`, `mothership`: every named row of Lean's `CoopEnemyInfo`, the same
-list as the labeling tool's) and says so. Boxes of classes not in `classes.json` are
+`chinook`, `mothership`: every named row of Lean's `CoopEnemyInfo`; then
+`big_shot_cannon`, the cannon a Big Shot leaves on the shore, and the weak
+points `steelhead_bomb`, `scrapper_driver`, `steel_eel_driver`,
+`drizzler_inside`, `stinger_pot`, `flyfish_hatch`, `maws_mouth`; the same list as
+the labeling tool's) and says so. Boxes of classes not in `classes.json` are
 dropped (and counted); `--map from=to` renames first.
 
 **Merge rule.** A frame a person has labeled is never changed: one that holds

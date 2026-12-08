@@ -1,0 +1,8 @@
+[package]
+name = "frame-viewer"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+libc = "0.2.175"
+sdl2 = { version = "0.38.0", default-features = false }
