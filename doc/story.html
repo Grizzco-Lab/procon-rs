@@ -779,14 +779,13 @@
         stroke: var(--axis);
         stroke-width: 1;
       }
-      .chart .egg {
-        fill: #e3a21c;
+      .chart .pixels {
+        image-rendering: pixelated;
       }
-      .chart .egg-lit {
-        fill: #ffd766;
-      }
-      .chart .egg-dark {
-        fill: #b77708;
+      .chart .cell-edge {
+        fill: none;
+        stroke: var(--rule-strong);
+        stroke-width: 1;
       }
       .chart .pin {
         stroke: var(--ink-3);
@@ -1554,8 +1553,10 @@
                   ><span data-lang="en">Aug 2025</span
                   ><span data-lang="zh" lang="zh-Hans">2025 年 8 月</span></span
                 ><span class="what"
-                  ><span data-lang="en">Controller signals</span
-                  ><span data-lang="zh" lang="zh-Hans">采集手柄信号</span></span
+                  ><span data-lang="en">A Pi reads the controller</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >树莓派读出手柄信号</span
+                  ></span
                 ><span class="say"
                   ><span data-lang="en"
                     >A Raspberry Pi between the Pro Controller and the Switch
@@ -1582,8 +1583,10 @@
                     >2026 年 9 月 24 日</span
                   ></span
                 ><span class="what"
-                  ><span data-lang="en">The studio</span
-                  ><span data-lang="zh" lang="zh-Hans">录制工作室</span></span
+                  ><span data-lang="en">A studio records every press</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >工作室录下每一次按键</span
+                  ></span
                 ><span class="say"
                   ><span data-lang="en"
                     >Picture, sound and every input, recorded together and shown
@@ -1609,9 +1612,9 @@
                     >9 月 26–28 日</span
                   ></span
                 ><span class="what"
-                  ><span data-lang="en">The IDM</span
+                  ><span data-lang="en">A model reads presses from video</span
                   ><span data-lang="zh" lang="zh-Hans"
-                    >逆动力学模型 IDM</span
+                    >模型从画面读出按键</span
                   ></span
                 ><span class="say"
                   ><span data-lang="en"
@@ -1637,8 +1640,10 @@
                     >9 月 27–28 日</span
                   ></span
                 ><span class="what"
-                  ><span data-lang="en">The first policies</span
-                  ><span data-lang="zh" lang="zh-Hans">最初的策略</span></span
+                  ><span data-lang="en">First bots learn from labels</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >第一批 bot 从标签里学</span
+                  ></span
                 ><span class="say"
                   ><span data-lang="en"
                     >Policies learn to act from a top player's jobs, labelled by
@@ -1662,8 +1667,10 @@
                   ><span data-lang="en">28 Sep</span
                   ><span data-lang="zh" lang="zh-Hans">9 月 28 日</span></span
                 ><span class="what"
-                  ><span data-lang="en">End to end</span
-                  ><span data-lang="zh" lang="zh-Hans">端到端跑通</span></span
+                  ><span data-lang="en">The bot plays the Switch</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >bot 上 Switch 打工</span
+                  ></span
                 ><span class="say"
                   ><span data-lang="en"
                     >A policy plays the Switch through the Pi, the player's
@@ -1687,8 +1694,8 @@
                   ><span data-lang="en">28 Sep</span
                   ><span data-lang="zh" lang="zh-Hans">9 月 28 日</span></span
                 ><span class="what"
-                  ><span data-lang="en">Optimising: milliseconds</span
-                  ><span data-lang="zh" lang="zh-Hans">优化：毫秒</span></span
+                  ><span data-lang="en">Cutting the delay</span
+                  ><span data-lang="zh" lang="zh-Hans">把延迟砍下来</span></span
                 ><span class="say"
                   ><span data-lang="en"
                     >The time from a frame's capture to the action, cut hop by
@@ -1714,8 +1721,8 @@
                     >9 月 29 日 – 10 月 7 日</span
                   ></span
                 ><span class="what"
-                  ><span data-lang="en">Optimising: the copycat</span
-                  ><span data-lang="zh" lang="zh-Hans">优化：复读机</span></span
+                  ><span data-lang="en">The bots only copy</span
+                  ><span data-lang="zh" lang="zh-Hans">bot 只会照抄</span></span
                 ><span class="say"
                   ><span data-lang="en"
                     >Policies carry on whatever the picture shows, and a still
@@ -1742,8 +1749,10 @@
                     >10 月 8–25 日</span
                   ></span
                 ><span class="what"
-                  ><span data-lang="en">Optimising: sixty frames</span
-                  ><span data-lang="zh" lang="zh-Hans">优化：六十帧</span></span
+                  ><span data-lang="en">Planning ahead, still frozen</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >规划两秒，还是不动</span
+                  ></span
                 ><span class="say"
                   ><span data-lang="en"
                     >Policies plan two seconds at a time, and still stand still
@@ -1767,9 +1776,10 @@
                   ><span data-lang="en">3–7 Nov</span
                   ><span data-lang="zh" lang="zh-Hans">11 月 3–7 日</span></span
                 ><span class="what"
-                  ><span data-lang="en">RL in the emulator</span
+                  ><span data-lang="en"
+                    >Learning by reward in the real game</span
                   ><span data-lang="zh" lang="zh-Hans"
-                    >模拟器里的强化学习</span
+                    >在真游戏里靠奖励学</span
                   ></span
                 ><span class="say"
                   ><span data-lang="en"
@@ -1796,8 +1806,10 @@
                     >11 月 4–27 日</span
                   ></span
                 ><span class="what"
-                  ><span data-lang="en">The Benchworker</span
-                  ><span data-lang="zh" lang="zh-Hans">手搓打工人</span></span
+                  ><span data-lang="en">The Benchworker, a bot by hand</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >手搓打工人：手写的 bot</span
+                  ></span
                 ><span class="say"
                   ><span data-lang="en"
                     >A bot written by hand, its smarts built, tested and
@@ -2305,8 +2317,11 @@
             <a href="#ch-prologue"
               ><span class="n">00</span
               ><span class="t"
-                ><span data-lang="en">A controller on the bench</span
-                ><span data-lang="zh" lang="zh-Hans">桌上的一只手柄</span></span
+                ><span data-lang="en"
+                  >A Raspberry Pi learns to read the controller</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >树莓派学会读取手柄的信号</span
+                ></span
               ><span class="d">2025-08 → 2026-02</span></a
             >
           </li>
@@ -2314,9 +2329,10 @@
             <a href="#ch-studio"
               ><span class="n">01</span
               ><span class="t"
-                ><span data-lang="en">A studio in one evening</span
+                ><span data-lang="en"
+                  >A recording studio is built in one evening</span
                 ><span data-lang="zh" lang="zh-Hans"
-                  >一个晚上的工作室</span
+                  >一个晚上，搭起录制工作室</span
                 ></span
               ><span class="d">09-24 21:49 → 09-25 00:55</span></a
             >
@@ -2325,9 +2341,10 @@
             <a href="#ch-reports"
               ><span class="n">02</span
               ><span class="t"
-                ><span data-lang="en">Every report, on time</span
+                ><span data-lang="en"
+                  >Every button press gets an exact time</span
                 ><span data-lang="zh" lang="zh-Hans"
-                  >每个报告，都要准时</span
+                  >每一次按键都有准确的时间</span
                 ></span
               ><span class="d">09-25</span></a
             >
@@ -2336,9 +2353,10 @@
             <a href="#ch-picture"
               ><span class="n">03</span
               ><span class="t"
-                ><span data-lang="en">Which picture to keep</span
+                ><span data-lang="en"
+                  >Deciding how sharp the recordings must be</span
                 ><span data-lang="zh" lang="zh-Hans"
-                  >留下什么样的画面</span
+                  >录像要多清晰才够用</span
                 ></span
               ><span class="d">09-24 → 09-28</span></a
             >
@@ -2347,8 +2365,11 @@
             <a href="#ch-delay"
               ><span class="n">04</span
               ><span class="t"
-                ><span data-lang="en">When did it happen?</span
-                ><span data-lang="zh" lang="zh-Hans">到底是哪一帧？</span></span
+                ><span data-lang="en"
+                  >Measuring how late the picture shows each press</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >量出画面比按键晚多少</span
+                ></span
               ><span class="d">09-25 → 09-28</span></a
             >
           </li>
@@ -2356,9 +2377,10 @@
             <a href="#ch-idm"
               ><span class="n">05</span
               ><span class="t"
-                ><span data-lang="en">Reading hands off the screen</span
+                ><span data-lang="en"
+                  >A model learns to read presses from video</span
                 ><span data-lang="zh" lang="zh-Hans"
-                  >从画面读出手上的动作</span
+                  >一个模型学会从画面读出按键</span
                 ></span
               ><span class="d">09-26 → 09-28</span></a
             >
@@ -2367,8 +2389,11 @@
             <a href="#ch-effect"
               ><span class="n">06</span
               ><span class="t"
-                ><span data-lang="en">Better than its numbers</span
-                ><span data-lang="zh" lang="zh-Hans">比分数更好</span></span
+                ><span data-lang="en"
+                  >Scoring the model by what presses actually do</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >按按键的实际效果给模型打分</span
+                ></span
               ><span class="d">09-28</span></a
             >
           </li>
@@ -2376,8 +2401,11 @@
             <a href="#ch-corpus"
               ><span class="n">07</span
               ><span class="t"
-                ><span data-lang="en">Borrowing a top player's hands</span
-                ><span data-lang="zh" lang="zh-Hans">借一双高手的手</span></span
+                ><span data-lang="en"
+                  >The model labels a top player's videos</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >让模型给高手的视频打标签</span
+                ></span
               ><span class="d">09-27 → 09-28</span></a
             >
           </li>
@@ -2385,8 +2413,11 @@
             <a href="#ch-policy"
               ><span class="n">08</span
               ><span class="t"
-                ><span data-lang="en">The first policies</span
-                ><span data-lang="zh" lang="zh-Hans">最初的几个策略</span></span
+                ><span data-lang="en"
+                  >The first bots learn to play from those labels</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >第一批 bot 从这些标签里学打工</span
+                ></span
               ><span class="d">09-27 20:35 → 09-28 05:32</span></a
             >
           </li>
@@ -2394,8 +2425,11 @@
             <a href="#ch-foresee"
               ><span class="n">09</span
               ><span class="t"
-                ><span data-lang="en">Foresee, then act</span
-                ><span data-lang="zh" lang="zh-Hans">先预见，再行动</span></span
+                ><span data-lang="en"
+                  >Predicting the future first does not help</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >先预测未来再出手，并没有用</span
+                ></span
               ><span class="d">09-28</span></a
             >
           </li>
@@ -2403,8 +2437,11 @@
             <a href="#ch-play"
               ><span class="n">10</span
               ><span class="t"
-                ><span data-lang="en">Hands on the controller</span
-                ><span data-lang="zh" lang="zh-Hans">让它摸到手柄</span></span
+                ><span data-lang="en"
+                  >The bot's actions start reaching the console</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >bot 的动作开始送到主机上</span
+                ></span
               ><span class="d">09-28 01:24 → 11:02</span></a
             >
           </li>
@@ -2412,8 +2449,11 @@
             <a href="#ch-latency"
               ><span class="n">11</span
               ><span class="t"
-                ><span data-lang="en">Chasing milliseconds</span
-                ><span data-lang="zh" lang="zh-Hans">追赶每一毫秒</span></span
+                ><span data-lang="en"
+                  >Cutting the delay from picture to button press</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >把从画面到按键的延迟砍下来</span
+                ></span
               ><span class="d">09-28</span></a
             >
           </li>
@@ -2421,9 +2461,10 @@
             <a href="#ch-cuttlefish"
               ><span class="n">12</span
               ><span class="t"
-                ><span data-lang="en">Cuttlefish and the Overfishing Pedia</span
+                ><span data-lang="en"
+                  >An AI coach and a Salmon Run encyclopedia</span
                 ><span data-lang="zh" lang="zh-Hans"
-                  >鱼干司令和乱获百科</span
+                  >一个 AI 教练，一部鲑鱼跑百科</span
                 ></span
               ><span class="d">09-25 → 09-28</span></a
             >
@@ -2432,8 +2473,11 @@
             <a href="#ch-work"
               ><span class="n">13</span
               ><span class="t"
-                ><span data-lang="en">How the work gets done</span
-                ><span data-lang="zh" lang="zh-Hans">活是怎么干的</span></span
+                ><span data-lang="en"
+                  >AI agents do the building, under house rules</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >AI 代理们动手干活，规矩越立越多</span
+                ></span
               ><span class="d">09-26 → 09-28</span></a
             >
           </li>
@@ -2441,8 +2485,11 @@
             <a href="#ch-scene"
               ><span class="n">14</span
               ><span class="t"
-                ><span data-lang="en">What is on screen</span
-                ><span data-lang="zh" lang="zh-Hans">画面上有什么</span></span
+                ><span data-lang="en"
+                  >Giving the bot a view of the whole scene</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >让 bot 看懂整个画面</span
+                ></span
               ><span class="d">09-28 14:24 → 09-29 22:10</span></a
             >
           </li>
@@ -2450,8 +2497,11 @@
             <a href="#ch-switch"
               ><span class="n">15</span
               ><span class="t"
-                ><span data-lang="en">First plays on the Switch</span
-                ><span data-lang="zh" lang="zh-Hans">第一次上机</span></span
+                ><span data-lang="en"
+                  >The bot plays the Switch for the first time</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >bot 第一次在 Switch 上打工</span
+                ></span
               ><span class="d">09-28 17:30 → 09-29 22:06</span></a
             >
           </li>
@@ -2459,8 +2509,10 @@
             <a href="#ch-copycat"
               ><span class="n">16</span
               ><span class="t"
-                ><span data-lang="en">The copycat</span
-                ><span data-lang="zh" lang="zh-Hans">复读机</span></span
+                ><span data-lang="en">The bot just repeats what it sees</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >bot 只会照着画面重复</span
+                ></span
               ><span class="d">09-29 21:47 → 09-30 12:11</span></a
             >
           </li>
@@ -2468,9 +2520,10 @@
             <a href="#ch-gpus"
               ><span class="n">17</span
               ><span class="t"
-                ><span data-lang="en">A second GPU, and a Pipeline</span
+                ><span data-lang="en"
+                  >Two GPUs, and a queue to keep them busy</span
                 ><span data-lang="zh" lang="zh-Hans"
-                  >第二块 GPU，一条生产流水线</span
+                  >两块 GPU，一条让它们不停工的队列</span
                 ></span
               ><span class="d">09-29 14:07 → 09-30 01:39</span></a
             >
@@ -2479,8 +2532,11 @@
             <a href="#ch-disk"
               ><span class="n">18</span
               ><span class="t"
-                ><span data-lang="en">Deleted, but not gone</span
-                ><span data-lang="zh" lang="zh-Hans">删了，却还在</span></span
+                ><span data-lang="en"
+                  >A full disk stops everything for nine hours</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >磁盘写满，一切停了九个小时</span
+                ></span
               ><span class="d">09-30 02:08 → 12:23</span></a
             >
           </li>
@@ -2488,8 +2544,11 @@
             <a href="#ch-agentone"
               ><span class="n">19</span
               ><span class="t"
-                ><span data-lang="en">The copycat that would not go away</span
-                ><span data-lang="zh" lang="zh-Hans">赶不走的复读机</span></span
+                ><span data-lang="en"
+                  >A still screen proves the bots only copy</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >一块静止的画面，证明 bot 只会照抄</span
+                ></span
               ><span class="d">10-01 → 10-08</span></a
             >
           </li>
@@ -2497,8 +2556,11 @@
             <a href="#ch-sixty"
               ><span class="n">20</span
               ><span class="t"
-                ><span data-lang="en">Sixty frames at a time</span
-                ><span data-lang="zh" lang="zh-Hans">一次六十帧</span></span
+                ><span data-lang="en"
+                  >Planning two seconds ahead, the bots still freeze</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >一次规划两秒，bot 还是一动不动</span
+                ></span
               ><span class="d">10-08 → 10-25</span></a
             >
           </li>
@@ -2506,9 +2568,10 @@
             <a href="#ch-console"
               ><span class="n">21</span
               ><span class="t"
-                ><span data-lang="en">The real game, offline</span
+                ><span data-lang="en"
+                  >The real game runs offline, its state readable</span
                 ><span data-lang="zh" lang="zh-Hans"
-                  >把真游戏离线跑起来</span
+                  >真游戏离线跑起来，每一帧的状态都读得到</span
                 ></span
               ><span class="d">11-03 → 11-08</span></a
             >
@@ -2517,9 +2580,10 @@
             <a href="#ch-rl"
               ><span class="n">22</span
               ><span class="t"
-                ><span data-lang="en">2,165 jobs, and no egg</span
+                ><span data-lang="en"
+                  >Learning by trial and error banks no egg</span
                 ><span data-lang="zh" lang="zh-Hans"
-                  >2,165 局，没交一个蛋</span
+                  >边打边学，一个蛋也没交上</span
                 ></span
               ><span class="d">11-03 → 11-07</span></a
             >
@@ -2528,8 +2592,11 @@
             <a href="#ch-bot"
               ><span class="n">23</span
               ><span class="t"
-                ><span data-lang="en">The Benchworker</span
-                ><span data-lang="zh" lang="zh-Hans">手搓打工人</span></span
+                ><span data-lang="en"
+                  >The Benchworker, a hand-written bot, clears wave 1</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >手搓打工人：手写的 bot 过了第一波</span
+                ></span
               ><span class="d">11-04 → 11-21</span></a
             >
           </li>
@@ -2538,9 +2605,9 @@
               ><span class="n">24</span
               ><span class="t"
                 ><span data-lang="en"
-                  >One change, a control, a hundred jobs</span
+                  >Every change is tested over hundreds of jobs</span
                 ><span data-lang="zh" lang="zh-Hans"
-                  >一个改动，一个对照，一百局</span
+                  >每个改动，都用几百局来检验</span
                 ></span
               ><span class="d">11-07 → 11-27</span></a
             >
@@ -2549,9 +2616,10 @@
             <a href="#ch-exact"
               ><span class="n">25</span
               ><span class="t"
-                ><span data-lang="en">Near exact, and still 24 seconds</span
+                ><span data-lang="en"
+                  >Exact predictions, but the hardest setting still wins</span
                 ><span data-lang="zh" lang="zh-Hans"
-                  >几乎算准了，还是 24 秒</span
+                  >算得几乎分毫不差，最难的设定还是过不去</span
                 ></span
               ><span class="d">11-21 → 11-27</span></a
             >
@@ -2560,8 +2628,11 @@
             <a href="#ch-next"
               ><span class="n">26</span
               ><span class="t"
-                ><span data-lang="en">What comes next</span
-                ><span data-lang="zh" lang="zh-Hans">接下来</span></span
+                ><span data-lang="en"
+                  >Where it stands, and what is still open</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >走到了哪里，还有哪些没解决</span
+                ></span
               ><span class="d">12-08 →</span></a
             >
           </li>
@@ -2623,8 +2694,9 @@
             <span>procon-rs d860028 · AgentZero b3c8302</span>
           </p>
           <h2 id="h-prologue">
-            <span data-lang="en">A controller on the bench</span
-            ><span data-lang="zh" lang="zh-Hans">桌上的一只手柄</span>
+            <span data-lang="en"
+              >A Raspberry Pi learns to read the controller</span
+            ><span data-lang="zh" lang="zh-Hans">树莓派学会读取手柄的信号</span>
           </h2>
         </header>
         <div class="prose">
@@ -2883,8 +2955,9 @@
             <span>1469005 … e3bf338</span>
           </p>
           <h2 id="h-studio">
-            <span data-lang="en">A studio in one evening</span
-            ><span data-lang="zh" lang="zh-Hans">一个晚上的工作室</span>
+            <span data-lang="en"
+              >A recording studio is built in one evening</span
+            ><span data-lang="zh" lang="zh-Hans">一个晚上，搭起录制工作室</span>
           </h2>
           <p class="lede" data-lang="en">
             On a Thursday evening the old proxy became the core of a recording
@@ -3162,8 +3235,8 @@
             <span>79639ba … 861fb55</span>
           </p>
           <h2 id="h-reports">
-            <span data-lang="en">Every report, on time</span
-            ><span data-lang="zh" lang="zh-Hans">每个报告，都要准时</span>
+            <span data-lang="en">Every button press gets an exact time</span
+            ><span data-lang="zh" lang="zh-Hans">每一次按键都有准确的时间</span>
           </h2>
           <p class="lede" data-lang="en">
             Friday was about trust: every report in the file, on the right
@@ -3483,8 +3556,8 @@ pub fn reset() -&gt; Result&lt;()&gt; {
             <span>86d7baf · fce8b58 · ebc791c · f30b6b8</span>
           </p>
           <h2 id="h-picture">
-            <span data-lang="en">Which picture to keep</span
-            ><span data-lang="zh" lang="zh-Hans">留下什么样的画面</span>
+            <span data-lang="en">Deciding how sharp the recordings must be</span
+            ><span data-lang="zh" lang="zh-Hans">录像要多清晰才够用</span>
           </h2>
           <p class="lede" data-lang="en">
             How many pixels does a bot need? The answer changed three times, and
@@ -3588,18 +3661,22 @@ pub fn reset() -&gt; Result&lt;()&gt; {
           <div class="chart" data-chart="eggs"></div>
           <figcaption>
             <span data-lang="en"
-              ><b>A small Golden Egg, in pixels</b>, inside one 32-pixel cell of
-              the ResNet's last feature map, at the four input sizes studied for
-              the policy. Egg sizes: the 10th percentile and the median of the
-              boxes labelled on 263 frames at 360p, scaled to each size
-              (AgentZero policy whiteboard, section 10). The egg's shape is
-              drawn, not photographed.</span
+              ><b>A real Golden Egg, pixel for pixel.</b> From the player's own
+              recording of 27 September: one 32-pixel cell of the ResNet's last
+              feature map around the egg, at the four input sizes studied for
+              the policy, each pixel shown as a block. This one is typical, 34.5
+              pixels tall at 640 × 360 (the median of the boxes labelled on 263
+              frames is 36); small ones are 15.5, under half as tall (the 10th
+              percentile). The orange balls under it are Power Eggs. Sizes:
+              AgentZero policy whiteboard, section 10.</span
             ><span data-lang="zh" lang="zh-Hans"
-              ><b>一个小金鲑鱼卵，按像素画出来</b>，放在 ResNet
-              最后一层特征图的一个 32
-              像素格子里，四种尺寸是为策略比较过的输入大小。蛋的大小：在 263 帧
-              360p 画面上标注的框的第 10 百分位和中位数，按各尺寸缩放（AgentZero
-              策略白板第 10 节）。蛋的形状是画的，不是截图。</span
+              ><b>一个真实的金鲑鱼卵，一个像素一个像素地看。</b>取自玩家 9 月 27
+              日自己的录像：围着这个蛋的，是 ResNet 最后一层特征图的一个 32
+              像素格子，四种尺寸是为策略比较过的输入大小，每个像素画成一个方块。这一个是一般大小，640
+              × 360 下高 34.5 像素（在 263 帧上标注的框，中位数是 36）；小的只有
+              15.5 像素，还不到一半高（第 10
+              百分位）。它下面那些橙色的球是鲑鱼卵。尺寸来源：AgentZero
+              策略白板第 10 节。</span
             >
           </figcaption>
           <details class="numbers">
@@ -3641,8 +3718,9 @@ pub fn reset() -&gt; Result&lt;()&gt; {
             <span>AgentZero 7da465f … 3911999</span>
           </p>
           <h2 id="h-delay">
-            <span data-lang="en">When did it happen?</span
-            ><span data-lang="zh" lang="zh-Hans">到底是哪一帧？</span>
+            <span data-lang="en"
+              >Measuring how late the picture shows each press</span
+            ><span data-lang="zh" lang="zh-Hans">量出画面比按键晚多少</span>
           </h2>
           <p class="lede" data-lang="en">
             A press of ZR shows on screen a little after it happens. If the
@@ -3774,8 +3852,10 @@ pub fn reset() -&gt; Result&lt;()&gt; {
             >
           </p>
           <h2 id="h-idm">
-            <span data-lang="en">Reading hands off the screen</span
-            ><span data-lang="zh" lang="zh-Hans">从画面读出手上的动作</span>
+            <span data-lang="en">A model learns to read presses from video</span
+            ><span data-lang="zh" lang="zh-Hans"
+              >一个模型学会从画面读出按键</span
+            >
           </h2>
           <p class="lede" data-lang="en">
             The IDM watches 2.1 seconds of play and says what the controller did
@@ -3868,13 +3948,18 @@ pub fn reset() -&gt; Result&lt;()&gt; {
           </div>
           <figcaption>
             <span data-lang="en"
-              ><b>Why v0 was blind to aiming, and what v1 measured.</b> A
-              schematic scene panning at half a pixel a frame; the numbers in
-              the cells show what phase correlation reports there. The linear
+              ><b>Why v0 was blind to aiming, and what v1 measured.</b> A frame
+              of the player's own job (a solo job on the software console, 3
+              November): its scenery slides as the camera turns, while the HUD
+              and the character, cut from the same frame, stay put. The numbers
+              in the cells show what phase correlation reports there. The linear
               fits are from AgentZero's IDM whiteboard.</span
             ><span data-lang="zh" lang="zh-Hans"
               ><b>v0 为什么看不见瞄准，v1 又测了什么。</b
-              >示意的场景每帧平移半个像素；格子里的数字是相位相关在那里测到的位移。线性拟合的结果来自
+              >画面取自玩家自己打的一局（11 月 3
+              日在模拟器上的单人打工）：镜头一转，场景就跟着滑动，而从同一帧里剪出来的
+              HUD
+              和角色停在原处。格子里的数字是相位相关在那里测到的位移。线性拟合的结果来自
               AgentZero 的 IDM 白板。</span
             >
           </figcaption>
@@ -4274,8 +4359,11 @@ dy = torch.where(y &lt; h // 2, y, y - h) + fy</code></pre>
             <span>AgentZero ceb457e · f2f36c3 · procon-rs c0124f3</span>
           </p>
           <h2 id="h-effect">
-            <span data-lang="en">Better than its numbers</span
-            ><span data-lang="zh" lang="zh-Hans">比分数更好</span>
+            <span data-lang="en"
+              >Scoring the model by what presses actually do</span
+            ><span data-lang="zh" lang="zh-Hans"
+              >按按键的实际效果给模型打分</span
+            >
           </h2>
           <p class="lede" data-lang="en">
             Watching v4's labels frame by frame, three kinds of “mistake” kept
@@ -4348,13 +4436,15 @@ dy = torch.where(y &lt; h // 2, y, y - h) + fy</code></pre>
           <figcaption>
             <span data-lang="en"
               ><b>Merged presses.</b> A made-up jump with three B presses in the
-              air, scored press by press and burst by burst. The merge gaps and
-              the 15-frame burst limit are the ones
+              air, scored press by press and burst by burst; the jumper is the
+              player's own character, cut from a frame of their job. The merge
+              gaps and the 15-frame burst limit are the ones
               <code>agentzero-eval --effect</code> uses; the v4 scores are from
               the IDM whiteboard, section 8.</span
             ><span data-lang="zh" lang="zh-Hans"
               ><b>合并连按。</b>一次编出来的跳跃，空中按了三下
-              B，分别按次数和按连按来评分。合并间隔和 15 帧的连按上限就是
+              B，分别按次数和按连按来评分；跳起来的，是从玩家自己那一局的画面里剪下来的角色。合并间隔和
+              15 帧的连按上限就是
               <code>agentzero-eval --effect</code> 用的那些；v4 的成绩来自 IDM
               白板第 8 节。</span
             >
@@ -4569,8 +4659,8 @@ def merge_presses(starts, stops, gap, span=None):
             <span>AgentZero 5b4615f … 826518b</span>
           </p>
           <h2 id="h-corpus">
-            <span data-lang="en">Borrowing a top player's hands</span
-            ><span data-lang="zh" lang="zh-Hans">借一双高手的手</span>
+            <span data-lang="en">The model labels a top player's videos</span
+            ><span data-lang="zh" lang="zh-Hans">让模型给高手的视频打标签</span>
           </h2>
           <p class="lede" data-lang="en">
             An hour and a half of one's own play cannot teach a job. VPT's
@@ -4751,8 +4841,11 @@ def merge_presses(starts, stops, gap, span=None):
             <span>AgentZero bde0a57 … ed7c418 · 0fe0de2</span>
           </p>
           <h2 id="h-policy">
-            <span data-lang="en">The first policies</span
-            ><span data-lang="zh" lang="zh-Hans">最初的几个策略</span>
+            <span data-lang="en"
+              >The first bots learn to play from those labels</span
+            ><span data-lang="zh" lang="zh-Hans"
+              >第一批 bot 从这些标签里学打工</span
+            >
           </h2>
           <p class="lede" data-lang="en">
             The policy is the bot. It sees only frames that have already
@@ -5042,8 +5135,10 @@ LEAD_FRAMES = lead_frames()
             >
           </p>
           <h2 id="h-foresee">
-            <span data-lang="en">Foresee, then act</span
-            ><span data-lang="zh" lang="zh-Hans">先预见，再行动</span>
+            <span data-lang="en">Predicting the future first does not help</span
+            ><span data-lang="zh" lang="zh-Hans"
+              >先预测未来再出手，并没有用</span
+            >
           </h2>
           <p class="lede" data-lang="en">
             The IDM is good because it sees what happened next. The policy is
@@ -5359,8 +5454,9 @@ LEAD_FRAMES = lead_frames()
             <span>e9a0bb2 · c42ca10</span>
           </p>
           <h2 id="h-play">
-            <span data-lang="en">Hands on the controller</span
-            ><span data-lang="zh" lang="zh-Hans">让它摸到手柄</span>
+            <span data-lang="en"
+              >The bot's actions start reaching the console</span
+            ><span data-lang="zh" lang="zh-Hans">bot 的动作开始送到主机上</span>
           </h2>
           <p class="lede" data-lang="en">
             At 01:24 on Monday the studio's Predictor app gained a second model,
@@ -5529,8 +5625,11 @@ LEAD_FRAMES = lead_frames()
             >
           </p>
           <h2 id="h-latency">
-            <span data-lang="en">Chasing milliseconds</span
-            ><span data-lang="zh" lang="zh-Hans">追赶每一毫秒</span>
+            <span data-lang="en"
+              >Cutting the delay from picture to button press</span
+            ><span data-lang="zh" lang="zh-Hans"
+              >把从画面到按键的延迟砍下来</span
+            >
           </h2>
           <p class="lede" data-lang="en">
             The policy needs 4.2 ms a frame. Yet the Loop panel said about 180
@@ -6106,8 +6205,10 @@ LEAD_FRAMES = lead_frames()
             <span>25306a9 … a023fed</span>
           </p>
           <h2 id="h-cuttlefish">
-            <span data-lang="en">Cuttlefish and the Overfishing Pedia</span
-            ><span data-lang="zh" lang="zh-Hans">鱼干司令和乱获百科</span>
+            <span data-lang="en">An AI coach and a Salmon Run encyclopedia</span
+            ><span data-lang="zh" lang="zh-Hans"
+              >一个 AI 教练，一部鲑鱼跑百科</span
+            >
           </h2>
           <p class="lede" data-lang="en">
             Not everything was about the bot. A second line of work grew beside
@@ -6432,8 +6533,11 @@ LEAD_FRAMES = lead_frames()
             <span>2026-09-26 → 09-28</span>
           </p>
           <h2 id="h-work">
-            <span data-lang="en">How the work gets done</span
-            ><span data-lang="zh" lang="zh-Hans">活是怎么干的</span>
+            <span data-lang="en"
+              >AI agents do the building, under house rules</span
+            ><span data-lang="zh" lang="zh-Hans"
+              >AI 代理们动手干活，规矩越立越多</span
+            >
           </h2>
           <p class="lede" data-lang="en">
             Most of this was built by AI agents working in parallel, with the
@@ -6672,8 +6776,8 @@ LEAD_FRAMES = lead_frames()
             <span>AgentZero 0c05287 … 30427a3</span>
           </p>
           <h2 id="h-scene">
-            <span data-lang="en">What is on screen</span
-            ><span data-lang="zh" lang="zh-Hans">画面上有什么</span>
+            <span data-lang="en">Giving the bot a view of the whole scene</span
+            ><span data-lang="zh" lang="zh-Hans">让 bot 看懂整个画面</span>
           </h2>
           <p class="lede" data-lang="en">
             The IDM's tokens say how the picture moved and what the hands did.
@@ -6920,8 +7024,11 @@ LEAD_FRAMES = lead_frames()
             <span>procon-rs a70da4c · 49c97eb · AgentZero 8877844</span>
           </p>
           <h2 id="h-switch">
-            <span data-lang="en">First plays on the Switch</span
-            ><span data-lang="zh" lang="zh-Hans">第一次上机</span>
+            <span data-lang="en"
+              >The bot plays the Switch for the first time</span
+            ><span data-lang="zh" lang="zh-Hans"
+              >bot 第一次在 Switch 上打工</span
+            >
           </h2>
           <p class="lede" data-lang="en">
             Chapter 11 left a loop of 27 milliseconds from the capture card to
@@ -7128,8 +7235,8 @@ LEAD_FRAMES = lead_frames()
             >
           </p>
           <h2 id="h-copycat">
-            <span data-lang="en">The copycat</span
-            ><span data-lang="zh" lang="zh-Hans">复读机</span>
+            <span data-lang="en">The bot just repeats what it sees</span
+            ><span data-lang="zh" lang="zh-Hans">bot 只会照着画面重复</span>
           </h2>
           <p class="lede" data-lang="en">
             A policy that keeps doing what the picture shows scores well
@@ -7463,9 +7570,9 @@ LEAD_FRAMES = lead_frames()
             >
           </p>
           <h2 id="h-gpus">
-            <span data-lang="en">A second GPU, and a Pipeline</span
+            <span data-lang="en">Two GPUs, and a queue to keep them busy</span
             ><span data-lang="zh" lang="zh-Hans"
-              >第二块 GPU，一条生产流水线</span
+              >两块 GPU，一条让它们不停工的队列</span
             >
           </h2>
           <p class="lede" data-lang="en">
@@ -7767,8 +7874,11 @@ LEAD_FRAMES = lead_frames()
             <span>AgentZero 5d88e20 · f8139d2 · 16f1fb2</span>
           </p>
           <h2 id="h-disk">
-            <span data-lang="en">Deleted, but not gone</span
-            ><span data-lang="zh" lang="zh-Hans">删了，却还在</span>
+            <span data-lang="en"
+              >A full disk stops everything for nine hours</span
+            ><span data-lang="zh" lang="zh-Hans"
+              >磁盘写满，一切停了九个小时</span
+            >
           </h2>
           <p class="lede" data-lang="en">
             At 02:08 on Wednesday both GPUs were busy with the copycat night.
@@ -8107,8 +8217,10 @@ LEAD_FRAMES = lead_frames()
             >
           </p>
           <h2 id="h-agentone">
-            <span data-lang="en">The copycat that would not go away</span
-            ><span data-lang="zh" lang="zh-Hans">赶不走的复读机</span>
+            <span data-lang="en">A still screen proves the bots only copy</span
+            ><span data-lang="zh" lang="zh-Hans"
+              >一块静止的画面，证明 bot 只会照抄</span
+            >
           </h2>
           <p class="lede" data-lang="en">
             October began with a new line of models and a ladder of gates to
@@ -8316,8 +8428,11 @@ LEAD_FRAMES = lead_frames()
             >
           </p>
           <h2 id="h-sixty">
-            <span data-lang="en">Sixty frames at a time</span
-            ><span data-lang="zh" lang="zh-Hans">一次六十帧</span>
+            <span data-lang="en"
+              >Planning two seconds ahead, the bots still freeze</span
+            ><span data-lang="zh" lang="zh-Hans"
+              >一次规划两秒，bot 还是一动不动</span
+            >
           </h2>
           <p class="lede" data-lang="en">
             If a policy only carries on what it sees, ask it for more than the
@@ -8476,8 +8591,11 @@ LEAD_FRAMES = lead_frames()
             <span>procon-rs 97ae514 · 2dd95f8 · cad41d2</span>
           </p>
           <h2 id="h-console">
-            <span data-lang="en">The real game, offline</span
-            ><span data-lang="zh" lang="zh-Hans">把真游戏离线跑起来</span>
+            <span data-lang="en"
+              >The real game runs offline, its state readable</span
+            ><span data-lang="zh" lang="zh-Hans"
+              >真游戏离线跑起来，每一帧的状态都读得到</span
+            >
           </h2>
           <p class="lede" data-lang="en">
             A policy that copies its own footage needs a place to fail fast and
@@ -8633,8 +8751,8 @@ LEAD_FRAMES = lead_frames()
             >
           </p>
           <h2 id="h-rl">
-            <span data-lang="en">2,165 jobs, and no egg</span
-            ><span data-lang="zh" lang="zh-Hans">2,165 局，没交一个蛋</span>
+            <span data-lang="en">Learning by trial and error banks no egg</span
+            ><span data-lang="zh" lang="zh-Hans">边打边学，一个蛋也没交上</span>
           </h2>
           <p class="lede" data-lang="en">
             With the real game a few milliseconds away, reinforcement learning
@@ -8953,8 +9071,11 @@ LEAD_FRAMES = lead_frames()
             <span>procon-rs 8a07821 · grizzco-bot</span>
           </p>
           <h2 id="h-bot">
-            <span data-lang="en">The Benchworker</span
-            ><span data-lang="zh" lang="zh-Hans">手搓打工人</span>
+            <span data-lang="en"
+              >The Benchworker, a hand-written bot, clears wave 1</span
+            ><span data-lang="zh" lang="zh-Hans"
+              >手搓打工人：手写的 bot 过了第一波</span
+            >
           </h2>
           <p class="lede" data-lang="en">
             While reinforcement learning looked for a player, one was written by
@@ -9142,9 +9263,10 @@ LEAD_FRAMES = lead_frames()
             >
           </p>
           <h2 id="h-bench">
-            <span data-lang="en">One change, a control, a hundred jobs</span
+            <span data-lang="en"
+              >Every change is tested over hundreds of jobs</span
             ><span data-lang="zh" lang="zh-Hans"
-              >一个改动，一个对照，一百局</span
+              >每个改动，都用几百局来检验</span
             >
           </h2>
           <p class="lede" data-lang="en">
@@ -9296,8 +9418,11 @@ LEAD_FRAMES = lead_frames()
             >
           </p>
           <h2 id="h-exact">
-            <span data-lang="en">Near exact, and still 24 seconds</span
-            ><span data-lang="zh" lang="zh-Hans">几乎算准了，还是 24 秒</span>
+            <span data-lang="en"
+              >Exact predictions, but the hardest setting still wins</span
+            ><span data-lang="zh" lang="zh-Hans"
+              >算得几乎分毫不差，最难的设定还是过不去</span
+            >
           </h2>
           <p class="lede" data-lang="en">
             At the lowest hazard the Benchworker cleared wave 1 nine times in
@@ -9548,8 +9673,10 @@ LEAD_FRAMES = lead_frames()
             </span>
           </p>
           <h2 id="h-next">
-            <span data-lang="en">What comes next</span
-            ><span data-lang="zh" lang="zh-Hans">接下来</span>
+            <span data-lang="en">Where it stands, and what is still open</span
+            ><span data-lang="zh" lang="zh-Hans"
+              >走到了哪里，还有哪些没解决</span
+            >
           </h2>
           <p class="lede" data-lang="en">
             The work is out in the open now, and the record leaves a few
@@ -10625,7 +10752,8 @@ LEAD_FRAMES = lead_frames()
               "c5": "From these 32 numbers alone, a linear fit predicts held-out pitch and yaw at r ≈ 0.59.",
               "cell": "One cell: 32 × 32 pixels",
               "cellSub": "of the ResNet's last feature map",
-              "half": "Slowed down: each frame the edge moves half a pixel, and one column of 32 changes by half a shade.",
+              "half": "Slowed down: each frame the picture moves half a pixel, so each of the 32 columns changes by only part of a shade.",
+              "moved": "moved",
               "perCell": "Phase correlation, cell by cell",
               "perCellSub": "Each cell's shift since the previous frame (dx shown): no weights, almost free on the GPU.",
               "steady": "The four cells above the centre see scenery only, so the turn fit reads the camera there.",
@@ -10825,8 +10953,9 @@ LEAD_FRAMES = lead_frames()
             "lt_lead": "lead 4 frames = 133 ms",
             "lt_setup": "setup",
             "lt_total": "total",
-            "eg_aria": "A small Golden Egg (10th percentile of labelled boxes) drawn in pixels inside one 32-pixel cell at four input sizes: 15.5, 11.6, 7.8 and 6.2 pixels tall.",
-            "eg_small": "small egg",
+            "eg_aria": "A real Golden Egg from the player's own recording, shown pixel for pixel inside one 32-pixel cell at four input sizes: 34.5, 25.9, 17.2 and 13.8 pixels tall.",
+            "eg_small": "small eggs",
+            "eg_this": "this egg",
             "eg_typical": "typical",
             "eg_size": "input",
             "page_title": "Shift Log",
@@ -11072,7 +11201,8 @@ LEAD_FRAMES = lead_frames()
               "c5": "只用这 32 个数做线性拟合，就能以 r ≈ 0.59 预测留出数据的俯仰和偏航。",
               "cell": "一个格子：32 × 32 像素",
               "cellSub": "ResNet 最后一层特征图",
-              "half": "这里放慢了：每一帧边缘只移动半个像素，32 列里只有一列的颜色变了一半。",
+              "half": "这里放慢了：每一帧画面只移动半个像素，32 列里每一列的颜色都只变了一点点。",
+              "moved": "移动了",
               "perCell": "逐格做相位相关",
               "perCellSub": "每个格子相对上一帧的位移（图中是 dx）：没有参数，在 GPU 上几乎不花时间。",
               "steady": "中心上方的四个格子里只有场景，所以镜头转动的拟合就读那里。",
@@ -11272,8 +11402,9 @@ LEAD_FRAMES = lead_frames()
             "lt_lead": "提前 4 帧 = 133 ms",
             "lt_setup": "配置",
             "lt_total": "合计",
-            "eg_aria": "一个小金鲑鱼卵（标注框的第 10 百分位）在四种输入尺寸下画在一个 32 像素的格子里：高 15.5、11.6、7.8 和 6.2 像素。",
+            "eg_aria": "玩家自己录像里的一个真实的金鲑鱼卵，在四种输入尺寸下逐像素放在一个 32 像素的格子里：高 34.5、25.9、17.2 和 13.8 像素。",
             "eg_small": "小的蛋",
+            "eg_this": "这个蛋",
             "eg_typical": "一般",
             "eg_size": "输入尺寸",
             "page_title": "打工日志",
@@ -11936,12 +12067,16 @@ LEAD_FRAMES = lead_frames()
           ],
         },
         /* Golden Egg heights at the 10th percentile / median, pixels, from the
-     boxes labelled in the Inkspector (263 frames at 360p), per input size */
+     boxes labelled in the Inkspector (263 frames at 360p), per input size;
+     then the height of the one real egg shown (34.5 px at 640 x 360, frame
+     844 of the player's job of 27 September, 15:20), and its cell's picture:
+     the frame scaled to that size, 32 x 32 pixels round the egg, each pixel
+     a 12 x 12 block */
         eggs: [
-          ["640 × 360", 15.5, 36],
-          ["480 × 270", 11.6, 27],
-          ["320 × 180", 7.8, 18],
-          ["256 × 144", 6.2, 14],
+          ["640 × 360", 15.5, 36, 34.5, "images/story/egg-640.webp"],
+          ["480 × 270", 11.6, 27, 25.9, "images/story/egg-480.webp"],
+          ["320 × 180", 7.8, 18, 17.2, "images/story/egg-320.webp"],
+          ["256 × 144", 6.2, 14, 13.8, "images/story/egg-256.webp"],
         ],
         /* The scene features off and on, each [off, on]: v1's recipe on 7 h
      of Azu (2 s of memory, 2 seeds each way) and rotary 8 s on all of Azu's jobs
@@ -13474,13 +13609,13 @@ LEAD_FRAMES = lead_frames()
         }),
       };
 
-      /** A small Golden Egg in pixels, at each input size, inside one 32 px cell */
+      /** A real Golden Egg, pixel for pixel, at each input size: one 32 px
+       * cell of the ResNet's last map around it, cut from the player's frame */
       CHARTS.eggs = {
         draw(w, L) {
           const d = DATA.eggs;
           const cols = w < 620 ? 2 : 4;
           const cell = Math.min(176, (w - (cols - 1) * 20) / cols);
-          const px = cell / 32;
           const h = Math.ceil(d.length / cols) * (cell + 72);
           const root = svg("svg", {
             viewBox: `0 0 ${w} ${h}`,
@@ -13489,58 +13624,38 @@ LEAD_FRAMES = lead_frames()
             role: "img",
             "aria-label": L("eg_aria"),
           });
-          d.forEach(([size, small, typical], i) => {
+          d.forEach(([size, small, typical, egg, file], i) => {
             const ox = (i % cols) * (cell + 20);
             const oy = Math.floor(i / cols) * (cell + 72);
             root.append(
-              svg("rect", {
+              svg("image", {
+                href: file,
                 x: ox,
                 y: oy,
                 width: cell,
                 height: cell,
-                class: "cell",
+                preserveAspectRatio: "none",
+                class: "pixels",
               }),
             );
-            const n = Math.round(small);
-            const wide = Math.max(2, Math.round(small * 0.78));
-            const x0 = ox + Math.round((32 - wide) / 2) * px;
-            const y0 = oy + Math.round((32 - n) / 2) * px;
-            for (let r = 0; r < n; r++)
-              for (let c = 0; c < wide; c++) {
-                // An egg: wider below its middle
-                const u = (c + 0.5) / wide - 0.5;
-                const v = (r + 0.5) / n - 0.5;
-                const k = 1 + 0.35 * v;
-                if ((u * u) / (0.25 * k * k) + (v * v) / 0.25 > 1) continue;
-                const lit = u < -0.1 && v < -0.1;
-                root.append(
-                  svg("rect", {
-                    x: x0 + c * px,
-                    y: y0 + r * px,
-                    width: px - 0.4,
-                    height: px - 0.4,
-                    class: lit
-                      ? "egg-lit"
-                      : v > 0.18 || u > 0.22
-                        ? "egg-dark"
-                        : "egg",
-                  }),
-                );
-              }
+            root.append(
+              svg("rect", {
+                x: ox + 0.5,
+                y: oy + 0.5,
+                width: cell - 1,
+                height: cell - 1,
+                class: "cell-edge",
+              }),
+            );
             root.append(label(ox, oy + cell + 20, size, "t-label"));
             root.append(
-              label(
-                ox,
-                oy + cell + 38,
-                `${L("eg_small")} ${small} px`,
-                "t-axis",
-              ),
+              label(ox, oy + cell + 38, `${L("eg_this")} ${egg} px`, "t-axis"),
             );
             root.append(
               label(
                 ox,
                 oy + cell + 54,
-                `${L("eg_typical")} ${typical} px`,
+                `${L("eg_small")} ${small} px`,
                 "t-axis",
               ),
             );
@@ -13548,8 +13663,13 @@ LEAD_FRAMES = lead_frames()
           return root;
         },
         table: (L) => ({
-          head: [L("eg_size"), L("eg_small"), L("eg_typical")],
-          rows: DATA.eggs.map(([s, a, b]) => [s, `${a} px`, `${b} px`]),
+          head: [L("eg_size"), L("eg_this"), L("eg_small"), L("eg_typical")],
+          rows: DATA.eggs.map(([s, a, b, e]) => [
+            s,
+            `${e} px`,
+            `${a} px`,
+            `${b} px`,
+          ]),
         }),
       };
 
@@ -14446,6 +14566,77 @@ LEAD_FRAMES = lead_frames()
         const p = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
         const [x, y] = [p(a), p(b)];
         return `rgb(${x.map((v, i) => Math.round(lerp(v, y[i], u))).join(",")})`;
+      }
+
+      /** Pictures the scenes draw from: crops of the player's own footage */
+      const SCENE_IMAGES = {
+        // A solo job on the software console, 3 November, wave 3, at 4:26
+        frame: "images/story/console-frame.webp",
+      };
+      const sceneImages = {};
+      /** Load every scene picture once; resolves when all are decoded */
+      function loadSceneImages() {
+        return Promise.all(
+          Object.entries(SCENE_IMAGES).map(([key, src]) => {
+            const img = new Image();
+            img.src = src;
+            return img
+              .decode()
+              .then(() => (sceneImages[key] = img))
+              .catch(() => null);
+          }),
+        );
+      }
+      /** A scene picture, or null while it loads */
+      const sceneImage = (key) => sceneImages[key] ?? null;
+      /** A piece of a picture drawn with its edges faded into what is under
+       * it: `round` fades an ellipse, else the sides named in `fade` (l, r,
+       * t, b) fade over `soft` pixels */
+      function feathered(
+        ctx,
+        img,
+        src,
+        dst,
+        { round = false, fade = "", soft = 18 } = {},
+      ) {
+        const [sx, sy, sw, sh] = src;
+        const [dx, dy, dw, dh] = dst;
+        feathered.canvas ??= document.createElement("canvas");
+        const off = feathered.canvas;
+        off.width = Math.ceil(dw);
+        off.height = Math.ceil(dh);
+        const o = off.getContext("2d");
+        o.clearRect(0, 0, off.width, off.height);
+        o.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
+        o.globalCompositeOperation = "destination-in";
+        if (round) {
+          o.save();
+          o.translate(dw / 2, dh / 2);
+          o.scale(dw / 2, dh / 2);
+          const g = o.createRadialGradient(0, 0, 0, 0, 0, 1);
+          g.addColorStop(0.55, "rgba(0,0,0,1)");
+          g.addColorStop(1, "rgba(0,0,0,0)");
+          o.fillStyle = g;
+          o.fillRect(-1, -1, 2, 2);
+          o.restore();
+        } else {
+          for (const side of fade) {
+            const across = side === "l" || side === "r";
+            const len = across ? dw : dh;
+            const g = across
+              ? o.createLinearGradient(0, 0, dw, 0)
+              : o.createLinearGradient(0, 0, 0, dh);
+            const edge = soft / len;
+            const near = side === "l" || side === "t";
+            g.addColorStop(0, `rgba(0,0,0,${near ? 0 : 1})`);
+            g.addColorStop(near ? edge : 1 - edge, "rgba(0,0,0,1)");
+            g.addColorStop(1, `rgba(0,0,0,${near ? 1 : 0})`);
+            o.fillStyle = g;
+            o.fillRect(0, 0, dw, dh);
+          }
+        }
+        o.globalCompositeOperation = "source-over";
+        ctx.drawImage(off, 0, 0, dw, dh, dx, dy, dw, dh);
       }
 
       function fontOf(size, weight = 400, face = "sans") {
@@ -15387,15 +15578,22 @@ LEAD_FRAMES = lead_frames()
           ctx.setLineDash([]);
           const px = fx(play);
           const py = GROUND - 18 - height(play);
-          ctx.fillStyle = BOARD.ink2;
+          // The player's own character, from a frame of their job
+          const me = sceneImage("frame");
+          ctx.save();
           ctx.beginPath();
-          ctx.ellipse(px, py, 15, 17, 0, 0, Math.PI * 2);
+          ctx.arc(px, py, 22, 0, Math.PI * 2);
+          ctx.fillStyle = BOARD.panel;
           ctx.fill();
-          ctx.fillStyle = BOARD.bg;
+          ctx.clip();
+          if (me)
+            ctx.drawImage(me, 560, 380, 150, 150, px - 22, py - 22, 44, 44);
+          ctx.restore();
+          ctx.strokeStyle = BOARD.ink2;
+          ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(px - 5, py - 4, 3, 0, Math.PI * 2);
-          ctx.arc(px + 5, py - 4, 3, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.arc(px, py, 22, 0, Math.PI * 2);
+          ctx.stroke();
           if (play > 10)
             put(ctx, T("air"), fx(20), GROUND - 186, {
               size: 15,
@@ -16094,6 +16292,9 @@ LEAD_FRAMES = lead_frames()
       };
 
       /* Why IDM v0 was blind to aiming, and what v1 measured instead. */
+      /** The cell the cells scene magnifies, drawn here first */
+      const cellCanvas = document.createElement("canvas");
+
       SCENES.cells = {
         duration: 15,
         poster: 8.6,
@@ -16104,104 +16305,65 @@ LEAD_FRAMES = lead_frames()
           [9.6, 12.4, "c4"],
           [12.4, 15, "c5"],
         ],
-        world: null,
-        make() {
-          const rand = seeded(11);
-          const pillars = Array.from({ length: 16 }, (_, i) => ({
-            x: i * 78 + rand() * 40,
-            w: 14 + rand() * 26,
-            h: 60 + rand() * 150,
-            c: ["#3b5b86", "#476d9e", "#5a4a7a", "#2f6b62", "#7a5a3a"][
-              Math.floor(rand() * 5)
-            ],
-          }));
-          const dots = Array.from({ length: 70 }, () => [
-            rand() * 1300,
-            300 + rand() * 60,
-            1 + rand() * 2.5,
-          ]);
-          return { pillars, dots };
-        },
         draw(ctx, t, T) {
-          this.world ??= this.make();
-          const { pillars, dots } = this.world;
           drawHead(ctx, T);
           const GX = 56;
           const GY = 134;
           const GW = 640;
           const GH = 360;
-          // Half a pixel a frame, at 30 frames a second
-          const offset = t * 30 * 0.5;
+          // A frame of the player's own job. The scenery is drawn a little
+          // closer than the screen (k) so that it can slide as the camera turns,
+          // half a pixel a frame (back to its start while the cell is shown);
+          // the HUD and the character are drawn from the same frame where they
+          // stand, so they stay put
+          const img = sceneImage("frame");
+          const k = 0.75;
+          const slide =
+            t < 3.2
+              ? 15 * t
+              : t < 6.4
+                ? 48 * (1 - ease(span(t, 3.4, 6.2)))
+                : Math.min(90, 15 * (t - 6.4));
+          const wy = GY - (720 * k - GH) / 2;
           ctx.save();
           ctx.beginPath();
           ctx.rect(GX, GY, GW, GH);
           ctx.clip();
-          const g = ctx.createLinearGradient(0, GY, 0, GY + GH);
-          g.addColorStop(0, "#1a2c44");
-          g.addColorStop(0.6, "#2b4466");
-          g.addColorStop(0.61, "#253a36");
-          g.addColorStop(1, "#1d2c29");
-          ctx.fillStyle = g;
+          ctx.fillStyle = BOARD.panel;
           ctx.fillRect(GX, GY, GW, GH);
-          ctx.fillStyle = "#34506f";
-          ctx.beginPath();
-          ctx.moveTo(GX, GY + 220);
-          for (let x = 0; x <= GW; x += 4) {
-            const w = x + offset * 0.6;
-            ctx.lineTo(
-              GX + x,
-              GY +
-                200 -
-                Math.sin(w * 0.012) * 26 -
-                Math.sin(w * 0.031 + 2) * 12,
+          if (img) {
+            ctx.drawImage(img, GX - 160 - slide, wy, 1280 * k, 720 * k);
+            const at = (x, y, w, h) => [
+              GX - 160 + x * k,
+              wy + y * k,
+              w * k,
+              h * k,
+            ];
+            feathered(ctx, img, [420, 300, 420, 360], at(420, 300, 420, 360), {
+              round: true,
+            });
+            feathered(ctx, img, [0, 0, 350, 180], [GX, GY, 175, 90], {
+              fade: "rb",
+            });
+            feathered(
+              ctx,
+              img,
+              [1030, 0, 250, 180],
+              [GX + GW - 125, GY, 125, 90],
+              {
+                fade: "lb",
+              },
+            );
+            feathered(
+              ctx,
+              img,
+              [0, 590, 140, 130],
+              [GX, GY + GH - 65, 70, 65],
+              {
+                fade: "rt",
+              },
             );
           }
-          ctx.lineTo(GX + GW, GY + 220);
-          ctx.fill();
-          for (const p of pillars) {
-            const x = GX + ((((p.x - offset) % 1250) + 1250) % 1250) - 120;
-            ctx.fillStyle = p.c;
-            ctx.fillRect(x, GY + 218 - p.h, p.w, p.h);
-            ctx.fillStyle = "rgba(255,255,255,0.12)";
-            ctx.fillRect(x, GY + 218 - p.h, 3, p.h);
-          }
-          for (const [x0, y, r] of dots) {
-            const x = GX + ((((x0 - offset) % 1300) + 1300) % 1300) - 20;
-            ctx.fillStyle = "rgba(242,182,50,0.55)";
-            ctx.beginPath();
-            ctx.arc(x, GY + y, r, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          // What stays put: the character, the crosshair and the HUD
-          ctx.fillStyle = "#c9ced8";
-          ctx.beginPath();
-          ctx.ellipse(GX + 320, GY + 318, 26, 36, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = "#e0797b";
-          ctx.beginPath();
-          ctx.ellipse(GX + 320, GY + 286, 20, 14, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = "rgba(236,238,242,0.85)";
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(GX + 320, GY + 170, 10, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.fillStyle = "rgba(10,12,16,0.7)";
-          rrect(ctx, GX + 14, GY + 12, 118, 44, 8);
-          ctx.fill();
-          rrect(ctx, GX + GW - 132, GY + 12, 118, 44, 8);
-          ctx.fill();
-          put(ctx, "W2  0:48", GX + 26, GY + 41, {
-            face: "mono",
-            size: 17,
-            weight: 600,
-          });
-          put(ctx, "12 / 21", GX + GW - 120, GY + 41, {
-            face: "mono",
-            size: 17,
-            weight: 600,
-            color: BOARD.egg,
-          });
           ctx.restore();
           ctx.strokeStyle = BOARD.rule;
           ctx.lineWidth = 1;
@@ -16236,37 +16398,32 @@ LEAD_FRAMES = lead_frames()
             ctx.lineWidth = 2;
             ctx.strokeRect(GX + 12 * 32, GY + 3 * 32, 32, 32);
             ctx.restore();
-            // One cell, 32 x 32 pixels, an edge inside it moving half a pixel a
+            // One cell, 32 x 32 pixels of the picture, moving half a pixel a
             // frame: stepped once every 0.45 s so each frame can be seen
             const MX = 740;
             const MY = 134;
             const S = 9;
             const step = Math.max(0, Math.floor((t - 3.6) / 0.45));
-            const edge = 13 + step * 0.5;
-            const sky = [38, 60, 92];
-            const wall = [122, 90, 58];
-            for (let c = 0; c < 32; c++) {
-              const cover = clamp(c + 1 - edge);
-              const [r, gg, b] = sky.map((v, i) =>
-                Math.round(lerp(v, wall[i], cover)),
+            if (img) {
+              cellCanvas.width = 32;
+              cellCanvas.height = 32;
+              const c = cellCanvas.getContext("2d");
+              c.drawImage(
+                img,
+                -160 - 13 * 3.6 - 0.5 * step - 12 * 32,
+                wy - GY - 3 * 32,
+                1280 * k,
+                720 * k,
               );
-              for (let r2 = 0; r2 < 32; r2++) {
-                const shade = r2 < 8 ? 0.85 : 1;
-                ctx.save();
-                ctx.globalAlpha = res;
-                ctx.fillStyle = `rgb(${Math.round(r * shade)},${Math.round(gg * shade)},${Math.round(b * shade)})`;
-                ctx.fillRect(MX + c * S, MY + r2 * S, S - 1, S - 1);
-                ctx.restore();
-              }
-            }
-            // The one column that changed since the last frame
-            if (step > 0) {
-              const col = Math.floor(edge - 0.5);
               ctx.save();
               ctx.globalAlpha = res;
-              ctx.strokeStyle = BOARD.egg;
-              ctx.lineWidth = 2;
-              ctx.strokeRect(MX + col * S - 1, MY - 1, S + 1, 32 * S + 1);
+              ctx.imageSmoothingEnabled = false;
+              ctx.drawImage(cellCanvas, MX, MY, 32 * S, 32 * S);
+              ctx.fillStyle = BOARD.bg;
+              for (let n = 1; n < 32; n++) {
+                ctx.fillRect(MX + n * S - 0.5, MY, 1, 32 * S);
+                ctx.fillRect(MX, MY + n * S - 0.5, 32 * S, 1);
+              }
               ctx.restore();
             }
             put(ctx, T("cell"), MX + 32 * S + 18, MY + 22, {
@@ -16286,12 +16443,18 @@ LEAD_FRAMES = lead_frames()
               color: BOARD.egg,
               alpha: res,
             });
-            put(ctx, `x = ${edge.toFixed(2)} px`, MX + 32 * S + 18, MY + 118, {
-              face: "mono",
-              size: 15,
-              color: BOARD.ink3,
-              alpha: res,
-            });
+            put(
+              ctx,
+              `${T("moved")} ${(step * 0.5).toFixed(1)} px`,
+              MX + 32 * S + 18,
+              MY + 118,
+              {
+                face: "mono",
+                size: 15,
+                color: BOARD.ink3,
+                alpha: res,
+              },
+            );
             ctx.save();
             ctx.font = fontOf(16, 400, "sans");
             const lines = wrap(ctx, T("half"), 484);
@@ -16885,9 +17048,10 @@ LEAD_FRAMES = lead_frames()
             '600 20px "IBM Plex Mono"',
             '700 20px "Familjen Grotesk"',
           ];
-          await Promise.all(
-            faces.map((f) => document.fonts.load(f).catch(() => null)),
-          );
+          await Promise.all([
+            ...faces.map((f) => document.fonts.load(f).catch(() => null)),
+            loadSceneImages(),
+          ]);
           await document.fonts.ready;
           return faces.map((face) => ({
             face,
