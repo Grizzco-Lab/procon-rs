@@ -31,10 +31,11 @@ decision lives).
 ## Cuttlefish
 
 9. **Sources** to supply: the "Next Wave: Overfishing Fundamentals" file,
-   Lenny's repository. (The Overfishing Wiki's address came on 2026-10-19:
-   `cuttlefish ingest overfishing`, GLAB-47.)
-10. **Discord #vod-review**: the admins must agree to a bot
-    (`DISCORD_BOT_TOKEN`) or provide exports. Anonymize author names?
+   Lenny's repository. (The Overfishing Wiki's importer came on 2026-10-19:
+   `cuttlefish ingest overfishing`, reading the site `--site` or
+   `[cuttlefish] overfishing_site` names.)
+10. **A community's review channel**: its admins must agree before its
+    messages are used. Anonymize author names?
 11. **Inkipedia**: its robots.txt blocks AI crawlers; ask its admins or use a
     dump they publish (CC BY-NC-SA).
 12. **Glossary**: Chinese, Spanish, Russian and French names should come from

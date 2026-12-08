@@ -1,7 +1,232 @@
 # Contributing
 
-How the code is laid out, how the pieces fit, and how to work on it. For what
-the project does and how to run it, see the [README](README.md).
+How to run your own lab, how the code is laid out, how the pieces fit, and
+how to work on it. For what the project is, see the [README](README.md) and
+the [features page](https://article.cjr.host/grizzco-lab/); every app's panels are in the
+[manual](doc/manual.md).
+
+## Run your own lab
+
+There is no package: you build the lab and the proxy from this repository,
+on a Linux PC with a capture card and a Raspberry Pi 4 between the
+controller and the Switch. The lab has no login, so keep it on your own
+network (see [Remote access](#remote-access)); Cuttlefish answers with your
+own Anthropic API key.
+
+### How it fits together
+
+```
+Pro Controller ──USB──> Raspberry Pi 4 (procon-proxy) ──USB gadget──> Nintendo Switch
+                              │ TCP :7331 frames, :7332 replay
+                              v
+Switch HDMI ──capture card──> Linux PC (grizzco-lab) ──> dashboard :8090
+                                              └──> <prefix>YYYY-MM-DD_HH-MM-SS/
+```
+
+- **`procon-proxy`** (on the Pi): presents itself to the Switch as a wired Pro
+  Controller and forwards reports both ways (input to the Switch; rumble, LEDs
+  and subcommands to the controller). Each input report is stamped with the
+  Pi's clock and a sequence number and streamed to the lab on
+  `[stream] port`, with a heartbeat each second while the controller is quiet.
+  Actions sent to its `[replay] port` replace (or mix with) the controller's.
+- **`grizzco-lab`** (on the PC): Grizzco Lab. Connects to the proxy,
+  captures video and sound with ffmpeg, serves the dashboard and records
+  sessions.
+- **`crates/procon-core`**: what the two share: the frames, the link between
+  them, the replayed actions and the session folders.
+- **`crates/gameplay-data`**: the recording format and the per-frame alignment
+  of controller input to video, shared with the training code through Python
+  bindings.
+
+### Requirements
+
+- Raspberry Pi 4 (or another Linux board with a USB device controller), with
+  USB gadget support
+- Nintendo Switch or Switch 2, docked, and a wired Pro Controller
+- A Linux PC with `ffmpeg` and a capture card (tested with the Elgato 4K X); an
+  NVIDIA GPU for the default NVENC encoders, or libx264 (see `config.example.toml`).
+  PulseAudio for recording sound
+- Rust (stable; `rust-toolchain.toml` adds the `aarch64-unknown-linux-musl`
+  target)
+
+### Quick start
+
+Everything runs from the PC.
+
+1. Deploy the proxy. This cross-compiles `procon-proxy` as a static binary,
+   copies it with `proxy.toml` to `~/procon` on the Pi and restarts it there
+   (it needs `sudo` on the Pi for the USB gadget):
+
+   ```bash
+   ./scripts/deploy.sh [ssh-host]   # default host: pi4
+   ```
+
+   To build on the Pi instead, run `./scripts/run-proxy.sh` there.
+
+2. Copy `config.example.toml` to `config.toml` (git ignores it), set the
+   proxy's address there (`[proxy] address` and `replay_address`), then start
+   Grizzco Lab:
+
+   ```bash
+   ./scripts/run.sh
+   ```
+
+   It builds it first (`cargo build --release -p grizzco-lab`): after an
+   update of the code that takes about 15–45 s, after a change of
+   dependencies or a toolchain update over a minute; the dashboard answers
+   once it is built. Ctrl-C stops it step by step, each step in the log:
+   AgentZero, the recording (its file finished), what the page started,
+   the capture, then the requests still under way, which get 2 s before
+   they are left and named. A second Ctrl-C quits at once (exit code 130),
+   naming the step it cut short.
+
+3. Open `http://<pc>:8090`.
+
+Without a Pi, `cargo run -p procon-proxy --example fake_proxy [port]
+[--still]` streams a synthetic controller (`--still`: at rest, as if put
+down) and takes replayed actions on the next port; point `[proxy] address`
+at `localhost:7331` and `replay_address` at `localhost:7332`. Without a
+capture card, `[video] input` can be a video file, played in a loop as if
+live. With neither, a software console can stand in for the Switch, the picture
+coming in through a Unix socket and the controller going out through a
+virtual pad and a DSU server, started and stopped from the Studio:
+[`tools/emulator`](tools/emulator/README.md).
+
+
+### Recordings
+
+A session is a folder named from the path prefix and the start time: prefix
+`/data/procon/mk8-` records into `/data/procon/mk8-2026-09-24_21-40-05/`. The
+prefix's folder must exist. Before a recording day, go through
+[doc/recording-checklist.md](doc/recording-checklist.md).
+
+| File | Contents |
+|---|---|
+| `controller.bin` | 80-byte frames, little endian: Unix ms on the Pi (u64), report size (u8, 0 for a heartbeat), sequence number (u32), µs from the proxy reading the report to the Switch taking it (u16, 0 if unknown), 1 padding byte, the 64-byte HID report |
+| `video-01.mkv`, `video-02.mkv`, … | One file per stretch between pauses: constant-rate H.264 with a keyframe every second, plus an Opus sound track (48 kHz stereo) when "Record sound" is on |
+| `session.json` | Start/stop times, the proxy's address and clock offset, frame and dropped-frame counts, the video input, size and frame rate, each file's first-frame time (`start_unix_ms`, and `audio_start_unix_ms` with sound), `game_settings`, each file's `capture` when the lab read the capture card itself (`{frames, corrupted, dropped}`: the frames the card sent while it recorded, the corrupted or short ones skipped and those its driver dropped; the frame before stands in for each) and, if any were marked, `markers`: `[{kind: "technique", label, term?, t_start_ms, t_end_ms, created_ms}]` in PC Unix ms (the controller frames' clock); after a bot run, `bot`: `{own_session, log, plays: [{checkpoint, cpu, limits, seconds, start_ms, end_ms, ended, sent}], takeovers: [{t_start_ms, t_end_ms, channels, buttons}]}` in the same clock |
+| `agentzero.jsonl` | Bot runs only: one line per action of the policy, with `t_ms` (PC Unix ms), the frame it saw (`seen`, `captured_ms`), `buttons` and `button_probs`, the sticks and gyro it wanted (`send`), the line `sent` (after the limits; the neutral line while you took over; null while it only watched) and `takeover` (whether you had control) |
+
+To line them up on the PC's clock:
+
+- Frame `n` of a video file was captured at its `start_unix_ms` plus
+  `n / video.fps` seconds. `start_unix_ms` is when the capture card delivered
+  the first frame to the kernel, not when it reached the lab.
+- A controller frame's time is its timestamp plus `proxy.clock_offset_ms`
+  (the smallest PC-minus-Pi difference seen over 10 s, so it includes the
+  shortest network delay).
+- The game itself takes time from input to picture: the frame at video time
+  `t` shows the input from `t - video_delay_ms`. That delay differs per setup
+  and session; AgentZero measures it into `calibration.json`, and the
+  Inkspector shows and edits it.
+- The sound track starts with the first frame (shifted by
+  `[video] audio_offset_ms`), so both tracks start at 0 in the file.
+
+`gameplay-data` implements all of this (`align::constant_rate_times`,
+`align::align`), in Rust and Python.
+
+#### Replaying actions
+
+To see what a model does, play actions to the Switch from the Replay panel:
+load a session folder, a `controller.bin` or a `.jsonl`, then Play. The lab
+sends them to the proxy's replay port; while it plays, the Switch gets the
+replayed input instead of the controller's (and that is what gets recorded),
+and the controller takes over again on Stop or at the end. "Mix with the
+controller" combines the two instead, so you can correct a replay as it plays:
+buttons pressed on either count, each stick is the controller's while you push
+it past a deadzone (300 raw units from the centre, beyond where a resting stick
+reads) and the gyro while you turn faster than 10 °/s, else the replay's. The
+proxy does the mixing: after updating, deploy it again (`./scripts/deploy.sh`).
+
+A `.jsonl` file has one action per line:
+
+```json
+{"t_ms": 40, "buttons": ["zr"], "left_stick": [2048, 3500], "right_stick": [1200, 2048], "gyro": [0, -300, 12]}
+```
+
+Fields left out keep the controller's own values. Sticks are raw 12-bit
+(center ≈ 2048), `gyro`/`accel` raw IMU units; see
+`crates/procon-core/src/replay.rs`. A model can also connect to the replay port
+itself and stream lines (without `t_ms`) as it predicts them.
+
+### Configuration
+
+Both programs take `--config <path>`.
+
+`config.toml` (Grizzco Lab, on the PC; a copy of `config.example.toml`, which
+explains every setting):
+
+| Section | Sets |
+|---|---|
+| `[proxy]` | `address` (the Pi's stream port) and `replay_address` (its replay port) |
+| `[web]` | Dashboard `port`, and `allowed_hosts`: host names besides `localhost` and IP addresses it answers to (see [Remote access](#remote-access)) |
+| `[recording]` | Default path `prefix` until one is set on the dashboard |
+| `[video]` | First `input` (`"screen"`, `/dev/video0`, a video file played in a loop as if live, `"frames:<path>"` for a software console's Unix socket, or `""`), `frame_socket` (the path of a software console's socket, which the Studio then offers as an input) and `console_command` (what the Studio's Start console runs: [`tools/emulator`](tools/emulator/README.md)), `window_command` and `window_display` (the Studio's Open window, the game on this machine's desktop with no encoder in the way), `new_job_command` (the Studio's New job), capture `fps`, `v4l2_args`, recorded size and rate, ffmpeg `encoder` and `preview_encoder` options, `audio_input` (a PulseAudio source, `pactl list short sources`) `audio_offset_ms`, a software console's `mem_socket` (its memory, read only: the game state a recording writes as `state.bin` and the Studio's Game map) and `texture_socket` (its textures: the Game map's ink layer), `rl_live` and `bot_live` (live files of a running RL job or bot that the Studio draws over the preview), and `stage_pictures` (a site laid out as Salmon Learn NW's, which allows private use only, whose stage maps the Game map and Cuttlefish then show; none by default, and the map stays plain) |
+| `[inspect]` | Optional: the Inkspector's `root` (folder of session folders), `calibration` (default `../AgentZero/calibration.json`; AgentZero's `sessions.json` beside it gives the camera turn fits) `annotations` (object labels, default `Annotations` next to the root), `tracker` (Follow's tracker, default `http://127.0.0.1:7340`), `tracker_command` and `tracker_dir` (what Start tracker runs, default `uv run agentzero-track-serve --port <port>` in `../AgentZero`); relative paths start at the config's folder |
+| `[cuttlefish]` | Optional: `reviews` (one folder per review with its video, and the translator's `translations.jsonl`; default `Reviews` next to the root), `knowledge` (the knowledge store with its `inbox/`, default `Knowledge` next to the root), `backend` (`auto`, `api` or `claude-cli`), `model` and `translate_model`, `effort` (the chat's and questions', default `max`), `scene_effort` (the first look at a video's frames before an answer, default `xhigh`) `web_search` (default on) and `overfishing_site` (the Overfishing Wiki's address for its import, which allows private use only; none by default, and nothing is read; the CLI's `cuttlefish ingest overfishing --site <address>` gives one for a run) |
+| `[vision]` | Optional: `results` (default `Vision` next to the root), `size` (COCO model first chosen: `n`, `s` or `m`), `weights` + `classes` + `weights_size` (your own model), `confidence` (0.25), `detector` (the Salmon Run detector, default `http://127.0.0.1:7341`), `detector_command` and `detector_dir` (what Start detector runs, default `uv run agentzero-detect-serve --port <port>` in `../AgentZero`) |
+| `[predictor]` | Optional: `agentzero` (the AgentZero folder, default `../AgentZero`) and `results` (stored predictions, default `Predictions` next to the root) |
+| `[pipeline]` | Optional: `queue` (the experiment queue agents keep, default `runs/queue.json` in `[predictor] agentzero`), `storage_host` (the Proxmox host whose ZFS pools are watched over ssh, `""` for none) and `storage_command` (what runs there, default `zpool list -Hp -o name,size,alloc,free,cap,frag`) |
+| `[logging]` | `level`: error, warn, info, debug or trace |
+
+`proxy.toml` (USB proxy, on the Pi):
+
+| Section | Sets |
+|---|---|
+| `[proxy]` | `hidg_retry_delay_ms`: wait before reopening the HID gadget |
+| `[dump]` | `autostart` a local backup session from launch until exit, at `prefix` |
+| `[stream]` | `port` the lab connects to for frames (7331) |
+| `[replay]` | `port` for JSON-line actions (7332) |
+| `[performance]` | `enable_cpu_affinity`: pin the proxy to one CPU core |
+| `[logging]` | `level` |
+
+Two environment variables, which may also be set in the env file
+`scripts/run.sh` loads:
+
+| Variable | Names |
+|---|---|
+| `GRIZZCO_DATA` | The local data folder (default `$XDG_DATA_HOME/grizzco-lab`, else `~/.local/share/grizzco-lab`): what is derived from the game and never in the repository, read at run time. It holds the game's tables that a state file's numbers index (`game-tables.json`), the bot's weapons (`weapons.json`), the stages' terrain grids and navigation tables. What reads the game's memory or plays the game needs them and says which file is missing; the Game map does without them, its names unknown |
+| `GRIZZCO_CONSOLE_DIR` | The folder of the software console's sockets (`mem.sock`, `frames-agent.sock`) for `grizzco-bot`, unless its `--mem` and `--frames` name them |
+
+### Remote access
+
+The dashboard listens on every interface of the PC. To follow it from
+elsewhere, reach the PC over a private network such as Tailscale:
+`http://<the PC's Tailscale IP>:8090` works as it is, since IP addresses are
+always accepted; a name (a MagicDNS name such as `my-pc` or
+`my-pc.<tailnet>.ts.net`) must be listed in `[web] allowed_hosts`, which
+refuses other names to stop DNS rebinding. The dashboard has no login: keep it
+on your own network, never forwarded to the internet or shared publicly (such
+as with Tailscale Funnel).
+
+### Troubleshooting
+
+- **"Failed to setup USB gadget"**: run the proxy as root (`sudo`).
+- **"No USB device controller found"**: the board's USB port is not in device
+  (gadget) mode; check that the kernel supports USB gadgets.
+- **"Pro Controller not found"**: check the USB cable and permissions. The proxy
+  waits for the controller as long as it takes.
+- **"No controller input" although the console responds to the controller**:
+  the controller is talking to the console over Bluetooth (it does this once it
+  has been plugged into the console itself). The proxy resets it at start to
+  force USB; if it happens while running, replug it and restart the proxy.
+- **No video**: a capture card can only be opened by one program; close OBS.
+- **"No frames from /dev/video0 in 1500 ms, reopening it"** at start: the
+  Elgato 4K X streams only on every other start, so the lab reopens it; it
+  goes on while the console sends no picture.
+- **"The capture card lost N frames … skipped"**: the first loss is logged
+  at once, then at most a line a minute while it goes on, with the rate
+  per 1000 frames. A few at the start are harmless; a steady rate means
+  the card's USB link struggles (here: the VM's USB passthrough, which
+  suffers when the host is busy). Either way nothing broken reaches a
+  recording; each file's count is in `session.json` (`capture`).
+- **Ctrl-C takes a while**: the log says which step it is in (see
+  [Quick start](#quick-start)); a second Ctrl-C quits at once.
+- **Switch asleep**: the proxy logs "Switch stopped taking input" once and
+  drops reports until it wakes. Home then signals USB remote wakeup
+  (`crates/procon-proxy/src/wake.rs`). The Switch 2 ignores it, as it does
+  a Pro Controller plugged in directly: wake it with its power button or a
+  wireless controller. The original Switch may accept it (untested).
 
 ## Development
 
@@ -28,7 +253,7 @@ lab's crates (tokio, warp, the model and knowledge crates), which it has no
 use for and which need a C compiler for the target.
 
 To work on the lab without hardware, run `fake_proxy` on a free port, point
-a copy of `config.toml` at it (`[proxy] address`, and `replay_address` at the
+a copy of `config.example.toml` at it (`[proxy] address`, and `replay_address` at the
 next port, a different `[web] port`, `[video] input = "screen"`, `""` or a
 recorded video file, which plays in a loop as if live) and run
 `target/release/grizzco-lab --config <copy>`. Dashboard settings are saved next to
@@ -107,14 +332,14 @@ stays there), and `uv` rebuilds it when the Rust sources change.
 | `src/inspect.rs` | Inkspector backend: sessions, frames, labels, delays, technique markers (read, replace, every session's) |
 | `src/inspect/objects.rs` | Object labels of the Inkspector's labeling mode: `classes.json`, `<session>/<segment>.objects.jsonl`, atomic writes, Follow's write rules |
 | `src/inspect/follow.rs` | Follow: boxes carried over the next frames by AgentZero's SAM 2 tracker, proxied from a thread; starts the tracker |
-| `src/cuttlefish.rs` | Cuttlefish app backend: review folders (`review.json` with the chat, and the video, optional), video bytes with ranges, yt-dlp downloads into new or existing reviews, migration of the older flat layout, the chat endpoint over the shared knowledge store; pictures of other sites fetched once into the local cache (Gungee's stage maps, Lean's weapon and special icons) and Lean's Salmon Run weapons and specials for the Techniques panel |
+| `src/cuttlefish.rs` | Cuttlefish app backend: review folders (`review.json` with the chat, and the video, optional), video bytes with ranges, yt-dlp downloads into new or existing reviews, migration of the older flat layout, the chat endpoint over the shared knowledge store; pictures of other sites fetched once into the local cache (Lean's weapon and special icons) and Lean's Salmon Run weapons and specials for the Techniques panel |
 | `src/cuttlefish/knowledge.rs` | Cuttlefish's Knowledge view: the store and embedder loaded once (the chat's retrieval too), search, glossary lookups and `Knowledge::translate` for the Translate view, import jobs, inbox uploads, overview, assets and thumbnails, document deletion |
-| `src/cuttlefish/pedia.rs` | Cuttlefish's Overfishing Pedia: the terms in scope with sections, games and facets (`cuttlefish::pedia`), their #vod-review mentions searched once and cached until the corpus or the names change, entries with quotes, fact cards, notes and deep questions; `GET source`, the context of a cited source or a quote for the page's source popover (`web/source.js`) |
+| `src/cuttlefish/pedia.rs` | Cuttlefish's Overfishing Pedia: the terms in scope with sections, games and facets (`cuttlefish::pedia`), their review-comment mentions searched once and cached until the corpus or the names change, entries with quotes, fact cards, notes and deep questions; `GET source`, the context of a cited source or a quote for the page's source popover (`web/source.js`) |
 | `src/vision.rs` | Vision app backend: detection runs on a thread, timings, stored results through our classes, dataset overview, send to labels |
 | `src/vision/detector.rs` | The Salmon Run detector's client: AgentZero's `agentzero-detect-serve`, its health, runs streamed as JSON lines, and starting it |
 | `src/predictor.rs` | Predictor app backend: `agentzero-predict` runs as a child process, stored predictions, windows of predictions and truth, agreement numbers |
 | `src/predictor/online.rs` | The Predictor's online mode: `agentzero-play --json` on a paced video or the live capture's piped frames, the loop's latency, and the bot (`Bot`) that plays the Switch through the replay port with a person's input taking over |
-| `src/pipeline.rs` | Pipeline app backend: the experiment queue file (read, reordered under its lock, what each runner takes next), both machines (this host, and the win11 VM's GPU, CPU and memory from its runner's file) sampled on a thread, each entry's processes (with its main one), CPU, progress (ended, stalled) and what its log says it runs, the timeline |
+| `src/pipeline.rs` | Pipeline app backend: the experiment queue file (read, reordered under its lock, what each runner takes next), both machines (this host, and the Windows VM's GPU, CPU and memory from its runner's file) sampled on a thread, each entry's processes (with its main one), CPU, progress (ended, stalled) and what its log says it runs, the timeline |
 | `web/` | Dashboard page (`index.html`, `style.css`, `app.js`, `controller3d.js`, `player.js` the video player of the apps, `inspect.js`, `sketch.js` drawing layer, `label.js`, `cuttlefish.js`, `knowledge.js`, `translate.js`, `vision.js`, `predictor.js`, `pipeline.js`, `i18n.js` and `i18n-zh.js` for the language, `icons/` icon set and gallery), embedded into the binary |
 | **Libraries and CLIs** | |
 | `crates/frame-viewer` | The Studio's Open window: a software console's frame socket in a window on the desktop, the newest frame only, scaled by the GPU through SDL2 |
@@ -649,7 +874,7 @@ and kept, never lost. Which entry each runner takes next follows the
 helper's rules (`next_for`: the first queued one that fits its device and
 waits for nothing; the VM's only with a `command`).
 
-The second GPU is the win11 VM's: AgentZero's `agentzero-win11 run` marks
+The second GPU is a Windows VM's: AgentZero's `agentzero-win11 run` marks
 the entries it takes `host: win11`, copies their logs and metrics into the
 same paths here every minute and writes the VM's GPU (with its power limit,
 fan, clock and P-state), CPU (`cpu`: `percent`, `cores`) and memory
@@ -688,7 +913,7 @@ each was seen running; the lab keeps 12 hours
 of samples in memory for the timeline, averaged down to 720 points for a
 window, each sample with the entries seen running and the cores each took.
 The sampler also watches the disks (`Storage`): the Proxmox host's ZFS pools
-(`[pipeline] storage_host`, default `pve`: every VM's disk is a thin zvol
+(`[pipeline] storage_host`: every VM's disk is a thin zvol
 on `rpool`, and a full pool hangs the host and both VMs), read with `ssh
 <host> zpool list -Hp ...` once a minute by a `PoolProbe` the sampler looks
 at without waiting (given up after 30 s, so a hung host never stalls the

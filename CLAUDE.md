@@ -13,7 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Grizzco Lab (until 2026-09-29 ProCon Studio) records Nintendo Switch gameplay for training datasets: Pro Controller input, timestamped, next to the console's video and sound. The README is the user guide; CONTRIBUTING.md has the same architecture in more words; `doc/index.html` is the illustrated write-up (screenshots in `doc/images/`, hero image `doc/demo.png`); `doc/story.html` is the project's story in English and Chinese (ideas, decisions, dead ends and optimisations, chapter by chapter, with a new chapter after each major milestone: its end says how), its videos `doc/story/<scene>-<lang>.mp4` rendered from the page's own canvas scenes by `node doc/story/render.mjs [scene]` (headless Chrome, ffmpeg).
+Grizzco Lab (until 2026-09-29 ProCon Studio) records Nintendo Switch gameplay for training datasets: Pro Controller input, timestamped, next to the console's video and sound. The README is the short introduction and `doc/manual.md` the user guide; CONTRIBUTING.md has the same architecture in more words and how to run your own lab; `doc/index.html` is the features page and `doc/notes.html` the field notes (what we tried and what we measured), both on `doc/site.css` and `doc/site.js` (screenshots in `doc/images/`); `doc/story.html` is the project's story in English and Chinese (ideas, decisions, dead ends and optimisations, chapter by chapter, with a new chapter after each major milestone: its end says how), its videos `doc/story/<scene>-<lang>.mp4` rendered from the page's own canvas scenes by `node doc/story/render.mjs [scene]` (headless Chrome, ffmpeg).
 
 The root `Cargo.toml` is a virtual workspace; every package is a crate under `crates/` (the repository keeps the name procon-rs for now):
 
@@ -37,7 +37,7 @@ The root `Cargo.toml` is a virtual workspace; every package is a crate under `cr
 cargo build --release                 # every crate: grizzco-lab, procon-proxy and the CLIs
 cargo test --workspace                # every crate's unit tests
 cargo clippy --workspace --all-targets
-cargo fmt                             # Rust; `prettier --write` for crates/grizzco-lab/web/*.html, doc/index.html and doc/story.html
+cargo fmt                             # Rust; `prettier --write` for crates/grizzco-lab/web/*.html, doc/index.html, doc/notes.html and doc/story.html
 node doc/story/render.mjs [scene]     # the story's videos from its canvas scenes (--at 2,6 --out <dir> for stills)
 cp config.example.toml config.toml    # once: the lab's own settings, which git ignores
 ./scripts/run.sh                      # Grizzco Lab with config.toml (cargo build --release -p grizzco-lab)

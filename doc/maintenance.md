@@ -66,5 +66,5 @@ flight. Each item says why it matters; tick it off (or delete it) once done.
 
 ## Process
 
-- Test labs use `[video] input = ""` and scratch on disk
-  (`~/.cache/claude-scratch/`), never long screen grabs or big files in /tmp.
+- Test labs use `[video] input = ""` and scratch on disk (a folder under
+  the user's cache), never long screen grabs or big files in /tmp.

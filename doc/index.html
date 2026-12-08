@@ -4,1180 +4,2768 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Grizzco Lab</title>
+    <meta
+      name="description"
+      content="A home lab for Splatoon 3's Salmon Run: every press of the Pro Controller recorded to the millisecond beside the console's picture and sound, checked frame by frame, reviewed with an AI coach, and played by models and bots."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Grizzco Lab" />
+    <meta property="og:title" content="Grizzco Lab" />
+    <meta
+      property="og:description"
+      content="A home lab for Splatoon 3's Salmon Run: every press recorded to the millisecond beside the picture, studied frame by frame, and played by models and bots."
+    />
+    <meta property="og:url" content="https://article.cjr.host/grizzco-lab/" />
+    <meta
+      property="og:image"
+      content="https://article.cjr.host/grizzco-lab/images/social.png"
+    />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="images/icon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Literata:opsz,wght@7..72,400..700&family=Source+Sans+3:wght@400..700&display=swap"
     />
-    <style>
-      :root {
-        --paper: #f2f3f5;
-        --surface: #ffffff;
-        --ink: #15171c;
-        --ink-2: #4d525c;
-        --ink-3: #7c828d;
-        --line: #d9dce2;
-        --red: #e8323f;
-        --blue: #0aa5c2;
-        --usb: #c98a12;
-        --hdmi: #6b5bd6;
-        --net: #2f9e5a;
-        --device: #e4e6ea;
-        --device-ink: #15171c;
-        --pcb: #2f7d4f;
-        --code-bg: #e8eaee;
-        --display: "Familjen Grotesk", "Helvetica Neue", Arial, sans-serif;
-        --body:
-          "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-        --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
-      }
-      @media (prefers-color-scheme: dark) {
-        :root:not([data-theme="light"]) {
-          color-scheme: dark;
-          --paper: #101217;
-          --surface: #181b22;
-          --ink: #e9ebf0;
-          --ink-2: #b3b8c2;
-          --ink-3: #858b96;
-          --line: #2a2e37;
-          --red: #ff5a66;
-          --blue: #2cc4e0;
-          --usb: #e6a93a;
-          --hdmi: #9588ff;
-          --net: #4cc27a;
-          --device: #262a33;
-          --device-ink: #e9ebf0;
-          --pcb: #3b9463;
-          --code-bg: #1f232b;
-        }
-      }
-      :root[data-theme="dark"] {
-        color-scheme: dark;
-        --paper: #101217;
-        --surface: #181b22;
-        --ink: #e9ebf0;
-        --ink-2: #b3b8c2;
-        --ink-3: #858b96;
-        --line: #2a2e37;
-        --red: #ff5a66;
-        --blue: #2cc4e0;
-        --usb: #e6a93a;
-        --hdmi: #9588ff;
-        --net: #4cc27a;
-        --device: #262a33;
-        --device-ink: #e9ebf0;
-        --pcb: #3b9463;
-        --code-bg: #1f232b;
-      }
-
-      * {
-        box-sizing: border-box;
-      }
-      body {
-        background: var(--paper);
-        color: var(--ink);
-        font: 16px/1.6 var(--body);
-        padding-inline: 20px;
-        padding-block: 40px 72px;
-      }
-      main {
-        max-width: 1080px;
-        margin: 0 auto;
-        display: grid;
-        gap: 72px;
-      }
-      h1,
-      h2,
-      h3 {
-        font-family: var(--display);
-        text-wrap: balance;
-        margin: 0;
-        line-height: 1.1;
-      }
-      h1 {
-        font-size: clamp(40px, 7vw, 76px);
-        font-weight: 700;
-        letter-spacing: -0.03em;
-      }
-      h1 .l {
-        color: var(--blue);
-      }
-      h1 .r {
-        color: var(--red);
-      }
-      h2 {
-        font-size: clamp(28px, 4vw, 38px);
-        font-weight: 700;
-        letter-spacing: -0.02em;
-      }
-      h3 {
-        font-size: 19px;
-        font-weight: 700;
-      }
-      p {
-        margin: 0;
-        max-width: 66ch;
-      }
-      .eyebrow {
-        font: 500 12px/1 var(--mono);
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-        color: var(--ink-3);
-      }
-      .lede {
-        font-size: 19px;
-        color: var(--ink-2);
-      }
-      section {
-        display: grid;
-        gap: 24px;
-      }
-      .head {
-        display: grid;
-        gap: 12px;
-      }
-      code,
-      .mono {
-        font-family: var(--mono);
-        font-size: 0.9em;
-      }
-      code {
-        background: var(--code-bg);
-        padding: 1px 6px;
-        border-radius: 4px;
-      }
-
-      /* Hero */
-      .hero {
-        display: grid;
-        gap: 20px;
-      }
-      .scroll {
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-      }
-      .wiring {
-        display: block;
-        width: 100%;
-        min-width: 760px;
-        height: auto;
-      }
-      .wiring text {
-        font-family: var(--body);
-        fill: var(--ink);
-      }
-      .wiring .name {
-        font: 700 15px var(--display);
-        fill: var(--ink);
-      }
-      .wiring .role {
-        font-size: 12.5px;
-        fill: var(--ink-3);
-      }
-      .wiring .port {
-        font: 500 11px var(--mono);
-        fill: var(--ink-2);
-      }
-      .wiring .dev {
-        fill: var(--device);
-        stroke: var(--line);
-        stroke-width: 1.5;
-      }
-      .wiring .dark {
-        fill: var(--device-ink);
-      }
-      .wiring .cable {
-        fill: none;
-        stroke-width: 4;
-        stroke-linecap: round;
-      }
-      .usb {
-        stroke: var(--usb);
-      }
-      .hdmi {
-        stroke: var(--hdmi);
-      }
-      .net {
-        stroke: var(--net);
-        stroke-dasharray: 2 9;
-      }
-      .flow {
-        stroke-dasharray: 10 14;
-        animation: flow 1.6s linear infinite;
-      }
-      .net.flow {
-        stroke-dasharray: 2 9;
-        animation-duration: 2.4s;
-      }
-      @keyframes flow {
-        to {
-          stroke-dashoffset: -48;
-        }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .flow {
-          animation: none;
-        }
-      }
-      .legend {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px 24px;
-        font-size: 14px;
-        color: var(--ink-2);
-      }
-      .legend span {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-      }
-      .legend i {
-        width: 24px;
-        height: 4px;
-        border-radius: 2px;
-      }
-
-      /* Hardware list */
-      .kit {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-        gap: 1px;
-        background: var(--line);
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        overflow: hidden;
-      }
-      .kit div {
-        background: var(--surface);
-        padding: 20px;
-        display: grid;
-        gap: 6px;
-        align-content: start;
-      }
-      .kit .what {
-        font: 500 12px var(--mono);
-        color: var(--ink-3);
-      }
-      .kit p {
-        font-size: 15px;
-        color: var(--ink-2);
-      }
-
-      /* Signal path */
-      .path {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: grid;
-        gap: 0;
-        counter-reset: step;
-      }
-      .path li {
-        counter-increment: step;
-        display: grid;
-        grid-template-columns: 44px 1fr;
-        gap: 16px;
-        padding-block: 16px;
-        border-top: 1px solid var(--line);
-      }
-      .path li::before {
-        content: counter(step);
-        font: 700 22px var(--display);
-        color: var(--ink-3);
-      }
-      .path strong {
-        font-weight: 600;
-      }
-      .path p {
-        color: var(--ink-2);
-        font-size: 15.5px;
-      }
-
-      /* Screenshots */
-      .shot {
-        margin: 0;
-        display: grid;
-        gap: 10px;
-      }
-      .shot img {
-        display: block;
-        width: 100%;
-        height: auto;
-        border-radius: 10px;
-        border: 1px solid var(--line);
-        box-shadow: 0 18px 40px rgba(10, 12, 16, 0.18);
-      }
-      .shot figcaption {
-        font-size: 14px;
-        color: var(--ink-3);
-      }
-      .views {
-        display: grid;
-        grid-template-columns: 1fr 1fr 0.42fr;
-        gap: 20px;
-        align-items: start;
-      }
-      @media (max-width: 760px) {
-        .views {
-          grid-template-columns: 1fr;
-        }
-        .views .phone img {
-          max-width: 260px;
-        }
-      }
-
-      /* Features */
-      .features {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-        gap: 28px 40px;
-      }
-      .features div {
-        display: grid;
-        gap: 6px;
-        align-content: start;
-      }
-      .features p {
-        font-size: 15.5px;
-        color: var(--ink-2);
-      }
-      .splat {
-        display: grid;
-        grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-        gap: 32px;
-        align-items: center;
-      }
-      @media (max-width: 760px) {
-        .splat {
-          grid-template-columns: 1fr;
-        }
-      }
-
-      /* Session files */
-      .tree {
-        margin: 0;
-        font: 14px/1.9 var(--mono);
-        background: var(--surface);
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        padding: 20px 24px;
-        overflow-x: auto;
-        white-space: pre;
-        color: var(--ink-2);
-      }
-      .tree b {
-        color: var(--ink);
-        font-weight: 500;
-      }
-      .frame {
-        display: grid;
-        grid-template-columns: 8fr 1fr 4fr 2fr 1fr 64fr;
-        gap: 2px;
-        min-width: 640px;
-      }
-      .frame div {
-        padding: 10px 6px 8px;
-        font: 12px/1.3 var(--mono);
-        color: #fff;
-        border-radius: 3px;
-        overflow: hidden;
-        white-space: nowrap;
-      }
-      .frame small {
-        display: block;
-        opacity: 0.8;
-      }
-      .f-ts {
-        background: #2a78d6;
-      }
-      .f-sz {
-        background: #7a52c7;
-      }
-      .f-seq {
-        background: #1b8f66;
-      }
-      .f-fwd {
-        background: #b7791f;
-      }
-      .f-pad {
-        background: #8a8f99;
-      }
-      .f-data {
-        background: #3a3f4a;
-      }
-      .bytes {
-        display: grid;
-        grid-template-columns: 8fr 1fr 4fr 2fr 1fr 64fr;
-        min-width: 640px;
-        font: 11px var(--mono);
-        color: var(--ink-3);
-        padding-top: 4px;
-      }
-      .bytes span:last-child {
-        text-align: right;
-      }
-      .note {
-        font-size: 15px;
-        color: var(--ink-2);
-      }
-
-      /* Commands */
-      pre.cmd {
-        margin: 0;
-        background: var(--code-bg);
-        border-radius: 10px;
-        padding: 18px 20px;
-        overflow-x: auto;
-        font: 14px/1.7 var(--mono);
-        color: var(--ink);
-      }
-      pre.cmd .c {
-        color: var(--ink-3);
-      }
-      footer {
-        font-size: 14px;
-        color: var(--ink-3);
-        border-top: 1px solid var(--line);
-        padding-top: 20px;
-      }
-    </style>
+    <link rel="stylesheet" href="site.css" />
+    <script>
+      // The theme and language before the first paint.
+      (function () {
+        var theme = null,
+          lang = null;
+        try {
+          theme = localStorage.getItem("grizzco-docs-theme");
+          lang = localStorage.getItem("procon-story-lang");
+        } catch (e) {}
+        if (!theme)
+          theme = matchMedia("(prefers-color-scheme: dark)").matches
+            ? "night"
+            : "paper";
+        document.documentElement.dataset.theme = theme;
+        if (lang === "zh") document.documentElement.dataset.show = "zh";
+      })();
+    </script>
+    <script src="site.js" defer></script>
   </head>
   <body>
-    <main>
-      <header class="hero">
-        <span class="eyebrow">procon-rs · data collection rig</span>
-        <h1><span class="l">Grizzco</span> <span class="r">Lab</span></h1>
-        <p class="lede">
-          Play Switch games as usual while every button press, stick and gyro
-          sample is timestamped and recorded next to the console's video and
-          sound, ready to train a model that predicts the next move from what is
-          on screen.
-        </p>
-      </header>
-
-      <section aria-labelledby="h-setup">
-        <div class="head">
-          <span class="eyebrow">The setup</span>
-          <h2 id="h-setup">Five pieces of hardware, three kinds of cable</h2>
-          <p>
-            The Raspberry Pi sits between the controller and the console. The
-            Switch sees an ordinary wired Pro Controller. The PC watches the
-            video through a capture card and runs Grizzco Lab.
-          </p>
-        </div>
-
-        <div class="scroll">
-          <svg
-            class="wiring"
-            viewBox="0 0 1080 560"
-            role="img"
-            aria-labelledby="wiring-title"
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <symbol id="app-studio" viewBox="0 0 24 24">
+          <g
+            style="
+              fill: none;
+              stroke: var(--icon-line, #1a1320);
+              stroke-width: 1.25;
+              stroke-linecap: round;
+              stroke-linejoin: round;
+            "
           >
-            <title id="wiring-title">
-              Pro Controller to Raspberry Pi over USB, Pi to Switch dock over
-              USB, dock HDMI to Elgato 4K X, Elgato USB to Linux PC, Pi to PC
-              over the network.
-            </title>
-
-            <!-- Cables first so devices sit on top -->
-            <!-- Controller -> Pi USB-A -->
-            <path class="cable usb" d="M205 182 C 260 182, 270 250, 318 250" />
             <path
-              class="cable usb flow"
-              d="M205 182 C 260 182, 270 250, 318 250"
+              d="M11.15 15.89Q11.82 16.11 11.55 16.7Q11.28 17.29 11.88 17.9Q12.49 18.51 11.58 18.75Q10.68 18.99 10.86 19.37Q11.05 19.74 11.48 20.42Q11.92 21.11 12.05 21.43Q12.19 21.76 11.86 21.62Q11.54 21.48 10.87 21.03Q10.19 20.58 9.86 20.47Q9.53 20.36 9.24 21.19Q8.94 22.02 8.34 21.46Q7.73 20.91 7.12 21.15Q6.51 21.39 6.34 20.65Q6.16 19.92 5.25 20.05Q4.35 20.18 4.64 19.4Q4.93 18.62 4.62 18.48Q4.31 18.34 2.87 18.29Q1.42 18.25 1.01 18.11Q0.6 17.97 0.99 17.78Q1.38 17.59 2.81 17.36Q4.24 17.13 4.48 16.95Q4.72 16.76 4.33 16Q3.95 15.24 4.85 15.23Q5.75 15.21 5.79 14.33Q5.83 13.44 6.57 13.82Q7.31 14.19 7.83 13.64Q8.35 13.1 8.8 13.68Q9.24 14.26 9.51 14.21Q9.78 14.17 10.38 13.65Q10.99 13.14 11.29 12.97Q11.59 12.79 11.5 13.13Q11.41 13.46 11.07 14.18Q10.74 14.9 10.61 15.29Q10.48 15.68 11.15 15.89Z"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
             />
-            <!-- Pi USB-C -> Switch dock USB -->
-            <path class="cable usb" d="M520 250 C 600 250, 610 170, 690 170" />
+            <circle
+              cx="8.89"
+              cy="10.45"
+              r="0.7"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <circle
+              cx="10.13"
+              cy="24.82"
+              r="0.73"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
             <path
-              class="cable usb flow"
-              d="M520 250 C 600 250, 610 170, 690 170"
+              d="M16 10.2L21.3 7.6V16.4L16 13.8Z"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
             />
-            <!-- Dock HDMI -> Elgato -->
-            <path class="cable hdmi" d="M860 210 C 930 210, 950 330, 900 372" />
+            <circle
+              cx="6.5"
+              cy="5.4"
+              r="2.3"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <circle
+              cx="12.3"
+              cy="5.4"
+              r="2.3"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
             <path
-              class="cable hdmi flow"
-              d="M860 210 C 930 210, 950 330, 900 372"
+              d="M5.2 7.4H15.3A2.2 2.2 0 0 1 17.5 9.6V14.8A2.2 2.2 0 0 1 15.3 17H5.2A2.2 2.2 0 0 1 3 14.8V9.6A2.2 2.2 0 0 1 5.2 7.4Z"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
             />
-            <!-- Elgato USB -> PC -->
-            <path class="cable usb" d="M780 420 C 700 420, 690 440, 612 440" />
+            <circle
+              cx="9.6"
+              cy="12.2"
+              r="3.2"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <circle
+              cx="9.6"
+              cy="12.2"
+              r="1.6"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <circle
+              cx="8.7"
+              cy="11.2"
+              r="0.75"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <circle
+              cx="15"
+              cy="9.4"
+              r="0.9"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
             <path
-              class="cable usb flow"
-              d="M780 420 C 700 420, 690 440, 612 440"
+              d="M3.8 15.2H16.7V16.2H3.8Z"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
             />
-            <!-- Pi network -> PC -->
-            <path class="cable net" d="M420 318 C 420 360, 470 370, 470 392" />
             <path
-              class="cable net flow"
-              d="M420 318 C 420 360, 470 370, 470 392"
+              d="M11.15 15.89Q11.82 16.11 11.55 16.7Q11.28 17.29 11.88 17.9Q12.49 18.51 11.58 18.75Q10.68 18.99 10.86 19.37Q11.05 19.74 11.48 20.42Q11.92 21.11 12.05 21.43Q12.19 21.76 11.86 21.62Q11.54 21.48 10.87 21.03Q10.19 20.58 9.86 20.47Q9.53 20.36 9.24 21.19Q8.94 22.02 8.34 21.46Q7.73 20.91 7.12 21.15Q6.51 21.39 6.34 20.65Q6.16 19.92 5.25 20.05Q4.35 20.18 4.64 19.4Q4.93 18.62 4.62 18.48Q4.31 18.34 2.87 18.29Q1.42 18.25 1.01 18.11Q0.6 17.97 0.99 17.78Q1.38 17.59 2.81 17.36Q4.24 17.13 4.48 16.95Q4.72 16.76 4.33 16Q3.95 15.24 4.85 15.23Q5.75 15.21 5.79 14.33Q5.83 13.44 6.57 13.82Q7.31 14.19 7.83 13.64Q8.35 13.1 8.8 13.68Q9.24 14.26 9.51 14.21Q9.78 14.17 10.38 13.65Q10.99 13.14 11.29 12.97Q11.59 12.79 11.5 13.13Q11.41 13.46 11.07 14.18Q10.74 14.9 10.61 15.29Q10.48 15.68 11.15 15.89Z"
+              style="fill: var(--icon-accent, #ff3d9a); stroke: none"
             />
-
-            <!-- Pro Controller -->
-            <g transform="translate(40 110)">
-              <path
-                class="dark"
-                d="M22 18 C 40 6, 128 6, 146 18 C 160 28, 168 56, 168 80 C 168 118, 160 148, 146 150 C 132 152, 124 128, 112 112 L 56 112 C 44 128, 36 152, 22 150 C 8 148, 0 118, 0 80 C 0 56, 8 28, 22 18 Z"
-              />
-              <path
-                d="M8 76 C 10 40, 18 24, 30 18"
-                stroke="var(--blue)"
-                stroke-width="7"
-                fill="none"
-                stroke-linecap="round"
-              />
-              <path
-                d="M160 76 C 158 40, 150 24, 138 18"
-                stroke="var(--red)"
-                stroke-width="7"
-                fill="none"
-                stroke-linecap="round"
-              />
-              <circle
-                cx="44"
-                cy="54"
-                r="15"
-                fill="var(--paper)"
-                opacity="0.9"
-              />
-              <circle
-                cx="104"
-                cy="82"
-                r="15"
-                fill="var(--paper)"
-                opacity="0.9"
-              />
-              <g fill="var(--paper)" opacity="0.9">
-                <rect x="60" y="74" width="8" height="24" rx="2" />
-                <rect x="52" y="82" width="24" height="8" rx="2" />
-                <circle cx="126" cy="44" r="6" />
-                <circle cx="138" cy="56" r="6" />
-                <circle cx="114" cy="56" r="6" />
-                <circle cx="126" cy="68" r="6" />
-              </g>
-              <text class="name" x="0" y="-40">Pro Controller</text>
-              <text class="role" x="0" y="-22">Nintendo, wired</text>
-              <text class="port" x="120" y="92" transform="translate(52 -36)">
-                USB-C
-              </text>
-            </g>
-
-            <!-- Raspberry Pi 4B -->
-            <g transform="translate(318 190)">
-              <rect
-                x="0"
-                y="0"
-                width="202"
-                height="128"
-                rx="10"
-                fill="var(--pcb)"
-              />
-              <rect
-                x="70"
-                y="36"
-                width="54"
-                height="54"
-                rx="4"
-                fill="#1b1d22"
-              />
-              <text
-                x="97"
-                y="68"
-                text-anchor="middle"
-                style="fill: #c9ced6; font: 500 10px var(--mono)"
-              >
-                BCM2711
-              </text>
-              <g fill="#d6d9de">
-                <rect x="-8" y="48" width="22" height="30" rx="2" />
-                <rect x="188" y="48" width="22" height="30" rx="2" />
-              </g>
-              <g fill="#f3c969" opacity="0.9">
-                <rect x="14" y="8" width="170" height="10" rx="2" />
-              </g>
-              <text class="name" x="0" y="-40">Raspberry Pi 4B</text>
-              <text class="role" x="0" y="-22">
-                procon-proxy · USB proxy + frame stream
-              </text>
-              <text class="port" x="-14" y="92" text-anchor="end">
-                USB-A (host)
-              </text>
-              <text class="port" x="216" y="92">USB-C (gadget)</text>
-            </g>
-
-            <!-- Switch 2 in dock -->
-            <g transform="translate(690 108)">
-              <rect class="dev" x="0" y="0" width="170" height="124" rx="12" />
-              <rect
-                x="18"
-                y="-24"
-                width="134"
-                height="80"
-                rx="8"
-                class="dark"
-              />
-              <rect
-                x="4"
-                y="-24"
-                width="16"
-                height="80"
-                rx="6"
-                fill="var(--blue)"
-              />
-              <rect
-                x="150"
-                y="-24"
-                width="16"
-                height="80"
-                rx="6"
-                fill="var(--red)"
-              />
-              <rect
-                x="30"
-                y="-14"
-                width="110"
-                height="60"
-                rx="3"
-                fill="var(--paper)"
-                opacity="0.25"
-              />
-              <text class="name" x="0" y="-52">Nintendo Switch 2</text>
-              <text class="role" x="0" y="150">in its dock</text>
-              <text class="port" x="10" y="84">USB-A</text>
-              <text class="port" x="112" y="112">HDMI out</text>
-            </g>
-
-            <!-- Elgato 4K X -->
-            <g transform="translate(780 372)">
-              <rect x="0" y="0" width="150" height="70" rx="14" class="dark" />
-              <rect
-                x="18"
-                y="26"
-                width="30"
-                height="4"
-                rx="2"
-                fill="var(--paper)"
-                opacity="0.6"
-              />
-              <text
-                x="18"
-                y="52"
-                style="fill: var(--paper); font: 700 13px var(--display)"
-              >
-                4K X
-              </text>
-              <text class="name" x="0" y="100">Elgato 4K X</text>
-              <text class="role" x="0" y="118">
-                HDMI capture · video and sound
-              </text>
-              <text class="port" x="130" y="-10">HDMI in</text>
-            </g>
-
-            <!-- Linux PC -->
-            <g transform="translate(400 392)">
-              <rect class="dev" x="0" y="0" width="212" height="112" rx="10" />
-              <rect x="14" y="14" width="184" height="72" rx="4" class="dark" />
-              <g transform="translate(26 26)">
-                <rect
-                  x="0"
-                  y="0"
-                  width="76"
-                  height="46"
-                  rx="2"
-                  fill="var(--paper)"
-                  opacity="0.85"
-                />
-                <rect
-                  x="84"
-                  y="0"
-                  width="76"
-                  height="46"
-                  rx="2"
-                  fill="#1d2029"
-                />
+            <circle
+              cx="8.89"
+              cy="10.45"
+              r="0.7"
+              style="fill: var(--icon-accent, #ff3d9a); stroke: none"
+            />
+            <circle
+              cx="10.13"
+              cy="24.82"
+              r="0.73"
+              style="fill: var(--icon-accent, #ff3d9a); stroke: none"
+            />
+            <path d="M16 10.2L21.3 7.6V16.4L16 13.8Z" style="fill: #5d676b" />
+            <circle cx="6.5" cy="5.4" r="2.3" style="fill: #a9b3b6" />
+            <circle cx="12.3" cy="5.4" r="2.3" style="fill: #a9b3b6" />
+            <path
+              d="M5.2 7.4H15.3A2.2 2.2 0 0 1 17.5 9.6V14.8A2.2 2.2 0 0 1 15.3 17H5.2A2.2 2.2 0 0 1 3 14.8V9.6A2.2 2.2 0 0 1 5.2 7.4Z"
+              style="fill: #ff6a13"
+            />
+            <circle cx="9.6" cy="12.2" r="3.2" style="fill: #1a1320" />
+            <circle cx="9.6" cy="12.2" r="1.6" style="fill: #19c6a6" />
+            <circle
+              cx="8.7"
+              cy="11.2"
+              r="0.75"
+              style="fill: #ffffff; stroke: none"
+            />
+            <circle
+              cx="15"
+              cy="9.4"
+              r="0.9"
+              style="fill: #ffffff; stroke: none"
+            />
+            <path
+              d="M3.8 15.2H16.7V16.2H3.8Z"
+              style="fill: #c9480a; stroke: none"
+            />
+          </g>
+        </symbol>
+        <symbol id="app-inkspector" viewBox="0 0 24 24">
+          <g
+            style="
+              fill: none;
+              stroke: var(--icon-line, #1a1320);
+              stroke-width: 1.25;
+              stroke-linecap: round;
+              stroke-linejoin: round;
+            "
+          >
+            <path
+              d="M7.51 5.12Q7.71 3.97 8.56 4.81Q9.4 5.65 9.68 5.25Q9.96 4.84 10.58 3.17Q11.2 1.5 11.52 1.07Q11.85 0.64 11.92 1.17Q11.99 1.71 11.7 3.47Q11.4 5.22 11.54 5.57Q11.67 5.92 12.04 5.88Q12.41 5.83 13.28 5.31Q14.16 4.79 14.56 4.65Q14.97 4.5 14.79 4.89Q14.6 5.28 14.01 6.11Q13.41 6.93 13.16 7.38Q12.91 7.83 14.01 8.19Q15.12 8.54 14.34 9.26Q13.56 9.97 13.83 10.71Q14.1 11.45 13.27 11.68Q12.44 11.91 12.36 12.75Q12.28 13.58 11.52 13.48Q10.75 13.39 10.56 13.74Q10.37 14.1 10.21 15.33Q10.04 16.56 9.88 17Q9.71 17.43 9.52 17.01Q9.33 16.58 9.11 15.36Q8.88 14.14 8.66 13.83Q8.43 13.53 7.57 13.82Q6.71 14.11 6.71 13.08Q6.71 12.05 5.95 11.83Q5.19 11.61 5.44 10.88Q5.68 10.15 5.25 9.93Q4.82 9.71 3.1 9.33Q1.38 8.96 0.92 8.7Q0.45 8.44 0.96 8.3Q1.48 8.15 3.24 8.19Q5 8.22 5.33 8.05Q5.65 7.87 5.65 7.1Q5.64 6.34 6.47 6.3Q7.3 6.27 7.51 5.12Z"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <circle
+              cx="4.4"
+              cy="17.44"
+              r="0.97"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <circle
+              cx="-0.36"
+              cy="9.92"
+              r="1.01"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <circle
+              cx="6.39"
+              cy="0.63"
+              r="0.7"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <path
+              d="M13.9 15.6L15.6 13.9L21.2 19.5A1.2 1.2 0 0 1 21.2 21.2A1.2 1.2 0 0 1 19.5 21.2Z"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <circle
+              cx="10"
+              cy="10"
+              r="6"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <circle
+              cx="10"
+              cy="10"
+              r="6"
+              style="
+                fill: none;
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <path
+              d="M6.6 8.4A4 4 0 0 1 8.9 6.1"
+              style="
+                fill: none;
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.9;
+              "
+            />
+            <circle
+              cx="11.3"
+              cy="11"
+              r="1.8"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.5;
+              "
+            />
+            <circle
+              cx="11.62"
+              cy="11.49"
+              r="0.9"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <path
+              d="M7.51 5.12Q7.71 3.97 8.56 4.81Q9.4 5.65 9.68 5.25Q9.96 4.84 10.58 3.17Q11.2 1.5 11.52 1.07Q11.85 0.64 11.92 1.17Q11.99 1.71 11.7 3.47Q11.4 5.22 11.54 5.57Q11.67 5.92 12.04 5.88Q12.41 5.83 13.28 5.31Q14.16 4.79 14.56 4.65Q14.97 4.5 14.79 4.89Q14.6 5.28 14.01 6.11Q13.41 6.93 13.16 7.38Q12.91 7.83 14.01 8.19Q15.12 8.54 14.34 9.26Q13.56 9.97 13.83 10.71Q14.1 11.45 13.27 11.68Q12.44 11.91 12.36 12.75Q12.28 13.58 11.52 13.48Q10.75 13.39 10.56 13.74Q10.37 14.1 10.21 15.33Q10.04 16.56 9.88 17Q9.71 17.43 9.52 17.01Q9.33 16.58 9.11 15.36Q8.88 14.14 8.66 13.83Q8.43 13.53 7.57 13.82Q6.71 14.11 6.71 13.08Q6.71 12.05 5.95 11.83Q5.19 11.61 5.44 10.88Q5.68 10.15 5.25 9.93Q4.82 9.71 3.1 9.33Q1.38 8.96 0.92 8.7Q0.45 8.44 0.96 8.3Q1.48 8.15 3.24 8.19Q5 8.22 5.33 8.05Q5.65 7.87 5.65 7.1Q5.64 6.34 6.47 6.3Q7.3 6.27 7.51 5.12Z"
+              style="fill: var(--icon-accent, #e2ff1f); stroke: none"
+            />
+            <circle
+              cx="4.4"
+              cy="17.44"
+              r="0.97"
+              style="fill: var(--icon-accent, #e2ff1f); stroke: none"
+            />
+            <circle
+              cx="-0.36"
+              cy="9.92"
+              r="1.01"
+              style="fill: var(--icon-accent, #e2ff1f); stroke: none"
+            />
+            <circle
+              cx="6.39"
+              cy="0.63"
+              r="0.7"
+              style="fill: var(--icon-accent, #e2ff1f); stroke: none"
+            />
+            <path
+              d="M13.9 15.6L15.6 13.9L21.2 19.5A1.2 1.2 0 0 1 21.2 21.2A1.2 1.2 0 0 1 19.5 21.2Z"
+              style="fill: #ff6a13"
+            />
+            <circle
+              cx="10"
+              cy="10"
+              r="6"
+              style="fill: rgba(25, 198, 166, 0.35)"
+            />
+            <circle cx="10" cy="10" r="6" style="fill: none" />
+            <path
+              d="M6.6 8.4A4 4 0 0 1 8.9 6.1"
+              style="fill: none; stroke: #ffffff; stroke-width: 1.4"
+            />
+            <circle
+              cx="11.3"
+              cy="11"
+              r="1.8"
+              style="fill: #ffffff; stroke-width: 1"
+            />
+            <circle
+              cx="11.62"
+              cy="11.49"
+              r="0.9"
+              style="fill: var(--icon-line, #1a1320); stroke: none"
+            />
+          </g>
+        </symbol>
+        <symbol id="app-cuttlefish" viewBox="0 0 24 24">
+          <g
+            style="
+              fill: none;
+              stroke: var(--icon-line, #1a1320);
+              stroke-width: 1.25;
+              stroke-linecap: round;
+              stroke-linejoin: round;
+            "
+          >
+            <path
+              d="M8.6 19.2Q8.2 21.2 6.6 22M12 19.8V22.6M15.4 19.2Q15.8 21.2 17.4 22"
+              style="
+                fill: none;
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <path
+              d="M4 8.6C3.2 15.8 6.6 20.2 12 20.2C17.4 20.2 20.8 15.8 20 8.6Z"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <path
+              d="M5.6 7.6C5.6 2.4 18.4 2.4 18.4 7.6Z"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <path
+              d="M4.2 6.8H19.8A1.2 1.2 0 0 1 19.8 9.2H4.2A1.2 1.2 0 0 1 4.2 6.8Z"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <circle
+              cx="8.7"
+              cy="12.4"
+              r="2.7"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.5;
+              "
+            />
+            <circle
+              cx="8.94"
+              cy="13.13"
+              r="1.35"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <circle
+              cx="15.3"
+              cy="12.4"
+              r="2.7"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.5;
+              "
+            />
+            <circle
+              cx="15.06"
+              cy="13.13"
+              r="1.35"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <path
+              d="M11.4 12.2H12.6"
+              style="
+                fill: none;
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.5;
+              "
+            />
+            <path
+              d="M6.4 16.8Q9.2 14.6 12 16.2Q14.8 14.6 17.6 16.8Q14.8 19.2 12 17.9Q9.2 19.2 6.4 16.8Z"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <circle
+              cx="19.4"
+              cy="14.6"
+              r="1.2"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <path
+              d="M8.6 19.2Q8.2 21.2 6.6 22M12 19.8V22.6M15.4 19.2Q15.8 21.2 17.4 22"
+              style="
+                fill: none;
+                stroke: var(--icon-line, #1a1320);
+                stroke-width: 1.25;
+              "
+            />
+            <path
+              d="M4 8.6C3.2 15.8 6.6 20.2 12 20.2C17.4 20.2 20.8 15.8 20 8.6Z"
+              style="fill: #c79be6"
+            />
+            <path
+              d="M5.6 7.6C5.6 2.4 18.4 2.4 18.4 7.6Z"
+              style="fill: #ff6a13"
+            />
+            <path
+              d="M4.2 6.8H19.8A1.2 1.2 0 0 1 19.8 9.2H4.2A1.2 1.2 0 0 1 4.2 6.8Z"
+              style="fill: #c9480a"
+            />
+            <circle
+              cx="8.7"
+              cy="12.4"
+              r="2.7"
+              style="fill: #ffffff; stroke-width: 1"
+            />
+            <circle
+              cx="8.94"
+              cy="13.13"
+              r="1.35"
+              style="fill: var(--icon-line, #1a1320); stroke: none"
+            />
+            <circle
+              cx="15.3"
+              cy="12.4"
+              r="2.7"
+              style="fill: #ffffff; stroke-width: 1"
+            />
+            <circle
+              cx="15.06"
+              cy="13.13"
+              r="1.35"
+              style="fill: var(--icon-line, #1a1320); stroke: none"
+            />
+            <path
+              d="M11.4 12.2H12.6"
+              style="
+                fill: none;
+                stroke: var(--icon-line, #1a1320);
+                stroke-width: 1;
+              "
+            />
+            <path
+              d="M6.4 16.8Q9.2 14.6 12 16.2Q14.8 14.6 17.6 16.8Q14.8 19.2 12 17.9Q9.2 19.2 6.4 16.8Z"
+              style="fill: #ffffff"
+            />
+            <circle
+              cx="19.4"
+              cy="14.6"
+              r="1.2"
+              style="fill: var(--icon-accent, #ff3d9a); stroke: none"
+            />
+          </g>
+        </symbol>
+        <symbol id="app-vision" viewBox="0 0 24 24">
+          <g
+            style="
+              fill: none;
+              stroke: var(--icon-line, #1a1320);
+              stroke-width: 1.25;
+              stroke-linecap: round;
+              stroke-linejoin: round;
+            "
+          >
+            <path
+              d="M12 1.6V4.4M12 19.6V22.4M1.6 12H3.2M20.8 12H22.4"
+              style="
+                fill: none;
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <path
+              d="M3 12C6.4 6 17.6 6 21 12C17.6 18 6.4 18 3 12Z"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="4.1"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="1.9"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <circle
+              cx="10.6"
+              cy="10.6"
+              r="0.9"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <path
+              d="M5.6 9.2C8.6 6.6 15.4 6.6 18.4 9.2C15.6 7.9 8.4 7.9 5.6 9.2Z"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <path
+              d="M12 1.6V4.4M12 19.6V22.4M1.6 12H3.2M20.8 12H22.4"
+              style="
+                fill: none;
+                stroke: var(--icon-line, #1a1320);
+                stroke-width: 1.25;
+              "
+            />
+            <path
+              d="M3 12C6.4 6 17.6 6 21 12C17.6 18 6.4 18 3 12Z"
+              style="fill: #ffffff"
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="4.1"
+              style="fill: var(--icon-accent, #19c6a6)"
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="1.9"
+              style="fill: var(--icon-line, #1a1320); stroke: none"
+            />
+            <circle
+              cx="10.6"
+              cy="10.6"
+              r="0.9"
+              style="fill: #ffffff; stroke: none"
+            />
+            <path
+              d="M5.6 9.2C8.6 6.6 15.4 6.6 18.4 9.2C15.6 7.9 8.4 7.9 5.6 9.2Z"
+              style="fill: #ff3d9a; stroke: none"
+            />
+          </g>
+        </symbol>
+        <symbol id="app-predictor" viewBox="0 0 24 24">
+          <g
+            style="
+              fill: none;
+              stroke: var(--icon-line, #1a1320);
+              stroke-width: 1.25;
+              stroke-linecap: round;
+              stroke-linejoin: round;
+            "
+          >
+            <path
+              d="M5.4 21.2L7.4 16.6H16.6L18.6 21.2Z"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <circle
+              cx="12"
+              cy="10.2"
+              r="7.2"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <path
+              d="M12 6.6Q13.01 9.19 15.6 10.2Q13.01 11.21 12 13.8Q10.99 11.21 8.4 10.2Q10.99 9.19 12 6.6Z"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <path
+              d="M7.4 7.6A5.4 5.4 0 0 1 9.8 5.2"
+              style="
+                fill: none;
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.9;
+              "
+            />
+            <circle
+              cx="15.8"
+              cy="13.8"
+              r="0.8"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <path
+              d="M5.4 21.2L7.4 16.6H16.6L18.6 21.2Z"
+              style="fill: #ff6a13"
+            />
+            <circle cx="12" cy="10.2" r="7.2" style="fill: #9d7bff" />
+            <path
+              d="M12 6.6Q13.01 9.19 15.6 10.2Q13.01 11.21 12 13.8Q10.99 11.21 8.4 10.2Q10.99 9.19 12 6.6Z"
+              style="fill: var(--icon-accent, #e2ff1f)"
+            />
+            <path
+              d="M7.4 7.6A5.4 5.4 0 0 1 9.8 5.2"
+              style="fill: none; stroke: #ffffff; stroke-width: 1.4"
+            />
+            <circle
+              cx="15.8"
+              cy="13.8"
+              r="0.8"
+              style="fill: #ffffff; stroke: none"
+            />
+          </g>
+        </symbol>
+        <symbol id="app-pipeline" viewBox="0 0 24 24">
+          <g
+            style="
+              fill: none;
+              stroke: var(--icon-line, #1a1320);
+              stroke-width: 1.25;
+              stroke-linecap: round;
+              stroke-linejoin: round;
+            "
+          >
+            <path
+              d="M1.3 9.5H3.1M1.9 11.9H3.5"
+              style="
+                fill: none;
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.9;
+              "
+            />
+            <path
+              d="M4.6 14.6H19.4A2.4 2.4 0 0 1 21.8 17A2.4 2.4 0 0 1 19.4 19.4H4.6A2.4 2.4 0 0 1 2.2 17A2.4 2.4 0 0 1 4.6 14.6Z"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <path
+              d="M13.2 9.3H19.4V14.6H13.2Z"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <path
+              d="M7.7 7.1C9.4 7.1 10.6 9.5 10.6 11.3C10.6 13.2 9.4 14.4 7.7 14.4C6 14.4 4.8 13.2 4.8 11.3C4.8 9.5 6 7.1 7.7 7.1Z"
+              style="
+                fill: var(--icon-halo, none);
+                stroke: var(--icon-halo, none);
+                stroke-width: 3.75;
+              "
+            />
+            <path
+              d="M1.3 9.5H3.1M1.9 11.9H3.5"
+              style="
+                fill: none;
+                stroke: var(--icon-accent, #19c6a6);
+                stroke-width: 1.4;
+              "
+            />
+            <path
+              d="M4.6 14.6H19.4A2.4 2.4 0 0 1 21.8 17A2.4 2.4 0 0 1 19.4 19.4H4.6A2.4 2.4 0 0 1 2.2 17A2.4 2.4 0 0 1 4.6 14.6Z"
+              style="fill: #5d676b"
+            />
+            <circle
+              cx="4.7"
+              cy="17"
+              r="0.95"
+              style="fill: #a9b3b6; stroke: none"
+            />
+            <circle
+              cx="9.6"
+              cy="17"
+              r="0.95"
+              style="fill: #a9b3b6; stroke: none"
+            />
+            <circle
+              cx="14.4"
+              cy="17"
+              r="0.95"
+              style="fill: #a9b3b6; stroke: none"
+            />
+            <circle
+              cx="19.3"
+              cy="17"
+              r="0.95"
+              style="fill: #a9b3b6; stroke: none"
+            />
+            <path d="M13.2 9.3H19.4V14.6H13.2Z" style="fill: #ff6a13" />
+            <path d="M13.2 11.3H19.4" />
+            <path
+              d="M16.3 12.4V13.6"
+              style="stroke: #c9480a; stroke-width: 1.1"
+            />
+            <path
+              d="M7.7 7.1C9.4 7.1 10.6 9.5 10.6 11.3C10.6 13.2 9.4 14.4 7.7 14.4C6 14.4 4.8 13.2 4.8 11.3C4.8 9.5 6 7.1 7.7 7.1Z"
+              style="fill: #ffc41f"
+            />
+            <circle
+              cx="6.7"
+              cy="9.8"
+              r="0.8"
+              style="fill: #ffffff; stroke: none"
+            />
+          </g>
+        </symbol>
+      </defs>
+    </svg>
+    <header class="top">
+      <div class="wrap top-row">
+        <a class="brand" href="#top"
+          ><img src="images/icon.svg" alt="" width="30" height="30" /><span
+            >Grizzco Lab</span
+          ></a
+        >
+        <nav class="top-nav" aria-label="Pages">
+          <a class="optional" href="#apps"
+            ><span data-lang="en">Apps</span
+            ><span data-lang="zh" lang="zh-Hans">应用</span></a
+          >
+          <a class="optional" href="#console"
+            ><span data-lang="en">Console</span
+            ><span data-lang="zh" lang="zh-Hans">模拟器</span></a
+          >
+          <a href="notes.html"
+            ><span data-lang="en">Field notes</span
+            ><span data-lang="zh" lang="zh-Hans">实验手记</span></a
+          >
+          <a href="story.html"
+            ><span data-lang="en">Story</span
+            ><span data-lang="zh" lang="zh-Hans">打工日志</span></a
+          >
+        </nav>
+        <div class="top-actions">
+          <div class="seg" role="group" aria-label="Language / 语言">
+            <button type="button" data-pick-lang="en" aria-pressed="true">
+              EN
+            </button>
+            <button
+              type="button"
+              data-pick-lang="zh"
+              aria-pressed="false"
+              lang="zh-Hans"
+            >
+              中文
+            </button>
+          </div>
+          <div class="theme-picker">
+            <button
+              class="icon-button theme-button"
+              type="button"
+              aria-haspopup="true"
+              aria-expanded="false"
+              aria-label="Theme"
+              title="Theme"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path
-                  d="M106 16 h32 a8 8 0 0 1 8 8 v2 a8 8 0 0 1 -8 8 h-32 a8 8 0 0 1 -8 -8 v-2 a8 8 0 0 1 8 -8z"
-                  fill="#3b3e45"
+                  d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.9 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8Z"
                 />
-              </g>
-              <rect x="92" y="112" width="28" height="14" fill="var(--line)" />
-              <rect
-                x="66"
-                y="126"
-                width="80"
-                height="8"
-                rx="3"
-                fill="var(--line)"
-              />
-              <text class="name" x="0" y="160">Linux PC</text>
-              <text class="role" x="0" y="178">
-                grizzco-lab: dashboard, video, recording
-              </text>
-            </g>
+                <circle cx="7.5" cy="11" r="1.2" />
+                <circle cx="10.5" cy="7.5" r="1.2" />
+                <circle cx="15" cy="7.8" r="1.2" />
+              </svg>
+            </button>
+            <div class="theme-menu" role="menu" hidden>
+              <p>
+                <span data-lang="en">Theme</span
+                ><span data-lang="zh" lang="zh-Hans">主题</span>
+              </p>
+              <button
+                type="button"
+                role="menuitemradio"
+                data-pick-theme="paper"
+                aria-checked="false"
+              >
+                <span class="swatch"
+                  ><i style="background: #f7f1e3"></i
+                  ><i style="background: #b05220"></i></span
+                ><span data-lang="en">Paper</span
+                ><span data-lang="zh" lang="zh-Hans">纸</span>
+              </button>
+              <button
+                type="button"
+                role="menuitemradio"
+                data-pick-theme="night"
+                aria-checked="false"
+              >
+                <span class="swatch"
+                  ><i style="background: #1c1916"></i
+                  ><i style="background: #e39a63"></i></span
+                ><span data-lang="en">Night</span
+                ><span data-lang="zh" lang="zh-Hans">夜</span>
+              </button>
+              <button
+                type="button"
+                role="menuitemradio"
+                data-pick-theme="shoal"
+                aria-checked="false"
+              >
+                <span class="swatch"
+                  ><i style="background: #e9f2ec"></i
+                  ><i style="background: #1d776d"></i></span
+                ><span data-lang="en">Shoal</span
+                ><span data-lang="zh" lang="zh-Hans">浅滩</span>
+              </button>
+              <button
+                type="button"
+                role="menuitemradio"
+                data-pick-theme="lilac"
+                aria-checked="false"
+              >
+                <span class="swatch"
+                  ><i style="background: #f1edf8"></i
+                  ><i style="background: #6d48ad"></i></span
+                ><span data-lang="en">Lilac</span
+                ><span data-lang="zh" lang="zh-Hans">丁香</span>
+              </button>
+              <button
+                type="button"
+                role="menuitemradio"
+                data-pick-theme="grizzco"
+                aria-checked="false"
+              >
+                <span class="swatch"
+                  ><i style="background: #141a1c"></i
+                  ><i style="background: #ff8b33"></i></span
+                ><span data-lang="en">Grizzco</span
+                ><span data-lang="zh" lang="zh-Hans">熊商会</span>
+              </button>
+            </div>
+          </div>
+          <a
+            class="icon-button"
+            href="https://github.com/Grizzco-Lab/procon-rs"
+            aria-label="Source on GitHub"
+            title="Source on GitHub"
+            ><svg class="filled" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 2.2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.53 2.35 1.09 2.92.83.09-.65.35-1.09.64-1.34-2.22-.25-4.56-1.11-4.56-4.95 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.85-2.34 4.7-4.57 4.94.36.31.68.92.68 1.86v2.76c0 .27.18.58.69.48A10 10 0 0 0 12 2.2Z"
+              /></svg
+          ></a>
+        </div>
+      </div>
+    </header>
 
-            <!-- Cable labels -->
-
-            <text class="port" x="934" y="300">1080p60</text>
-            <text class="port" x="650" y="416">USB 3</text>
-            <text class="port" x="482" y="352">Wi-Fi · TCP :7331, :7332</text>
-            <text class="port" x="482" y="368">frames out, replay in</text>
-
-            <!-- Browser / phone -->
-            <g transform="translate(96 430)">
-              <rect x="0" y="0" width="48" height="84" rx="9" class="dark" />
-              <rect
-                x="5"
-                y="10"
-                width="38"
-                height="62"
-                rx="3"
-                fill="var(--paper)"
-                opacity="0.9"
-              />
-              <circle cx="24" cy="40" r="8" fill="var(--red)" />
-              <text class="name" x="64" y="30">Any browser</text>
-              <text class="role" x="64" y="48">dashboard on :8090</text>
-              <text class="role" x="64" y="66">phone layout included</text>
-            </g>
-            <path class="cable net" d="M308 462 C 350 462, 360 450, 400 450" />
-            <path
-              class="cable net flow"
-              d="M308 462 C 350 462, 360 450, 400 450"
+    <main id="top">
+      <div class="wrap hero">
+        <p class="kicker">
+          <span data-lang="en">A home lab for Splatoon 3's Salmon Run</span
+          ><span data-lang="zh" lang="zh-Hans"
+            >为斯普拉遁 3 的鲑鱼跑搭的家庭实验室</span
+          >
+        </p>
+        <h1>
+          <span data-lang="en">Salmon Run, recorded to the millisecond</span
+          ><span data-lang="zh" lang="zh-Hans"
+            >把鲑鱼跑，精确到<wbr />毫秒地录下来</span
+          >
+        </h1>
+        <p class="lede" data-lang="en">
+          Grizzco Lab records how you play: every press of the Pro Controller,
+          stamped and lined up with the console's picture and sound. Then it
+          lets you check each frame, label what is on screen, ask an AI coach
+          about a moment, watch a model read your hands off any video, and let
+          bots play, on the Switch or on a software console.
+        </p>
+        <p class="lede" data-lang="zh" lang="zh-Hans">
+          熊商会实验室记录你是怎么玩的：Pro
+          手柄的每一次按键，都打上时间戳，和主机的画面、声音对齐。然后你可以逐帧检查，标出画面上的东西，就某一刻请教
+          AI 教练，看模型从任何视频里读出你的操作，还能让 bot 在 Switch
+          或模拟器上来打。
+        </p>
+        <div class="actions">
+          <a class="button primary" href="notes.html"
+            ><span data-lang="en">Read the field notes</span
+            ><span data-lang="zh" lang="zh-Hans">读实验手记</span></a
+          >
+          <a class="button" href="https://github.com/Grizzco-Lab/procon-rs"
+            ><span data-lang="en">Source on GitHub</span
+            ><span data-lang="zh" lang="zh-Hans">GitHub 上的源码</span></a
+          >
+          <a class="button" href="https://cjr.host/download/grizzco-lab/idm/"
+            ><span data-lang="en">Download the IDM</span
+            ><span data-lang="zh" lang="zh-Hans">下载 IDM</span></a
+          >
+        </div>
+        <figure class="shot hero-shot">
+          <div class="frame">
+            <img
+              src="images/studio-salmon.webp"
+              width="2880"
+              height="1800"
+              alt="The Studio in its Salmon Run theme: a wave on Spawning Grounds playing live with the sticks, buttons and turn rates drawn over it, a 3D Pro Controller, the recording clock and the Techniques panel open on Salmon Run's weapons"
             />
-          </svg>
-        </div>
+          </div>
+          <figcaption>
+            <span data-lang="en"
+              >The Studio in its Salmon Run theme: a wave playing live with the
+              controller drawn over it, the 3D Pro Controller, and Salmon Run's
+              weapons ready to mark.</span
+            ><span data-lang="zh" lang="zh-Hans"
+              >鲑鱼跑主题下的工作室：一波正在实时播放，手柄的输入画在画面上，旁边是
+              3D 的 Pro 手柄，还有可以随手标记的鲑鱼跑武器。</span
+            >
+          </figcaption>
+        </figure>
+      </div>
 
-        <div class="legend" aria-hidden="true">
-          <span><i style="background: var(--usb)"></i>USB</span>
-          <span><i style="background: var(--hdmi)"></i>HDMI</span>
-          <span><i style="background: var(--net)"></i>Network</span>
-        </div>
-
-        <div class="kit">
+      <section class="band" id="why">
+        <div class="wrap why">
           <div>
-            <span class="what">input</span>
-            <h3>Pro Controller</h3>
-            <p>
-              Plugged into the Pi by USB instead of pairing with the console.
+            <p class="kicker">
+              <span data-lang="en">Why I wrote this</span
+              ><span data-lang="zh" lang="zh-Hans">我为什么做它</span>
             </p>
+            <h2>
+              <span data-lang="en">A bot that works a shift the way I do</span
+              ><span data-lang="zh" lang="zh-Hans">像我一样打工的 bot</span>
+            </h2>
           </div>
-          <div>
-            <span class="what">proxy</span>
-            <h3>Raspberry Pi 4B</h3>
-            <p>
-              Runs <code>procon-proxy</code>. Its USB-C port runs in gadget mode
-              and presents itself to the Switch as a Pro Controller, forwarding
-              reports both ways, rumble included. It resets the controller at
-              start so it talks over USB, not Bluetooth. Any board with a USB
-              device port works.
+          <!-- A draft in the owner's voice, to edit freely. -->
+          <div class="text">
+            <p data-lang="en">
+              I play a lot of Salmon Run, and I wanted a bot that works a shift
+              the way I do. Nobody has the data for that: what a player's hands
+              did at every moment, next to what the screen showed. So I put a
+              Raspberry Pi between my Pro Controller and the Switch and a
+              capture card into a Linux PC, and one evening I wrote a small
+              studio around them.
             </p>
-          </div>
-          <div>
-            <span class="what">console</span>
-            <h3>Nintendo Switch 2</h3>
-            <p>Docked, with its HDMI output going into the capture card.</p>
-          </div>
-          <div>
-            <span class="what">capture</span>
-            <h3>Elgato 4K X</h3>
-            <p>
-              A standard V4L2 device on Linux. Captured as YUYV 1920×1080 at 60
-              fps, the same mode OBS used; its sound comes through PulseAudio.
+            <p data-lang="en">
+              It kept growing. Now it is a lab of six apps: one to record, one
+              to check every frame, one to ask about my play, one to find things
+              on screen, one to read my hands off any video, and one to keep the
+              GPUs busy. It is built for my own setup and my own shifts, and I
+              run it for myself. I share it because some of its pieces may help
+              someone chasing the same thing, and because the notes on what did
+              not work may save them a few weeks.
             </p>
-          </div>
-          <div>
-            <span class="what">control</span>
-            <h3>Linux PC</h3>
-            <p>
-              Runs <code>grizzco-lab</code>, Grizzco Lab (ProCon Studio until
-              September 2026): the dashboard, ffmpeg capture with NVENC, and the
-              recorded sessions. It also cross-compiles and deploys the proxy.
+            <p data-lang="zh" lang="zh-Hans">
+              我经常打鲑鱼跑，想要一个像我一样打工的
+              bot。可做这件事需要的数据，谁都没有：玩家的手每一刻在做什么，同一刻屏幕上又是什么。于是我在
+              Pro 手柄和 Switch 之间插了一块树莓派，给一台 Linux
+              电脑装上采集卡，又花一个晚上，围着它们写了一个小小的录制工作室。
+            </p>
+            <p data-lang="zh" lang="zh-Hans">
+              它越长越大，现在是一个有六个应用的实验室：一个用来录，一个逐帧检查，一个就我的打法提问，一个找出画面上的东西，一个从任何视频里读出我的操作，还有一个让
+              GPU
+              一直有活干。它是照着我自己的设备、我自己的打工做的，也只是我自己在用。我把它分享出来，是因为其中一些零件也许能帮到在做同一件事的人，而手记里那些没成的尝试，也许能帮他们省下几个星期。
             </p>
           </div>
         </div>
       </section>
 
-      <section aria-labelledby="h-path">
-        <div class="head">
-          <span class="eyebrow">Signal path</span>
-          <h2 id="h-path">From a button press to a training sample</h2>
+      <section id="apps">
+        <div class="wrap">
+          <div class="section-head">
+            <div>
+              <p class="kicker">
+                <span data-lang="en">Six apps, one page</span
+                ><span data-lang="zh" lang="zh-Hans">六个应用，一个页面</span>
+              </p>
+              <h2>
+                <span data-lang="en">Everything opens in the browser</span
+                ><span data-lang="zh" lang="zh-Hans">全都在浏览器里打开</span>
+              </h2>
+            </div>
+            <div class="text">
+              <p data-lang="en">
+                The lab runs on the PC beside the capture card and serves one
+                page to any browser on your network, a phone included. Its six
+                apps switch without a reload, each keeps its place in the
+                address, and recording carries on whichever one is open.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                实验室跑在接着采集卡的电脑上，给你网络里的任何浏览器（手机也行）提供一个页面。六个应用之间切换不用重新加载，每个应用打开的位置都记在网址里；不管开着哪个应用，录制都照常进行。
+              </p>
+            </div>
+          </div>
+          <div class="apps icon-line">
+            <a class="card" href="#studio"
+              ><svg class="app-icon" aria-hidden="true">
+                <use href="#app-studio" />
+              </svg>
+              <h3>
+                <span data-lang="en">Studio</span
+                ><span data-lang="zh" lang="zh-Hans">工作室</span>
+              </h3>
+              <p data-lang="en">
+                Watch, record and replay: the live picture with your controller
+                drawn over it, recordings with sound, technique markers.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                看、录、回放：实时画面上画着你的手柄输入，录像带声音，还能标记技巧。
+              </p></a
+            >
+            <a class="card" href="#inkspector"
+              ><svg class="app-icon" aria-hidden="true">
+                <use href="#app-inkspector" />
+              </svg>
+              <h3>
+                <span data-lang="en">Inkspector</span
+                ><span data-lang="zh" lang="zh-Hans">逐帧检查</span>
+              </h3>
+              <p data-lang="en">
+                Check a recording frame by frame: labels against the picture,
+                predictions against the truth, boxes around what is on screen.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                逐帧检查录像：标签对着画面，预测对着真值，给画面上的东西画框。
+              </p></a
+            >
+            <a class="card" href="#cuttlefish"
+              ><svg class="app-icon" aria-hidden="true">
+                <use href="#app-cuttlefish" />
+              </svg>
+              <h3>
+                <span data-lang="en">Cuttlefish</span
+                ><span data-lang="zh" lang="zh-Hans">鱼干司令.ai</span>
+              </h3>
+              <p data-lang="en">
+                An AI coach that cites its sources, video reviews with drawings,
+                a jargon translator and the Overfishing Pedia.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                一个会注明出处的 AI
+                教练，带画图的视频点评，黑话翻译器，还有乱获百科。
+              </p></a
+            >
+            <a class="card" href="#vision"
+              ><svg class="app-icon" aria-hidden="true">
+                <use href="#app-vision" />
+              </svg>
+              <h3>
+                <span data-lang="en">Vision</span
+                ><span data-lang="zh" lang="zh-Hans">视觉</span>
+              </h3>
+              <p data-lang="en">
+                Detect and track Salmonids through a recording, and send the
+                boxes on to be checked.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                在录像里检测、跟踪鲑鱼，再把框送去人工核对。
+              </p></a
+            >
+            <a class="card" href="#predictor"
+              ><svg class="app-icon" aria-hidden="true">
+                <use href="#app-predictor" />
+              </svg>
+              <h3>
+                <span data-lang="en">Predictor</span
+                ><span data-lang="zh" lang="zh-Hans">预测</span>
+              </h3>
+              <p data-lang="en">
+                See what the IDM reads off any video, and let a policy play
+                while you keep a hand on the controller.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                看 IDM
+                从任何视频里读出了什么；让策略上手去打，你的手随时可以接管。
+              </p></a
+            >
+            <a class="card" href="#pipeline"
+              ><svg class="app-icon" aria-hidden="true">
+                <use href="#app-pipeline" />
+              </svg>
+              <h3>
+                <span data-lang="en">Pipeline</span
+                ><span data-lang="zh" lang="zh-Hans">生产流水线</span>
+              </h3>
+              <p data-lang="en">
+                Both GPUs and the experiment queue, live: what runs, what waits,
+                what came out.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                两块 GPU 和实验队列的实时状态：什么在跑，什么在等，跑出了什么。
+              </p></a
+            >
+          </div>
         </div>
-        <ol class="path">
-          <li>
-            <div>
-              <strong>The Pi reads a report from the controller.</strong>
-              <p>
-                A high-priority thread reads each 64-byte input report, stamps
-                it with the Pi's clock and a sequence number, and forwards it to
-                the Switch, noting how long the Switch took to accept it. Rumble
-                and other commands from the Switch go the other way on a thread
-                of their own, so they never hold input up.
-              </p>
-            </div>
-          </li>
-          <li>
-            <div>
-              <strong>The frame streams to the PC.</strong>
-              <p>
-                A background thread sends the 80-byte frame over TCP port 7331.
-                When the controller is quiet it sends a heartbeat every second,
-                so the lab can tell an idle controller from a dead link. Gaps in
-                the sequence numbers count as dropped frames.
-              </p>
-            </div>
-          </li>
-          <li>
-            <div>
-              <strong>The lab lines up both clocks.</strong>
-              <p>
-                For each frame the PC compares its own clock with the Pi's
-                timestamp and keeps the lowest difference over 10 seconds. That
-                estimate of the clock offset, which includes the shortest
-                network delay seen (a few milliseconds over Wi-Fi), is shown
-                live and saved with every session.
-              </p>
-            </div>
-          </li>
-          <li>
-            <div>
-              <strong>ffmpeg records the video.</strong>
-              <p>
-                One ffmpeg process holds the capture card and hands raw 1080p
-                frames to the lab, each with the time the card delivered it. A
-                second encodes them into a low-latency H.264 preview that the
-                dashboard plays in a video element, and Record starts a third
-                that encodes the recording at a constant frame rate. Settings
-                changes restart only the encoders, and video begins with the
-                next frame after Record. The card's sound is read all the time,
-                so a recording's sound track starts with its first frame.
-              </p>
-            </div>
-          </li>
-          <li>
-            <div>
-              <strong>A session folder holds everything.</strong>
-              <p>
-                Controller frames, one video file with sound per stretch between
-                pauses, and a <code>session.json</code> with the numbers needed
-                to align them and the game's control settings.
-              </p>
-            </div>
-          </li>
-          <li>
-            <div>
-              <strong>Frames and inputs become training samples.</strong>
-              <p>
-                <code>crates/gameplay-data</code> puts both on one clock and
-                sums the controller over each video frame, allowing for the
-                game's own delay from input to picture. The training code uses
-                it from Python, and the Inkspector shows the same labels over
-                the recorded frames.
-              </p>
-            </div>
-          </li>
-        </ol>
       </section>
 
-      <section aria-labelledby="h-studio">
-        <div class="head">
-          <span class="eyebrow">Grizzco Lab</span>
-          <h2 id="h-studio">One page to watch, record and check</h2>
-          <p>
-            The dashboard runs on the PC and opens in any browser on the
-            network. It holds two apps, switched without reloading:
-            <strong>Studio</strong> to watch and record, and
-            <strong>Inkspector</strong> to check what was recorded. The app
-            links sit in a rail on the left or in the top bar, and the status
-            chips stay in view in both. The screenshots come from a test lab
-            whose video input is a screen playing a recorded Salmon Run match,
-            with the synthetic controller from <code>fake_proxy</code>.
-          </p>
+      <section class="band" id="studio">
+        <div class="wrap">
+          <div class="feature-grid">
+            <div class="words">
+              <p class="kicker">
+                <span data-lang="en">Studio</span
+                ><span data-lang="zh" lang="zh-Hans">工作室</span>
+              </p>
+              <h2>
+                <span data-lang="en">Play as usual; every press is kept</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >照常玩，每一次按键都留着</span
+                >
+              </h2>
+              <p data-lang="en">
+                The capture card's picture reaches the browser a fraction of a
+                second late, with your sticks, buttons and turn rates drawn over
+                it and a 3D Pro Controller that tilts with the gyro. Record,
+                Pause and Stop write a session folder: every controller report,
+                a video file with sound for each stretch between pauses, and the
+                game's sensitivities.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                采集卡的画面只晚一瞬间就到了浏览器里，上面画着你的摇杆、按键和转动速度，旁边一只
+                3D 的 Pro
+                手柄跟着陀螺仪倾斜。录制、暂停、停止，会写出一个录像文件夹：手柄的每一个报告，每段暂停之间一个带声音的视频文件，还有游戏里的灵敏度设置。
+              </p>
+              <p data-lang="en">
+                While you play, a key marks a technique, a weapon or a special,
+                with Salmon Run's weapons and specials named in English,
+                Japanese and Chinese from Lean's datamine. The Replay panel
+                plays recorded actions back to the Switch, mixed with your own
+                hands if you like.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                一边玩，一边按一个键就能标记一个技巧、一把武器或一个大招，鲑鱼跑的武器和大招都有英、日、中三种名字，取自
+                Lean 的数据挖掘。回放面板能把录下来的动作再送回
+                Switch，愿意的话还能和你自己的手混在一起。
+              </p>
+            </div>
+            <figure class="shot">
+              <div class="frame">
+                <img
+                  src="images/studio-console.webp"
+                  width="1326"
+                  height="1118"
+                  loading="lazy"
+                  alt="The Studio's console controls and the Job setup panel: stage, weapon, seed, tides and hazard for a job on the software console"
+                />
+              </div>
+              <figcaption>
+                <span data-lang="en"
+                  >With a software console, the Studio also starts the console,
+                  opens its picture in a window and sets up each job.</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >接上模拟器时，工作室还能启动模拟器、在窗口里打开它的画面，并为每一局打工做好设置。</span
+                >
+              </figcaption>
+            </figure>
+          </div>
+          <ul class="points">
+            <li>
+              <h3>
+                <span data-lang="en">On time to the millisecond</span
+                ><span data-lang="zh" lang="zh-Hans">时间精确到毫秒</span>
+              </h3>
+              <p data-lang="en">
+                The Pi stamps each report and the lab reads the card's own
+                capture time, so a recording starts on the next frame and its
+                labels line up after the game's own delay.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                Pi
+                给每个报告打上时间戳，实验室读的是采集卡自己的采集时间，所以录像在下一帧就开始，标签扣掉游戏自己的延迟之后正好对齐。
+              </p>
+              <span class="fact"
+                ><span data-lang="en">The proxy adds about 0.55 ms</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >代理只多花约 0.55 毫秒</span
+                ></span
+              >
+            </li>
+            <li>
+              <h3>
+                <span data-lang="en">Light when nobody watches</span
+                ><span data-lang="zh" lang="zh-Hans">没人看时几乎不占资源</span>
+              </h3>
+              <p data-lang="en">
+                The preview is encoded only as large as the largest window
+                showing it, and a software console's picture is read only while
+                someone needs it.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                预览只按最大的那个观看窗口来编码；模拟器的画面，只在有人需要时才读。
+              </p>
+              <span class="fact"
+                ><span data-lang="en"
+                  >The lab's CPU: about a core → under 1%</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >实验室的 CPU：约一个核心 → 不到 1%</span
+                ></span
+              >
+            </li>
+            <li>
+              <h3>
+                <span data-lang="en">Hands that can take over</span
+                ><span data-lang="zh" lang="zh-Hans">随时能接管的手</span>
+              </h3>
+              <p data-lang="en">
+                Replayed actions and a bot's lines mix with the real controller
+                on the Pi, so a person can correct either live, and the Switch
+                gets whatever is pushed past its rest.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                回放的动作和 bot 的指令都在 Pi
+                上和真手柄混合，人可以实时纠正；只要推过静止位置，Switch
+                收到的就是人的输入。
+              </p>
+            </li>
+          </ul>
         </div>
+      </section>
 
-        <figure class="shot">
-          <img
-            src="images/view-menu.webp"
-            alt="Top bar with the app rail, status chips and the open View menu"
-            width="1600"
-            height="200"
-            loading="lazy"
-          />
-          <figcaption>
-            The app rail on the left, the status chips, and the View menu:
-            theme, phone layout, and where the app links go. Choices are
-            remembered per browser.
-          </figcaption>
-        </figure>
-
-        <figure class="shot">
-          <img
-            src="images/studio.webp"
-            alt="Studio app: live Switch video with the input overlay, 3D Pro Controller, recording, replay, data and motion panels"
-            width="1600"
-            height="1000"
-          />
-          <figcaption>
-            The Studio app. Video and controller sit side by side like OBS's
-            studio mode, with recording, replay, data and motion panels
-            underneath. <strong>Inputs</strong> draws the sticks and pressed
-            buttons over the video, held back by the preview's delay.
-          </figcaption>
-        </figure>
-
-        <div class="views">
-          <figure class="shot">
-            <img
-              src="images/joy.webp"
-              alt="Joy theme with a white, Joy-Con colored controller"
-              width="1600"
-              height="1000"
-              loading="lazy"
-            />
-            <figcaption>Joy: light, rounded, Joy-Con colors.</figcaption>
-          </figure>
-          <figure class="shot">
-            <img
-              src="images/telemetry.webp"
-              alt="Telemetry theme with a wireframe controller"
-              width="1600"
-              height="1000"
-              loading="lazy"
-            />
-            <figcaption>Telemetry: dense, monospace, wireframe.</figcaption>
-          </figure>
-          <figure class="shot phone">
-            <img
-              src="images/phone.webp"
-              alt="Phone layout with recording controls first"
-              width="780"
-              height="1688"
-              loading="lazy"
-            />
-            <figcaption>Phone: recording controls first.</figcaption>
-          </figure>
-        </div>
-
-        <div class="features">
-          <div>
-            <h3>Record, pause, stop</h3>
-            <p>
-              Type a path prefix such as <code>/data/procon/mk8-</code> and each
-              recording gets its own folder named with the date and time. The
-              page shows the next folder name before you start.
-            </p>
+      <section id="inkspector">
+        <div class="wrap">
+          <div class="feature-grid flip">
+            <div class="words">
+              <p class="kicker">
+                <span data-lang="en">Inkspector</span
+                ><span data-lang="zh" lang="zh-Hans">逐帧检查</span>
+              </p>
+              <h2>
+                <span data-lang="en">Check every frame</span
+                ><span data-lang="zh" lang="zh-Hans">每一帧都查得到</span>
+              </h2>
+              <p data-lang="en">
+                The Inkspector opens any recorded session frame by frame, with
+                the controller drawn over the picture where it belongs, after
+                the game's own delay from input to picture, which you can
+                measure, set or check for each session. A model's predictions
+                show against the truth, mismatches edged in red.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                在逐帧检查里，可以一帧一帧地打开任何一段录像，手柄输入画在它对应的那一帧上，也就是扣掉游戏从输入到画面的那段延迟之后；这段延迟每段录像都可以量、可以设、可以查。模型的预测和真值并排显示，对不上的地方描着红边。
+              </p>
+              <p data-lang="en">
+                Label mode boxes Salmonids, eggs and baskets. Follow tracks a
+                box forward and back with SAM 2.1, and Accept up to here takes a
+                run of the model's boxes at once.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                标注模式可以给鲑鱼、金鲑鱼卵和蛋筐画框。Follow（跟随）用 SAM 2.1
+                把一个框往前往后一路跟下去，Accept up to
+                here（接受到这里）可以一次收下一整段模型画的框。
+              </p>
+              <span class="fact"
+                ><span data-lang="en">Opening the sessions: 98.3 s → 0.5 s</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >打开录像列表：98.3 秒 → 0.5 秒</span
+                ></span
+              >
+            </div>
+            <figure class="shot">
+              <div class="frame">
+                <img
+                  src="images/inkspector-label.webp"
+                  width="2880"
+                  height="1800"
+                  loading="lazy"
+                  alt="The Inkspector in Label mode: boxes around Salmonids on a recorded frame, labelled frames marked on the scrubber"
+                />
+              </div>
+              <figcaption>
+                <span data-lang="en"
+                  >Label mode: boxes on a recorded frame, and the labelled
+                  frames marked on the scrubber.</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >标注模式：录像帧上画好的框，进度条上标出了已经标好的帧。</span
+                >
+              </figcaption>
+            </figure>
           </div>
-          <div>
-            <h3>Pick the video</h3>
-            <p>
-              The capture card, the PC's screen, or no video, and the recorded
-              size and frame rate (1080p60 down to 360p10) to keep files small.
-              Settings are saved, so a restart comes back the way you left it.
-            </p>
-          </div>
-          <div>
-            <h3>Sound and game settings</h3>
-            <p>
-              The capture card's sound goes into each video file as a second
-              track. The game's control settings (Splatoon 3 sensitivities,
-              motion controls, inverted axes) are saved with every session.
-            </p>
-          </div>
-          <div>
-            <h3>Know the disk is fine</h3>
-            <p>
-              Controller and video sizes, write rate, free disk space with the
-              hours left at the current rate, free memory, and dropped frames.
-            </p>
-          </div>
-          <div>
-            <h3>See the link health</h3>
-            <p>
-              Chips for the Pi connection, controller input and the time a
-              report spends in the proxy; the input rate and the Pi clock
-              offset, which should stay within a few milliseconds.
-            </p>
-          </div>
-          <div>
-            <h3>Watch the motion</h3>
-            <p>
-              A 3D Pro Controller that lights up every button and tilts its
-              sticks, stick positions, and a live five-second gyro chart with a
-              hover readout.
-            </p>
-          </div>
-          <div>
-            <h3>Replay actions</h3>
-            <p>
-              Play a session, a <code>controller.bin</code> or a model's
-              <code>.jsonl</code> of actions to the Switch through the Pi,
-              instead of the controller or mixed with it, to see what a model
-              would do.
-            </p>
+          <div class="pair">
+            <figure class="shot">
+              <div class="frame">
+                <img
+                  src="images/inkspector-overlay.webp"
+                  width="2880"
+                  height="1800"
+                  loading="lazy"
+                  alt="The Inkspector on a recorded job: the controller's buttons, sticks and turns drawn over the frame, the neighbouring frames in a strip and the labels table"
+                />
+              </div>
+              <figcaption>
+                <span data-lang="en"
+                  >The full overlay: the true input over the frame, its
+                  neighbours, and the labels table.</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >完整叠加层：真实输入画在帧上，旁边是前后的帧和标签表。</span
+                >
+              </figcaption>
+            </figure>
+            <figure class="shot">
+              <div class="frame">
+                <img
+                  src="images/vision.webp"
+                  width="2880"
+                  height="1800"
+                  loading="lazy"
+                  alt="Vision: the Salmon Run detector's boxes on a recorded frame, a golden egg, a Cohock and a Stinger, beside the detector's card with its mAP50 and a warning that it is still weak"
+                />
+              </div>
+              <figcaption id="vision">
+                <span data-lang="en"
+                  ><b>Vision</b> runs our Salmon Run detector (D-FINE-X, mAP50
+                  0.45: good on big Salmonids, weak on small ones) and a tracker
+                  over a segment, here on the CPU, and sends the boxes to
+                  labels.</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  ><b>视觉</b
+                  >应用在一段录像上跑我们的鲑鱼跑检测器（D-FINE-X，mAP50
+                  0.45：大的鲑鱼认得好，小的认得差）和跟踪器，这里是在 CPU
+                  上跑的，再把框送去标注。</span
+                >
+              </figcaption>
+            </figure>
           </div>
         </div>
+      </section>
 
-        <div class="splat">
-          <div class="head">
-            <h3>Splatoon mode</h3>
-            <p>
-              The default view tilts with how fast the controller turns and
-              springs back when it stops. Splatoon mode tracks the real pose
-              instead: the PC integrates the gyro on every report and uses
-              gravity from the accelerometer to keep the tilt honest. Stand the
-              controller on its side and the model stays there. Press
-              <strong>Y</strong> to flatten it again, as in the game. The
-              sensitivity slider scales the motion from a quarter to four times
-              the real angle.
-            </p>
+      <section class="band" id="cuttlefish">
+        <div class="wrap">
+          <div class="feature-grid">
+            <div class="words">
+              <p class="kicker">
+                <span data-lang="en">Cuttlefish</span
+                ><span data-lang="zh" lang="zh-Hans">鱼干司令.ai</span>
+              </p>
+              <h2>
+                <span data-lang="en">A coach that shows its work</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >一个把功课<wbr />摊开给你看的教练</span
+                >
+              </h2>
+              <p data-lang="en">
+                Ask about your play, a moment of a video or a whole stretch, and
+                Cuttlefish looks things up in its knowledge store and on the
+                web, cites what it used, folds its lookups under the answer and
+                says what the answer cost. Before it answers about a video it
+                writes down what it sees, which you can correct and ask again.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                问你的打法，问视频的某一刻或一整段，鱼干司令会去他的知识库和网上查，注明用了哪些出处，把查过的东西折叠在回答下面，并写明这次回答花了多少钱。回答视频相关的问题之前，他先写下自己看到了什么；看错了你可以改，再让他重新回答。
+              </p>
+              <p data-lang="en">
+                Reviews keep comments, drawings and danmaku on a video.
+                Translate turns Salmon Run jargon between English, Japanese and
+                Chinese. The Overfishing Pedia lists every term with its
+                official names in three languages, the players' slang, the game
+                data's fact cards and your own notes.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                点评可以在视频上留评论、画图和弹幕。翻译能把鲑鱼跑的黑话在英、日、中之间互译。乱获百科收了每一个术语：三种语言的官方名字、玩家的黑话、游戏数据卡，还有你自己的笔记。
+              </p>
+            </div>
+            <figure class="shot">
+              <div class="frame">
+                <img
+                  src="images/cuttlefish-chat.webp"
+                  width="1800"
+                  height="760"
+                  loading="lazy"
+                  alt="Cuttlefish answering how many Splattershot shots pop a Steelhead's bomb: nine at close range and ten at range, worked out from the game's data with two cited sources, a fold of what it looked up and the answer's cost, $0.036"
+                />
+              </div>
+              <figcaption>
+                <span data-lang="en"
+                  >A question answered from the game's data: the arithmetic, two
+                  cited sources, what it looked up, and what the answer
+                  cost.</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >一个从游戏数据里算出答案的问题：算式、两个出处、查过什么，以及这次回答花了多少钱。</span
+                >
+              </figcaption>
+            </figure>
+          </div>
+
+          <div class="pair">
+            <figure class="shot">
+              <div class="frame">
+                <img
+                  src="images/cuttlefish-pedia.webp"
+                  width="2880"
+                  height="1800"
+                  loading="lazy"
+                  alt="The Overfishing Pedia's entry for the Steelhead: its names in English, Japanese and Chinese and a fact card from the game's data, credited to Lean"
+                />
+              </div>
+              <figcaption>
+                <span data-lang="en"
+                  >The Steelhead in the Overfishing Pedia: its names in three
+                  languages and the game data's fact card, credited to
+                  Lean.</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >乱获百科里的炸弹鱼：三种语言的名字，和注明来自 Lean
+                  的游戏数据卡。</span
+                >
+              </figcaption>
+            </figure>
+            <div class="card views">
+              <h3>
+                <span data-lang="en">Four views</span
+                ><span data-lang="zh" lang="zh-Hans">四个视图</span>
+              </h3>
+              <dl>
+                <dt>
+                  <span data-lang="en">Reviews</span
+                  ><span data-lang="zh" lang="zh-Hans">点评</span>
+                </dt>
+                <dd>
+                  <span data-lang="en"
+                    >The chat, and videos with comments, drawings and danmaku at
+                    their moments.</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >对话，以及在视频的某一刻留下的评论、画图和弹幕。</span
+                  >
+                </dd>
+                <dt>
+                  <span data-lang="en">Translate</span
+                  ><span data-lang="zh" lang="zh-Hans">翻译</span>
+                </dt>
+                <dd>
+                  <span data-lang="en"
+                    >Jargon between English, Japanese and Chinese, each term
+                    with its official names.</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >英、日、中之间的黑话互译，每个术语都附上官方名字。</span
+                  >
+                </dd>
+                <dt>
+                  <span data-lang="en">Knowledge</span
+                  ><span data-lang="zh" lang="zh-Hans">知识库</span>
+                </dt>
+                <dd>
+                  <span data-lang="en"
+                    >Imports, search, a bank of deep questions and what the
+                    model spent each day.</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >导入、搜索、一个深度问题题库，以及模型每天花了多少钱。</span
+                  >
+                </dd>
+                <dt>
+                  <span data-lang="en">Pedia</span
+                  ><span data-lang="zh" lang="zh-Hans">百科</span>
+                </dt>
+                <dd>
+                  <span data-lang="en"
+                    >Every Salmon Run term, with slang, fact cards and your own
+                    notes.</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >每一个鲑鱼跑术语，连同黑话、数据卡和你自己的笔记。</span
+                  >
+                </dd>
+              </dl>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="predictor">
+        <div class="wrap">
+          <div class="feature-grid flip">
+            <div class="words">
+              <p class="kicker">
+                <span data-lang="en">Predictor</span
+                ><span data-lang="zh" lang="zh-Hans">预测</span>
+              </p>
+              <h2>
+                <span data-lang="en">Your hands, read off the picture</span
+                ><span data-lang="zh" lang="zh-Hans">从画面上读出你的操作</span>
+              </h2>
+              <p data-lang="en">
+                The Predictor shows what the inverse dynamics model (IDM) reads
+                off any video, a recording, a file or a YouTube range: the
+                buttons, sticks and camera turn it sees, drawn over the picture
+                against the truth, with F1 and correlation for each button and
+                axis.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                预测应用展示逆动力学模型（IDM）从任何视频里读出了什么，不管是录像、文件还是
+                YouTube
+                的一段：它看到的按键、摇杆和镜头转动画在画面上，和真值放在一起比，每个按键、每个轴都有
+                F1 和相关系数。
+              </p>
+              <p data-lang="en">
+                Online, a policy plays: on a video, or on the live capture,
+                where Let AgentZero play sends its actions to the Switch through
+                the Pi. Buttons can be blocked, presses held to a human rate,
+                and the moment you touch the controller it is yours until you
+                let go.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                在线模式下由策略来打：可以在视频上，也可以在实时画面上；“让
+                AgentZero 操作”会通过 Pi 把它的动作送到
+                Switch。可以禁用某些键，把按键频率限制在人的水平；你一碰手柄，控制权就是你的，直到你松手。
+              </p>
+              <span class="fact"
+                ><span data-lang="en"
+                  ><a href="notes.html#idm">IDM v4</a> is free to download</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  ><a href="notes.html#idm">IDM v4</a> 可以免费下载</span
+                ></span
+              >
+            </div>
+            <figure class="shot">
+              <div class="frame">
+                <img
+                  src="images/predictor.webp"
+                  width="2880"
+                  height="1800"
+                  loading="lazy"
+                  alt="The Predictor on a held-out recording: the IDM's predicted keys and sticks over the frame against the truth, mismatches edged in red, a timeline and the agreement per button"
+                />
+              </div>
+              <figcaption>
+                <span data-lang="en"
+                  >IDM v4 on a recording it never trained on: what it reads
+                  against the truth, mismatches edged in red.</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >IDM v4
+                  读一段它没训练过的录像：读出的操作和真值对照，对不上的地方描着红边。</span
+                >
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section class="band" id="pipeline">
+        <div class="wrap">
+          <div class="section-head">
+            <div>
+              <p class="kicker">
+                <span data-lang="en">Pipeline</span
+                ><span data-lang="zh" lang="zh-Hans">生产流水线</span>
+              </p>
+              <h2>
+                <span data-lang="en">Two GPUs, one queue, in plain view</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >两块 GPU，一个队列，<span class="nowrap"
+                    >一目了然</span
+                  ></span
+                >
+              </h2>
+            </div>
+            <div class="text">
+              <p data-lang="en">
+                Both machines side by side with their vitals, what runs on each
+                with its progress, ETA and loss curves, the queue in the order
+                you drag it into, results with their one-line conclusions, and
+                the disks' free space, with Pause and Start for each run. From
+                late September to early November it carried 464 experiments.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                两台机器并排，各自的状态都摆在眼前：每台上在跑什么，进度、预计完成时间和损失曲线，队列按你拖出来的顺序排，结果附一句话结论，磁盘还剩多少空间，每个任务都能暂停和开始。从九月底到十一月初，队列里先后排进过
+                464 个实验。
+              </p>
+            </div>
           </div>
           <figure class="shot">
-            <img
-              src="images/splatoon.webp"
-              alt="3D controller turned by Splatoon mode, with the sensitivity slider"
-              width="752"
-              height="510"
-              loading="lazy"
-            />
+            <div class="frame">
+              <img
+                src="images/pipeline.webp"
+                width="2880"
+                height="1800"
+                loading="lazy"
+                alt="The Pipeline on a demo queue: two machines side by side with GPU, CPU and memory tiles, a running experiment on each with its progress and loss curve"
+              />
+            </div>
             <figcaption>
-              The 3D view in Splatoon mode, sensitivity +2.
+              <span data-lang="en"
+                >Both machines on a demo queue made for this picture: their
+                vitals, and the experiment running on each with its progress and
+                loss curve.</span
+              ><span data-lang="zh" lang="zh-Hans"
+                >为这张图准备的演示队列：两台机器的状态，以及各自正在跑的实验和它的进度、损失曲线。</span
+              >
             </figcaption>
           </figure>
         </div>
       </section>
 
-      <section aria-labelledby="h-inkspector">
-        <div class="head">
-          <span class="eyebrow">The Inkspector</span>
-          <h2 id="h-inkspector">Check every frame's labels</h2>
-          <p>
-            The Inkspector lists the recorded sessions and steps through one
-            frame by frame, with the controller labels a model would learn from
-            drawn over the picture. It reads sessions with the same code as the
-            training side, so what it shows is what the model gets.
-          </p>
-        </div>
-
-        <figure class="shot">
-          <img
-            src="images/sessions.webp"
-            alt="Session list: start time, duration, segments, video, reports, game settings and delay of each session"
-            width="1600"
-            height="480"
-            loading="lazy"
-          />
-          <figcaption>
-            Every session with its video, sound, reports, game settings and the
-            video delay in use, with where it comes from.
-          </figcaption>
-        </figure>
-
-        <figure class="shot">
-          <img
-            src="images/inkspector.webp"
-            alt="Inkspector: a frame with the full input overlay, scrubber, labels table, neighbouring frames and session tiles"
-            width="1600"
-            height="1000"
-            loading="lazy"
-          />
-          <figcaption>
-            One segment: the frame with its labels, the labels of the frames
-            around it, the neighbouring frames, and the session's details.
-          </figcaption>
-        </figure>
-
-        <div class="features">
-          <div>
-            <h3>Step, play and jump</h3>
-            <p>
-              Space plays at 0.25× to 1× with the segment's sound, the arrows
-              step one frame (ten with Shift), R jumps to a random frame where a
-              button changes or the gyro turns, and G goes to a frame or time.
-              The URL keeps the place.
-            </p>
+      <section id="fits">
+        <div class="wrap">
+          <div class="section-head">
+            <div>
+              <p class="kicker">
+                <span data-lang="en">How it fits together</span
+                ><span data-lang="zh" lang="zh-Hans">它们怎么串起来</span>
+              </p>
+              <h2>
+                <span data-lang="en">From a press to a prediction</span
+                ><span data-lang="zh" lang="zh-Hans">从一次按键到一次预测</span>
+              </h2>
+            </div>
+            <div class="text">
+              <p data-lang="en">
+                The apps hand their work on: the Studio's recordings become the
+                Inkspector's labels, reviews and knowledge feed Cuttlefish,
+                detections go back to labels, the Pipeline trains on them, and
+                the Predictor's readings come back to the Inkspector beside the
+                truth.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                这些应用一棒接一棒：工作室的录像变成逐帧检查的标签，点评和知识喂给鱼干司令.ai，检测结果回到标注，生产流水线拿它们来训练，预测应用读出的结果再回到逐帧检查，和真值放在一起。
+              </p>
+            </div>
           </div>
-          <div>
-            <h3>Line up the delay</h3>
-            <p>
-              The game shows an input some 200 to 400 ms later. Each session's
-              delay comes from the calibration file: set by hand, measured from
-              the session, or the delay of its setup. Change it to check by eye,
-              and save it as the session's delay.
-            </p>
-          </div>
-          <div>
-            <h3>Compare predictions</h3>
-            <p>
-              Point it at a model's labels file and each cell shows the truth
-              over the prediction, with differences in red.
-            </p>
+          <div class="card flow-wrap" style="padding: 18px">
+            <div class="chart-scroll">
+              <svg
+                class="icon-line"
+                viewBox="0 0 1000 220"
+                role="img"
+                aria-label="How the apps hand their work on: the Studio's recordings go to the Inkspector, its labels to Cuttlefish, then Vision, the Pipeline and the Predictor, whose IDM predictions come back to the Inkspector"
+              >
+                <a href="#studio">
+                  <g class="node">
+                    <rect x="10.0" y="58" width="122" height="86" rx="12" />
+                    <use
+                      href="#app-studio"
+                      x="22.0"
+                      y="70"
+                      width="26"
+                      height="26"
+                    />
+                    <text x="22.0" y="118">
+                      <tspan data-lang="en">Studio</tspan>
+                      <tspan data-lang="zh">工作室</tspan>
+                    </text>
+                    <text class="step" x="22.0" y="134">
+                      <tspan data-lang="en">1 · CAPTURE</tspan>
+                      <tspan data-lang="zh">1 · 录制</tspan>
+                    </text>
+                  </g>
+                </a>
+                <path class="arrow" d="M138.0 101.0 H169.6" />
+                <path class="head" d="M173.6 101.0 l-8 -5 v10 z" />
+                <text class="hand" x="155.8" y="44" text-anchor="middle">
+                  <tspan data-lang="en">recordings</tspan>
+                  <tspan data-lang="zh">录像</tspan>
+                </text>
+                <a href="#inkspector">
+                  <g class="node">
+                    <rect x="181.6" y="58" width="122" height="86" rx="12" />
+                    <use
+                      href="#app-inkspector"
+                      x="193.6"
+                      y="70"
+                      width="26"
+                      height="26"
+                    />
+                    <text x="193.6" y="118">
+                      <tspan data-lang="en">Inkspector</tspan>
+                      <tspan data-lang="zh">逐帧检查</tspan>
+                    </text>
+                    <text class="step" x="193.6" y="134">
+                      <tspan data-lang="en">2 · LABEL</tspan>
+                      <tspan data-lang="zh">2 · 标注</tspan>
+                    </text>
+                  </g>
+                </a>
+                <path class="arrow" d="M309.6 101.0 H341.2" />
+                <path class="head" d="M345.2 101.0 l-8 -5 v10 z" />
+                <text class="hand" x="327.4" y="44" text-anchor="middle">
+                  <tspan data-lang="en">labels</tspan>
+                  <tspan data-lang="zh">标签</tspan>
+                </text>
+                <a href="#cuttlefish">
+                  <g class="node">
+                    <rect x="353.2" y="58" width="122" height="86" rx="12" />
+                    <use
+                      href="#app-cuttlefish"
+                      x="365.2"
+                      y="70"
+                      width="26"
+                      height="26"
+                    />
+                    <text x="365.2" y="118">
+                      <tspan data-lang="en">Cuttlefish</tspan>
+                      <tspan data-lang="zh">鱼干司令.ai</tspan>
+                    </text>
+                    <text class="step" x="365.2" y="134">
+                      <tspan data-lang="en">3 · REVIEW</tspan>
+                      <tspan data-lang="zh">3 · 点评</tspan>
+                    </text>
+                  </g>
+                </a>
+                <path class="arrow" d="M481.2 101.0 H512.8" />
+                <path class="head" d="M516.8 101.0 l-8 -5 v10 z" />
+                <text class="hand" x="499.0" y="44" text-anchor="middle">
+                  <tspan data-lang="en">reviews, knowledge</tspan>
+                  <tspan data-lang="zh">点评与知识</tspan>
+                </text>
+                <a href="#vision">
+                  <g class="node">
+                    <rect x="524.8" y="58" width="122" height="86" rx="12" />
+                    <use
+                      href="#app-vision"
+                      x="536.8"
+                      y="70"
+                      width="26"
+                      height="26"
+                    />
+                    <text x="536.8" y="118">
+                      <tspan data-lang="en">Vision</tspan>
+                      <tspan data-lang="zh">视觉</tspan>
+                    </text>
+                    <text class="step" x="536.8" y="134">
+                      <tspan data-lang="en">4 · DETECT</tspan>
+                      <tspan data-lang="zh">4 · 检测</tspan>
+                    </text>
+                  </g>
+                </a>
+                <path class="arrow" d="M652.8 101.0 H684.4" />
+                <path class="head" d="M688.4 101.0 l-8 -5 v10 z" />
+                <text class="hand" x="670.6" y="44" text-anchor="middle">
+                  <tspan data-lang="en">detections</tspan>
+                  <tspan data-lang="zh">检测结果</tspan>
+                </text>
+                <a href="#pipeline">
+                  <g class="node">
+                    <rect x="696.4" y="58" width="122" height="86" rx="12" />
+                    <use
+                      href="#app-pipeline"
+                      x="708.4"
+                      y="70"
+                      width="26"
+                      height="26"
+                    />
+                    <text x="708.4" y="118">
+                      <tspan data-lang="en">Pipeline</tspan>
+                      <tspan data-lang="zh">生产流水线</tspan>
+                    </text>
+                    <text class="step" x="708.4" y="134">
+                      <tspan data-lang="en">5 · TRAIN</tspan>
+                      <tspan data-lang="zh">5 · 训练</tspan>
+                    </text>
+                  </g>
+                </a>
+                <path class="arrow" d="M824.4 101.0 H856.0" />
+                <path class="head" d="M860.0 101.0 l-8 -5 v10 z" />
+                <text class="hand" x="842.2" y="44" text-anchor="middle">
+                  <tspan data-lang="en">checkpoints</tspan>
+                  <tspan data-lang="zh">模型检查点</tspan>
+                </text>
+                <a href="#predictor">
+                  <g class="node">
+                    <rect x="868.0" y="58" width="122" height="86" rx="12" />
+                    <use
+                      href="#app-predictor"
+                      x="880.0"
+                      y="70"
+                      width="26"
+                      height="26"
+                    />
+                    <text x="880.0" y="118">
+                      <tspan data-lang="en">Predictor</tspan>
+                      <tspan data-lang="zh">预测</tspan>
+                    </text>
+                    <text class="step" x="880.0" y="134">
+                      <tspan data-lang="en">6 · PREDICT</tspan>
+                      <tspan data-lang="zh">6 · 预测</tspan>
+                    </text>
+                  </g>
+                </a>
+                <path class="arrow back" d="M929.0 150 V188 H242.6 V158" />
+                <path class="head back" d="M242.6 150 l-5 8 h10 z" />
+                <text class="hand" x="585.8" y="208" text-anchor="middle">
+                  <tspan data-lang="en">
+                    IDM predictions, back to the Inkspector beside the truth
+                  </tspan>
+                  <tspan data-lang="zh">
+                    IDM 的预测回到逐帧检查，和真值放在一起
+                  </tspan>
+                </text>
+              </svg>
+            </div>
           </div>
         </div>
       </section>
 
-      <section aria-labelledby="h-session">
-        <div class="head">
-          <span class="eyebrow">On disk</span>
-          <h2 id="h-session">What one session looks like</h2>
-        </div>
-        <pre class="tree"><b>mk8-2026-09-24_21-48-23/</b>
-├── <b>controller.bin</b>   80-byte frames, one per controller report
-├── <b>video-01.mkv</b>     H.264 + Opus sound, until the first pause
-├── <b>video-02.mkv</b>     after resuming
-└── <b>session.json</b>     start/stop times, clock offset, dropped frames,
-                     video size and rate, each file's first-frame time,
-                     game settings</pre>
+      <section class="band hardware" id="hardware">
+        <div class="wrap">
+          <div class="section-head">
+            <div>
+              <p class="kicker">
+                <span data-lang="en">The hardware</span
+                ><span data-lang="zh" lang="zh-Hans">硬件</span>
+              </p>
+              <h2>
+                <span data-lang="en">Five pieces, three kinds of link</span
+                ><span data-lang="zh" lang="zh-Hans">五样东西，三种连接</span>
+              </h2>
+            </div>
+            <div class="text">
+              <p data-lang="en">
+                A Raspberry Pi sits between the controller and the console, and
+                the Switch sees an ordinary wired Pro Controller. The PC watches
+                the picture through a capture card and runs the lab.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                一块树莓派夹在手柄和主机之间，Switch 看到的是一只普通的有线 Pro
+                手柄。电脑通过采集卡看画面，同时运行实验室。
+              </p>
+            </div>
+          </div>
+          <div class="card">
+            <div class="scroll">
+              <svg
+                class="wiring"
+                viewBox="0 0 1080 592"
+                role="img"
+                aria-labelledby="wiring-title"
+              >
+                <title id="wiring-title">
+                  Pro Controller to Raspberry Pi over USB, Pi to Switch dock
+                  over USB, dock HDMI to Elgato 4K X, Elgato USB to Linux PC, Pi
+                  to PC over the network.
+                </title>
 
-        <div class="scroll">
-          <div
-            class="frame"
-            role="img"
-            aria-label="Frame layout: 8-byte timestamp, 1-byte size, 4-byte sequence, 2-byte forwarding time, 1 padding byte, 64-byte report"
-          >
-            <div class="f-ts">timestamp<small>u64 · Unix ms</small></div>
-            <div class="f-sz">n</div>
-            <div class="f-seq">seq<small>u32</small></div>
-            <div class="f-fwd">fwd<small>µs</small></div>
-            <div class="f-pad"></div>
-            <div class="f-data">
-              HID report<small
-                >64 bytes · 0x30 = buttons, sticks, 3 IMU samples</small
+                <!-- Cables first so devices sit on top -->
+                <!-- Controller -> Pi USB-A -->
+                <path
+                  class="cable usb"
+                  d="M205 182 C 260 182, 270 250, 318 250"
+                />
+                <path
+                  class="cable usb flow"
+                  d="M205 182 C 260 182, 270 250, 318 250"
+                />
+                <!-- Pi USB-C -> Switch dock USB -->
+                <path
+                  class="cable usb"
+                  d="M520 250 C 600 250, 610 170, 690 170"
+                />
+                <path
+                  class="cable usb flow"
+                  d="M520 250 C 600 250, 610 170, 690 170"
+                />
+                <!-- Dock HDMI -> Elgato -->
+                <path
+                  class="cable hdmi"
+                  d="M860 210 C 930 210, 950 330, 900 372"
+                />
+                <path
+                  class="cable hdmi flow"
+                  d="M860 210 C 930 210, 950 330, 900 372"
+                />
+                <!-- Elgato USB -> PC -->
+                <path
+                  class="cable usb"
+                  d="M780 420 C 700 420, 690 440, 612 440"
+                />
+                <path
+                  class="cable usb flow"
+                  d="M780 420 C 700 420, 690 440, 612 440"
+                />
+                <!-- Pi network -> PC -->
+                <path
+                  class="cable net"
+                  d="M420 318 C 420 360, 470 370, 470 392"
+                />
+                <path
+                  class="cable net flow"
+                  d="M420 318 C 420 360, 470 370, 470 392"
+                />
+
+                <!-- Pro Controller -->
+                <g transform="translate(40 110)">
+                  <path
+                    class="dark"
+                    d="M22 18 C 40 6, 128 6, 146 18 C 160 28, 168 56, 168 80 C 168 118, 160 148, 146 150 C 132 152, 124 128, 112 112 L 56 112 C 44 128, 36 152, 22 150 C 8 148, 0 118, 0 80 C 0 56, 8 28, 22 18 Z"
+                  />
+                  <path
+                    d="M8 76 C 10 40, 18 24, 30 18"
+                    stroke="var(--blue)"
+                    stroke-width="7"
+                    fill="none"
+                    stroke-linecap="round"
+                  />
+                  <path
+                    d="M160 76 C 158 40, 150 24, 138 18"
+                    stroke="var(--red)"
+                    stroke-width="7"
+                    fill="none"
+                    stroke-linecap="round"
+                  />
+                  <circle
+                    cx="44"
+                    cy="54"
+                    r="15"
+                    fill="var(--paper)"
+                    opacity="0.9"
+                  />
+                  <circle
+                    cx="104"
+                    cy="82"
+                    r="15"
+                    fill="var(--paper)"
+                    opacity="0.9"
+                  />
+                  <g fill="var(--paper)" opacity="0.9">
+                    <rect x="60" y="74" width="8" height="24" rx="2" />
+                    <rect x="52" y="82" width="24" height="8" rx="2" />
+                    <circle cx="126" cy="44" r="6" />
+                    <circle cx="138" cy="56" r="6" />
+                    <circle cx="114" cy="56" r="6" />
+                    <circle cx="126" cy="68" r="6" />
+                  </g>
+                  <text class="name" x="0" y="-40">Pro Controller</text>
+                  <text class="role" x="0" y="-22">
+                    <tspan data-lang="en">Nintendo, wired</tspan>
+                    <tspan data-lang="zh">任天堂，有线</tspan>
+                  </text>
+                  <text
+                    class="port"
+                    x="120"
+                    y="92"
+                    transform="translate(52 -36)"
+                  >
+                    USB-C
+                  </text>
+                </g>
+
+                <!-- Raspberry Pi 4B -->
+                <g transform="translate(318 190)">
+                  <rect
+                    x="0"
+                    y="0"
+                    width="202"
+                    height="128"
+                    rx="10"
+                    fill="var(--pcb)"
+                  />
+                  <rect
+                    x="70"
+                    y="36"
+                    width="54"
+                    height="54"
+                    rx="4"
+                    fill="#1b1d22"
+                  />
+                  <text
+                    x="97"
+                    y="68"
+                    text-anchor="middle"
+                    style="fill: #c9ced6; font: 500 10px var(--mono)"
+                  >
+                    BCM2711
+                  </text>
+                  <g fill="#d6d9de">
+                    <rect x="-8" y="48" width="22" height="30" rx="2" />
+                    <rect x="188" y="48" width="22" height="30" rx="2" />
+                  </g>
+                  <g fill="#f3c969" opacity="0.9">
+                    <rect x="14" y="8" width="170" height="10" rx="2" />
+                  </g>
+                  <text class="name" x="0" y="-40">Raspberry Pi 4B</text>
+                  <text class="role" x="0" y="-22">
+                    <tspan data-lang="en">
+                      procon-proxy · USB proxy + frame stream
+                    </tspan>
+                    <tspan data-lang="zh">
+                      procon-proxy · USB 代理 + 报告流
+                    </tspan>
+                  </text>
+                  <text class="port" x="-14" y="92" text-anchor="end">
+                    USB-A (host)
+                  </text>
+                  <text class="port" x="216" y="92">USB-C (gadget)</text>
+                </g>
+
+                <!-- Switch 2 in dock -->
+                <g transform="translate(690 108)">
+                  <rect
+                    class="dev"
+                    x="0"
+                    y="0"
+                    width="170"
+                    height="124"
+                    rx="12"
+                  />
+                  <rect
+                    x="18"
+                    y="-24"
+                    width="134"
+                    height="80"
+                    rx="8"
+                    class="dark"
+                  />
+                  <rect
+                    x="4"
+                    y="-24"
+                    width="16"
+                    height="80"
+                    rx="6"
+                    fill="var(--blue)"
+                  />
+                  <rect
+                    x="150"
+                    y="-24"
+                    width="16"
+                    height="80"
+                    rx="6"
+                    fill="var(--red)"
+                  />
+                  <rect
+                    x="30"
+                    y="-14"
+                    width="110"
+                    height="60"
+                    rx="3"
+                    fill="var(--paper)"
+                    opacity="0.25"
+                  />
+                  <text class="name" x="0" y="-52">Nintendo Switch 2</text>
+                  <text class="role" x="0" y="150">
+                    <tspan data-lang="en">in its dock</tspan>
+                    <tspan data-lang="zh">插在底座上</tspan>
+                  </text>
+                  <text class="port" x="10" y="84">USB-A</text>
+                  <text class="port" x="112" y="112">HDMI out</text>
+                </g>
+
+                <!-- Elgato 4K X -->
+                <g transform="translate(780 372)">
+                  <rect
+                    x="0"
+                    y="0"
+                    width="150"
+                    height="70"
+                    rx="14"
+                    class="dark"
+                  />
+                  <rect
+                    x="18"
+                    y="26"
+                    width="30"
+                    height="4"
+                    rx="2"
+                    fill="var(--paper)"
+                    opacity="0.6"
+                  />
+                  <text
+                    x="18"
+                    y="52"
+                    style="fill: var(--paper); font: 700 13px var(--display)"
+                  >
+                    4K X
+                  </text>
+                  <text class="name" x="0" y="100">Elgato 4K X</text>
+                  <text class="role" x="0" y="118">
+                    <tspan data-lang="en">HDMI capture · video and sound</tspan>
+                    <tspan data-lang="zh">HDMI 采集 · 画面和声音</tspan>
+                  </text>
+                  <text class="port" x="130" y="-10">HDMI in</text>
+                </g>
+
+                <!-- Linux PC -->
+                <g transform="translate(400 392)">
+                  <rect
+                    class="dev"
+                    x="0"
+                    y="0"
+                    width="212"
+                    height="112"
+                    rx="10"
+                  />
+                  <rect
+                    x="14"
+                    y="14"
+                    width="184"
+                    height="72"
+                    rx="4"
+                    class="dark"
+                  />
+                  <g transform="translate(26 26)">
+                    <rect
+                      x="0"
+                      y="0"
+                      width="76"
+                      height="46"
+                      rx="2"
+                      fill="var(--paper)"
+                      opacity="0.85"
+                    />
+                    <rect
+                      x="84"
+                      y="0"
+                      width="76"
+                      height="46"
+                      rx="2"
+                      fill="#1d2029"
+                    />
+                    <path
+                      d="M106 16 h32 a8 8 0 0 1 8 8 v2 a8 8 0 0 1 -8 8 h-32 a8 8 0 0 1 -8 -8 v-2 a8 8 0 0 1 8 -8z"
+                      fill="#3b3e45"
+                    />
+                  </g>
+                  <rect
+                    x="92"
+                    y="112"
+                    width="28"
+                    height="14"
+                    fill="var(--line)"
+                  />
+                  <rect
+                    x="66"
+                    y="126"
+                    width="80"
+                    height="8"
+                    rx="3"
+                    fill="var(--line)"
+                  />
+                  <text class="name" x="0" y="160">Linux PC</text>
+                  <text class="role" x="0" y="178">
+                    <tspan data-lang="en">
+                      grizzco-lab: dashboard, video, recording
+                    </tspan>
+                    <tspan data-lang="zh">
+                      grizzco-lab：仪表盘、视频、录制
+                    </tspan>
+                  </text>
+                </g>
+
+                <!-- Cable labels -->
+
+                <text class="port" x="934" y="300">1080p60</text>
+                <text class="port" x="650" y="416">USB 3</text>
+                <text class="port" x="482" y="352">
+                  Wi-Fi · TCP :7331, :7332
+                </text>
+                <text class="port" x="482" y="368">
+                  <tspan data-lang="en">frames out, replay in</tspan>
+                  <tspan data-lang="zh">送出报告，收回回放</tspan>
+                </text>
+
+                <!-- Browser / phone -->
+                <g transform="translate(96 430)">
+                  <rect
+                    x="0"
+                    y="0"
+                    width="48"
+                    height="84"
+                    rx="9"
+                    class="dark"
+                  />
+                  <rect
+                    x="5"
+                    y="10"
+                    width="38"
+                    height="62"
+                    rx="3"
+                    fill="var(--paper)"
+                    opacity="0.9"
+                  />
+                  <circle cx="24" cy="40" r="8" fill="var(--red)" />
+                  <text class="name" x="64" y="30">
+                    <tspan data-lang="en">Any browser</tspan>
+                    <tspan data-lang="zh">任意浏览器</tspan>
+                  </text>
+                  <text class="role" x="64" y="48">
+                    <tspan data-lang="en">dashboard on :8090</tspan>
+                    <tspan data-lang="zh">仪表盘在 :8090</tspan>
+                  </text>
+                  <text class="role" x="64" y="66">
+                    <tspan data-lang="en">phone layout included</tspan>
+                    <tspan data-lang="zh">也有手机版式</tspan>
+                  </text>
+                </g>
+                <path
+                  class="cable net"
+                  d="M308 462 C 350 462, 360 450, 400 450"
+                />
+                <path
+                  class="cable net flow"
+                  d="M308 462 C 350 462, 360 450, 400 450"
+                />
+              </svg>
+            </div>
+            <div class="legend" aria-hidden="true">
+              <span><i class="usb"></i>USB</span>
+              <span><i class="hdmi"></i>HDMI</span>
+              <span
+                ><i class="net"></i><span data-lang="en">Network</span
+                ><span data-lang="zh" lang="zh-Hans">网络</span></span
               >
             </div>
           </div>
-          <div class="bytes">
-            <span>0</span><span>8</span><span>9</span><span>13</span
-            ><span>15</span><span>16 → 80</span>
+          <div class="kit">
+            <div>
+              <span class="what"
+                ><span data-lang="en">input</span
+                ><span data-lang="zh" lang="zh-Hans">输入</span></span
+              >
+              <h3>
+                <span data-lang="en">Pro Controller</span
+                ><span data-lang="zh" lang="zh-Hans">Pro 手柄</span>
+              </h3>
+              <p data-lang="en">
+                Plugged into the Pi by USB instead of pairing with the console.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                用 USB 插在 Pi 上，不再和主机配对。
+              </p>
+            </div>
+            <div>
+              <span class="what"
+                ><span data-lang="en">proxy</span
+                ><span data-lang="zh" lang="zh-Hans">代理</span></span
+              >
+              <h3>
+                <span data-lang="en">Raspberry Pi 4</span
+                ><span data-lang="zh" lang="zh-Hans">树莓派 4</span>
+              </h3>
+              <p data-lang="en">
+                Its USB-C port is a Pro Controller to the Switch; it stamps
+                every report and streams it to the PC. Another Linux board with
+                a USB device port should work too.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                它的 USB-C 口对 Switch 来说就是一只 Pro
+                手柄；每个报告都打上时间戳送到电脑。换成别的带 USB 设备口的
+                Linux 板子，应该也行。
+              </p>
+            </div>
+            <div>
+              <span class="what"
+                ><span data-lang="en">console</span
+                ><span data-lang="zh" lang="zh-Hans">主机</span></span
+              >
+              <h3>Nintendo Switch 2</h3>
+              <p data-lang="en">
+                Docked, its HDMI going into the capture card.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">插在底座上，HDMI 接到采集卡。</p>
+            </div>
+            <div>
+              <span class="what"
+                ><span data-lang="en">capture</span
+                ><span data-lang="zh" lang="zh-Hans">采集</span></span
+              >
+              <h3>Elgato 4K X</h3>
+              <p data-lang="en">
+                A standard V4L2 device on Linux, read at 1080p and 60 fps, its
+                sound through PulseAudio.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                在 Linux 上是标准的 V4L2 设备，按 1080p、60 帧读取，声音走
+                PulseAudio。
+              </p>
+            </div>
+            <div>
+              <span class="what"
+                ><span data-lang="en">control</span
+                ><span data-lang="zh" lang="zh-Hans">主控</span></span
+              >
+              <h3>
+                <span data-lang="en">Linux PC</span
+                ><span data-lang="zh" lang="zh-Hans">Linux 电脑</span>
+              </h3>
+              <p data-lang="en">
+                Runs the lab: capture, encoding, the recordings and the page. It
+                also builds the proxy for the Pi.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                运行实验室：采集、编码、录像和页面，也负责给 Pi 编译代理。
+              </p>
+            </div>
           </div>
         </div>
-        <p class="note">
-          To line things up: video frames come at a constant rate, so frame
-          <em>n</em> of a file was captured at its
-          <code>start_unix_ms</code> plus <em>n</em> /
-          <code>video.fps</code> seconds. A controller frame's time on the PC is
-          its proxy timestamp plus <code>proxy.clock_offset_ms</code>. The game
-          adds its own delay from input to picture on top, so the frame at video
-          time <em>t</em> shows the input from <em>t</em> −
-          <code>video_delay_ms</code>. <code>fwd</code> is how long the report
-          took from the controller to the Switch.
-        </p>
       </section>
 
-      <section aria-labelledby="h-run">
-        <div class="head">
-          <span class="eyebrow">Running it</span>
-          <h2 id="h-run">Two commands, both on the PC</h2>
+      <section id="console">
+        <div class="wrap">
+          <div class="section-head">
+            <div>
+              <p class="kicker">
+                <span data-lang="en">The software console</span
+                ><span data-lang="zh" lang="zh-Hans">模拟器</span>
+              </p>
+              <h2>
+                <span data-lang="en">The real game, with its state in hand</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >真的游戏，状态也拿在手里</span
+                >
+              </h2>
+            </div>
+            <div class="text">
+              <p data-lang="en">
+                A software console can stand in for the Switch, offline. Its
+                picture reaches the lab through a Unix socket and the controller
+                goes in through a virtual pad and a gyro server, so the Studio
+                records it like any console. The lab also reads the game's state
+                from its memory, one row for every presented frame: every
+                Salmonid's place, HP and state, the eggs, the attacks, and who
+                holds the ink. That is what the hand-written bot plays from.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                模拟器可以离线代替 Switch。它的画面通过 Unix
+                套接字送进实验室，手柄输入经由一个虚拟手柄和一个陀螺仪服务器送进去，所以工作室录它就像录任何一台主机。实验室还从它的内存里读出游戏状态，每呈现一帧一行：每条鲑鱼的位置、血量和状态，金鲑鱼卵，各种攻击，以及哪里是谁的墨。手写的
+                bot 就是靠这些来打的。
+              </p>
+            </div>
+          </div>
+          <ul class="points" style="margin-top: 0">
+            <li>
+              <h3>
+                <span data-lang="en">A window with nothing in the way</span
+                ><span data-lang="zh" lang="zh-Hans">中间什么都不隔的窗口</span>
+              </h3>
+              <p data-lang="en">
+                Open window shows the console's picture on the desktop straight
+                from its socket, the newest frame only, scaled by the GPU.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                “打开窗口”直接从套接字取画面显示在桌面上，只取最新的一帧，由 GPU
+                缩放。
+              </p>
+              <span class="fact"
+                ><span data-lang="en"
+                  >15.3 ms to the screen, against ffplay's 33.7</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >15.3 毫秒上屏，ffplay 要 33.7 毫秒</span
+                ></span
+              >
+            </li>
+            <li>
+              <h3>
+                <span data-lang="en">Two to four consoles in one picture</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >两到四个模拟器，拼成一张画面</span
+                >
+              </h3>
+              <p data-lang="en">
+                A mosaic puts every player's picture side by side or in a grid,
+                and two bots once played a job together and cleared two waves.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                拼图工具把每个玩家的画面并排或按田字格拼起来；两个 bot
+                曾经一起打了一局，过了两波。
+              </p>
+            </li>
+            <li>
+              <h3>
+                <span data-lang="en">A bot written by hand</span
+                ><span data-lang="zh" lang="zh-Hans">一个手写的 bot</span>
+              </h3>
+              <p data-lang="en">
+                It reads the rows, foresees what will hit where, weighs every
+                move five seconds ahead and plays the pad. At the lowest hazard
+                it clears wave 1 in about nine jobs of ten; the
+                <a href="notes.html#a-bot">field notes</a> have the rest.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                它读状态行，预见什么会在哪里打过来，把每个动作往后推演五秒，再去按手柄。在最低危险度下，它大约九成的打工能过第一波；其余的见<a
+                  href="notes.html#a-bot"
+                  >实验手记</a
+                >。
+              </p>
+            </li>
+          </ul>
         </div>
-        <pre
-          class="cmd"
-        ><span class="c"># Cross-compile procon-proxy, copy it with proxy.toml to the Pi, restart it</span>
-./scripts/deploy.sh pi4
-
-<span class="c"># Start Grizzco Lab, then open http://&lt;pc&gt;:8090 for the Studio and Inkspector</span>
-./scripts/run.sh</pre>
       </section>
 
-      <footer>
-        procon-rs · Rust, warp, ffmpeg · Raspberry Pi 4B + Linux PC
-      </footer>
+      <section class="band" id="themes">
+        <div class="wrap">
+          <div class="section-head">
+            <div>
+              <p class="kicker">
+                <span data-lang="en">Themes and languages</span
+                ><span data-lang="zh" lang="zh-Hans">主题和语言</span>
+              </p>
+              <h2>
+                <span data-lang="en">Make it yours</span
+                ><span data-lang="zh" lang="zh-Hans">按你的喜好来</span>
+              </h2>
+            </div>
+            <div class="text">
+              <p data-lang="en">
+                Four themes, a phone layout, the apps in a rail or a top bar,
+                and English or Simplified Chinese in the shell, Cuttlefish and
+                the Pipeline. The guide, How it fits together, opens on a first
+                visit.
+              </p>
+              <p data-lang="zh" lang="zh-Hans">
+                四套主题，手机版式，应用放在侧栏或顶栏，外壳、鱼干司令.ai
+                和生产流水线都有英文和简体中文。第一次打开时会弹出“它们怎么串起来”的导览。
+              </p>
+            </div>
+          </div>
+          <div class="themes">
+            <figure>
+              <div class="frame">
+                <img
+                  src="images/theme-studio.webp"
+                  width="1440"
+                  height="900"
+                  loading="lazy"
+                  alt="The Studio in the Studio theme"
+                />
+              </div>
+              <figcaption>
+                <span data-lang="en">Studio</span
+                ><span data-lang="zh" lang="zh-Hans">工作室</span>
+              </figcaption>
+            </figure>
+            <figure>
+              <div class="frame">
+                <img
+                  src="images/theme-joy.webp"
+                  width="1440"
+                  height="1178"
+                  loading="lazy"
+                  alt="The Studio in the Joy theme"
+                />
+              </div>
+              <figcaption>
+                <span data-lang="en">Joy</span
+                ><span data-lang="zh" lang="zh-Hans">缤纷</span>
+              </figcaption>
+            </figure>
+            <figure>
+              <div class="frame">
+                <img
+                  src="images/theme-telemetry.webp"
+                  width="1440"
+                  height="900"
+                  loading="lazy"
+                  alt="The Studio in the Telemetry theme"
+                />
+              </div>
+              <figcaption>
+                <span data-lang="en">Telemetry</span
+                ><span data-lang="zh" lang="zh-Hans">遥测</span>
+              </figcaption>
+            </figure>
+            <figure>
+              <div class="frame">
+                <img
+                  src="images/theme-salmon.webp"
+                  width="1440"
+                  height="900"
+                  loading="lazy"
+                  alt="The Studio in the Salmon Run theme"
+                />
+              </div>
+              <figcaption>
+                <span data-lang="en">Salmon Run</span
+                ><span data-lang="zh" lang="zh-Hans">鲑鱼跑</span>
+              </figcaption>
+            </figure>
+          </div>
+          <div class="theme-more">
+            <figure class="shot">
+              <div class="frame">
+                <img
+                  src="images/studio-zh.webp"
+                  width="1440"
+                  height="900"
+                  loading="lazy"
+                  alt="The Studio in Simplified Chinese, Salmon Run theme"
+                />
+              </div>
+              <figcaption>
+                <span data-lang="en"
+                  >The same Studio in Simplified Chinese.</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >同一个工作室，简体中文界面。</span
+                >
+              </figcaption>
+            </figure>
+            <div class="phones">
+              <div class="frame">
+                <img
+                  src="images/phone-salmon.webp"
+                  width="780"
+                  height="1688"
+                  loading="lazy"
+                  alt="The Studio on a phone, Salmon Run theme"
+                />
+              </div>
+              <div class="frame">
+                <img
+                  src="images/phone-joy.webp"
+                  width="780"
+                  height="1688"
+                  loading="lazy"
+                  alt="The Studio on a phone, Joy theme"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="notes">
+        <div class="wrap cta">
+          <div>
+            <p class="kicker">
+              <span data-lang="en">Field notes</span
+              ><span data-lang="zh" lang="zh-Hans">实验手记</span>
+            </p>
+            <h2>
+              <span data-lang="en">What worked, and what did not</span
+              ><span data-lang="zh" lang="zh-Hans">哪些成了，哪些没成</span>
+            </h2>
+            <p data-lang="en" style="margin-top: 16px; color: var(--ink-2)">
+              Two months of approaches in Grizzco Lab and in AgentZero, its
+              machine-learning side, each with what we measured. The short of
+              it:
+            </p>
+            <p
+              data-lang="zh"
+              lang="zh-Hans"
+              style="margin-top: 16px; color: var(--ink-2)"
+            >
+              两个月里，在熊商会实验室和负责机器学习的 AgentZero
+              里试过的做法，每一种都附上实测的结果。简单说就是：
+            </p>
+            <div class="actions">
+              <a class="button primary" href="notes.html"
+                ><span data-lang="en">Read the field notes</span
+                ><span data-lang="zh" lang="zh-Hans">读实验手记</span></a
+              >
+              <a class="button" href="story.html"
+                ><span data-lang="en">Read the story</span
+                ><span data-lang="zh" lang="zh-Hans">读打工日志</span></a
+              >
+            </div>
+          </div>
+          <ul>
+            <li>
+              <span class="verdict ok"
+                ><span data-lang="en">Worked</span
+                ><span data-lang="zh" lang="zh-Hans">成了</span></span
+              ><span data-lang="en"
+                >The IDM reads our controller off the picture: camera turn r
+                0.84, swimming F1 0.92.</span
+              ><span data-lang="zh" lang="zh-Hans"
+                >IDM 能从画面上读出我们的手柄操作：镜头转动 r 0.84，游泳 F1
+                0.92。</span
+              >
+            </li>
+            <li>
+              <span class="verdict ok"
+                ><span data-lang="en">Worked</span
+                ><span data-lang="zh" lang="zh-Hans">成了</span></span
+              ><span data-lang="en"
+                >A hand-written bot clears wave 1 in about nine jobs of ten at
+                the lowest hazard.</span
+              ><span data-lang="zh" lang="zh-Hans"
+                >手写 bot 在最低危险度下，大约九成的打工能过第一波。</span
+              >
+            </li>
+            <li>
+              <span class="verdict no"
+                ><span data-lang="en">Did not work</span
+                ><span data-lang="zh" lang="zh-Hans">没成</span></span
+              ><span data-lang="en"
+                >No policy we trained has learned to play: 2,165 jobs, no egg of
+                its own.</span
+              ><span data-lang="zh" lang="zh-Hans"
+                >我们训练的策略，没有一个学会了打工：2,165
+                局里，自己没交过一个蛋。</span
+              >
+            </li>
+            <li>
+              <span class="verdict no"
+                ><span data-lang="en">Did not work</span
+                ><span data-lang="zh" lang="zh-Hans">没成</span></span
+              ><span data-lang="en"
+                >At hazard 100% the bot never cleared wave 1 in 6,661
+                jobs.</span
+              ><span data-lang="zh" lang="zh-Hans"
+                >在危险度 100% 下，bot 打了 6,661 局，一次也没过第一波。</span
+              >
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="band" id="run">
+        <div class="wrap cta">
+          <div>
+            <p class="kicker">
+              <span data-lang="en">Run your own</span
+              ><span data-lang="zh" lang="zh-Hans">自己搭一个</span>
+            </p>
+            <h2>
+              <span data-lang="en">Built from source, for your own network</span
+              ><span data-lang="zh" lang="zh-Hans"
+                >从源码构建，只给自己的网络用</span
+              >
+            </h2>
+          </div>
+          <div>
+            <p data-lang="en" style="color: var(--ink-2)">
+              There is no installer. You build the lab on a Linux PC with a
+              capture card and the proxy for a Raspberry Pi 4, then open the
+              page in any browser at home. It has no login, so keep it on your
+              own network, and Cuttlefish answers with your own Anthropic API
+              key. CONTRIBUTING.md has the requirements, the quick start and
+              every setting; the manual has every panel.
+            </p>
+            <p data-lang="zh" lang="zh-Hans" style="color: var(--ink-2)">
+              没有安装包。实验室在一台装了采集卡的 Linux
+              电脑上从源码构建，代理编译给树莓派
+              4，然后在家里任何浏览器里打开页面。它没有登录，所以只放在你自己的网络里；鱼干司令用的是你自己的
+              Anthropic API 密钥。需要什么、怎么快速上手、每一项设置，都在
+              CONTRIBUTING.md 里；每个面板的用法在使用手册里（两份都是英文）。
+            </p>
+            <div class="actions">
+              <a
+                class="button primary"
+                href="https://github.com/Grizzco-Lab/procon-rs/blob/main/CONTRIBUTING.md#run-your-own-lab"
+                ><span data-lang="en">Run your own lab</span
+                ><span data-lang="zh" lang="zh-Hans">自己搭一个</span></a
+              >
+              <a
+                class="button"
+                href="https://github.com/Grizzco-Lab/procon-rs/blob/main/doc/manual.md"
+                ><span data-lang="en">The manual</span
+                ><span data-lang="zh" lang="zh-Hans">使用手册</span></a
+              >
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
+
+    <footer class="foot">
+      <div class="wrap foot-row">
+        <div>
+          <p data-lang="en">
+            Grizzco Lab is a personal project, not affiliated with Nintendo.
+            Splatoon and Salmon Run are Nintendo's. Weapon and special names and
+            pictures, and the game data's fact cards, come from Lean's Splatoon
+            3 datamine.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            熊商会实验室是个人项目，与任天堂无关。斯普拉遁和鲑鱼跑归任天堂所有。武器和大招的名字与图片，以及游戏数据卡，来自
+            Lean 的斯普拉遁 3 数据挖掘。
+          </p>
+        </div>
+        <nav aria-label="More">
+          <a href="notes.html"
+            ><span data-lang="en">Field notes</span
+            ><span data-lang="zh" lang="zh-Hans">实验手记</span></a
+          >
+          <a href="story.html"
+            ><span data-lang="en">Story</span
+            ><span data-lang="zh" lang="zh-Hans">打工日志</span></a
+          >
+          <a href="https://github.com/Grizzco-Lab/procon-rs">GitHub</a>
+          <a href="https://cjr.host/download/grizzco-lab/idm/"
+            ><span data-lang="en">IDM download</span
+            ><span data-lang="zh" lang="zh-Hans">下载 IDM</span></a
+          >
+        </nav>
+      </div>
+    </footer>
   </body>
 </html>

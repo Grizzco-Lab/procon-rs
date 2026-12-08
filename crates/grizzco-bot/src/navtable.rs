@@ -1,5 +1,5 @@
 //! The game's own way for what walks after the feet, from its navigation data: the stage's Havok navmesh and its NavTables,
-//! one per tide (Codex's reading of the game's code, 11-07; S there unless said).
+//! one per tide (as the external analysis described it, 11-07; S there unless said).
 //!
 //! A lesser Salmonid (Chum, Cohock, Smallfry: `IsUseNavTableCharacter`) walks by the tide's table: the face it stands on and the
 //! face its goal stands on give a prefix of at most [`TABLE_POINTS`] points (its first left out where the second is straight on),

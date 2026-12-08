@@ -22,8 +22,8 @@ The README's "Studio" and "Recordings" sections explain each setting.
 5. **Game settings.** Motion controls on, motion sensitivity **4.5**, stick
    sensitivity **5**, no inversion, matching Splatoon 3's options. They are
    saved into each session's `session.json` and cannot change while recording.
-6. **Path prefix.** "Save to" is the Dataset folder:
-   `/home/cjr/DropboxRemote/SalmonRun/Dataset/`. "Next session" shows the
+6. **Path prefix.** "Save to" is the dataset folder (for example a synced
+   `Dataset/` folder). "Next session" shows the
    folder the next Record creates.
 7. **Disk space.** The Data panel's disk meter, and once recording, its rate
    per hour and "Room for about …". Keep tens of GB free, and let Dropbox
@@ -72,7 +72,7 @@ list across restarts.
 1. Open the new session in the **Inkspector**: the video plays, the input
    overlay moves with the picture, the sound plays.
 2. **Calibration**: measure the new sessions' video delay in AgentZero,
-   `uv run agentzero-calibrate --all /home/cjr/DropboxRemote/SalmonRun/Dataset`
+   `uv run agentzero-calibrate --all <the dataset folder>`
    (writes `calibration.json`; set a delay by hand in the Inkspector where the
    estimate has low confidence).
 3. **Refresh the IDM data**: run AgentZero's refresh command (splits,

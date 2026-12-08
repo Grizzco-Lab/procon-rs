@@ -8,7 +8,7 @@
 //!
 //! With nothing due, the time goes to the ground: the plan's other task is paint, the bare ground the map shows, by what it
 //! is worth, as far off as the time to the next boss allows (no standing idle while ground is bare), the feet back
-//! with ink when it comes. Boss arrivals are the seed's for a first wave (R: Codex's reading of the scheduler, 53 of 53 in
+//! with ink when it comes. Boss arrivals are the seed's for a first wave (R: the external analysis of the scheduler, 53 of 53 in
 //! ten jobs) and the fixed anchors for the others, how many a local table's, read at run time.
 //!
 //! Constants are marked as in [`crate::tactics`]: F fitted on rows, R read, G a guess.
@@ -199,7 +199,7 @@ fn xorshift(state: [u32; 4]) -> ([u32; 4], u32) {
 }
 
 /// The frames from GO of a wave's boss opportunities, from its seed words, the wave's `WaveChangeNum` and `RareAppearNum`
-/// (R: Codex's reading of the scheduler; 53 of 53 bosses in ten jobs within a frame). Each is a chance of a boss, not a
+/// (R: the external analysis of the scheduler; 53 of 53 bosses in ten jobs within a frame). Each is a chance of a boss, not a
 /// sure one, and says nothing of its kind
 pub fn boss_schedule(seed: [u32; 4], change: u32, rare: u32) -> Vec<u32> {
     if change < 2 || rare < change {

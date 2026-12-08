@@ -265,7 +265,7 @@ pub fn flight_frames(along: f32) -> f32 {
 /// A shot's speed along its line while it flies straight, units a frame (F: the game's asset says 2.266, what
 /// was measured is what is used)
 const SHOT_SPEED: f32 = 2.31;
-/// The game's laws of a shot once it stops going straight (S, Codex's reading of `BulletSimple`, against [`FALL`]
+/// The game's laws of a shot once it stops going straight (S, the external analysis of the shot, against [`FALL`]
 /// within 0.05 at elevation 5 for its 20 frames): Brake's cap on the speed, its keep and gravity a frame, what
 /// ends it, then Free's keep and gravity
 const BRAKE_CAP: f32 = 1.493;
