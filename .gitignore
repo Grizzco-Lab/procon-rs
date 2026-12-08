@@ -2,9 +2,10 @@
 /recordings
 *.state.json
 
-# Claude Code: personal settings and agents' temporary worktrees
+# Claude Code: personal settings, a machine's own notes and agents' temporary worktrees
 /.claude/settings.local.json
 /.claude/worktrees/
+/CLAUDE.local.md
 
 # Cuttlefish data folders (documents, index, models) if kept in the tree
 /cuttlefish-data
@@ -14,3 +15,9 @@
 
 # Stills of the story's scenes (node doc/story/render.mjs --at ...)
 /doc/story/stills/
+
+# Python scripts of tools/
+__pycache__/
+
+# The lab's own settings: config.example.toml is the template
+/config.toml

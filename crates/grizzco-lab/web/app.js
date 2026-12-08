@@ -504,6 +504,7 @@ let screenLent = false;
 function lendScreen(host) {
   screenLent = Boolean(host);
   const place = host ?? studioScreenHome;
+  tellPreview();
   if (studioScreen.parentElement === place) return;
   // At home it follows the panel's head
   if (host) host.prepend(studioScreen);
@@ -513,6 +514,72 @@ function lendScreen(host) {
 /** The live preview is on screen: in the Studio, or lent */
 const previewShown = () =>
   (root.dataset.app === "studio" || screenLent) && !document.hidden;
+
+// The lab reads a software console's picture only while someone needs it, so
+// it hears whether this page shows the preview, and a viewer's frames start
+// when it does. It encodes the picture as large as the largest page shows it,
+// so it hears that too.
+let previewSocket = null;
+let previewTold = null;
+/** The picture's height on this screen in device pixels, `null` until laid out */
+let previewPixels = null;
+/** The screen's box in CSS pixels, the last time it was on the page */
+let screenBox = null;
+let previewSizeTimer = 0;
+/** How long a size must rest before it is told: a dragged window has many */
+const PREVIEW_SIZE_REST_MS = 250;
+
+function tellPreview() {
+  if (previewSocket?.readyState !== WebSocket.OPEN) return;
+  const preview = previewShown();
+  // Shown for the first time: its size comes with the next layout, and without
+  // one the lab would make it as large as it goes first
+  if (preview && previewPixels === null) return;
+  const said = JSON.stringify({ preview, height: previewPixels ?? undefined });
+  if (said === previewTold) return;
+  previewTold = said;
+  previewSocket.send(said);
+}
+window.addEventListener("app-route", tellPreview);
+document.addEventListener("visibilitychange", tellPreview);
+
+/** Measure the picture again: the first size at once, the rest once they rest */
+function notePreviewSize() {
+  // The picture is 16:9 within the screen's box, as `object-fit` keeps it
+  const pixels = Math.ceil(
+    Math.min(screenBox.height, (screenBox.width * 9) / 16) * devicePixelRatio,
+  );
+  clearTimeout(previewSizeTimer);
+  previewSizeTimer = setTimeout(
+    () => {
+      previewPixels = pixels;
+      tellPreview();
+    },
+    previewPixels === null ? 0 : PREVIEW_SIZE_REST_MS,
+  );
+}
+
+// On the screen, not the video, which is hidden while nothing is live
+new ResizeObserver(([entry]) => {
+  const { width, height } = entry.contentRect;
+  // Hidden with its app: this says nothing of where it shows
+  if (!width || !height) return;
+  screenBox = { width, height };
+  notePreviewSize();
+}).observe(studioScreen);
+
+/** A window dragged to another monitor keeps its CSS size, not its pixels */
+function watchPixelRatio() {
+  matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener(
+    "change",
+    () => {
+      if (screenBox) notePreviewSize();
+      watchPixelRatio();
+    },
+    { once: true },
+  );
+}
+watchPixelRatio();
 
 // ------------------------------------------------------------- app order
 
@@ -1234,7 +1301,20 @@ const player = {
   /** Time from the capture card delivering a frame to the server reading it, ms */
   captureMs: null,
   shownAt: 0,
+  /** Appended fragments not yet on screen: where each ends, when it arrived */
+  fragments: [],
+  /** When the fragment being appended arrived */
+  appending: null,
+  /** The last frames' times from arrival to display, ms */
+  inPage: [],
 };
+
+/** Frames the page's own time is the median of: a second at the preview's rate */
+const IN_PAGE_FRAMES = 60;
+/** Longer than this in the page is a clock that does not fit, not a frame */
+const MAX_IN_PAGE_MS = 10000;
+/** When each fragment came off the socket */
+const fragmentArrived = new WeakMap();
 
 /**
  * Stay a frame or two behind the newest frame: play a little faster while
@@ -1261,12 +1341,49 @@ function keepLive(now) {
   }
   const lagMs = player.lag * 1000;
   const captureMs = player.captureMs ?? 0;
-  note.textContent = `Preview +${Math.round(captureMs + player.encodeMs + lagMs)} ms`;
+  const pageMs = frameInPageMs();
+  note.textContent = `Preview +${Math.round(captureMs + player.encodeMs + (pageMs ?? lagMs))} ms`;
   note.title =
     `Capture ${captureMs.toFixed(0)} ms + encoding ${player.encodeMs.toFixed(0)} ms + ` +
-    `player buffer ${lagMs.toFixed(0)} ms. Not counted: the capture card itself and ` +
-    `HDMI before it, and the network (well under a millisecond on a LAN).`;
+    (pageMs === null
+      ? `player buffer ${lagMs.toFixed(0)} ms. `
+      : `in this page ${pageMs.toFixed(0)} ms, from a frame's arrival to its turn on ` +
+        `screen, its median over the last ${player.inPage.length} frames (of it, player ` +
+        `buffer ${lagMs.toFixed(0)} ms). `) +
+    `Not counted: the capture card itself and HDMI before it, the network (well ` +
+    `under a millisecond on a LAN) and the screen.`;
 }
+
+/** The median of the frames' last times from arrival to display, `null` without any */
+function frameInPageMs() {
+  if (!player.inPage.length) return null;
+  const sorted = player.inPage.toSorted((a, b) => a - b);
+  return sorted[sorted.length >> 1];
+}
+
+/**
+ * Time each frame in this page, in whatever browser it is: from its fragment's
+ * arrival to the time the browser gives it on screen. A fragment holds one
+ * frame, so the first one ending past a frame's time is its own.
+ */
+function timeFramesInPage() {
+  if (!("requestVideoFrameCallback" in HTMLVideoElement.prototype)) return;
+  const shown = (_, frame) => {
+    const fragments = player.fragments;
+    while (fragments.length && fragments[0].end <= frame.mediaTime + 1e-3)
+      fragments.shift();
+    if (fragments.length) {
+      // Safari's expectedDisplayTime counts from elsewhere than the page's
+      // clock: such a time says nothing, and the note falls back to the lag
+      const inPage = frame.expectedDisplayTime - fragments[0].arrived;
+      if (inPage >= 0 && inPage < MAX_IN_PAGE_MS) player.inPage.push(inPage);
+      if (player.inPage.length > IN_PAGE_FRAMES) player.inPage.shift();
+    }
+    player.el.requestVideoFrameCallback(shown);
+  };
+  player.el.requestVideoFrameCallback(shown);
+}
+timeFramesInPage();
 
 /** Codec string from the init segment's avcC box, e.g. "avc1.64002a" */
 function avcCodec(init) {
@@ -1298,6 +1415,9 @@ function startPlayer(init) {
   player.source = source;
   player.buffer = null;
   player.queue = [init];
+  player.fragments = [];
+  player.inPage = [];
+  player.appending = null;
   player.el.disableRemotePlayback = true;
   player.el.src = URL.createObjectURL(source);
   source.addEventListener("sourceopen", () => {
@@ -1306,9 +1426,25 @@ function startPlayer(init) {
     player.buffer = source.addSourceBuffer(
       `video/mp4; codecs="${avcCodec(init)}"`,
     );
-    player.buffer.addEventListener("updateend", pump);
+    player.buffer.addEventListener("updateend", () => {
+      noteFragment();
+      pump();
+    });
     pump();
   });
+}
+
+/** The fragment just appended: where it ends in the video, for `timeFramesInPage` */
+function noteFragment() {
+  const ranges = player.el.buffered;
+  if (player.appending === null || !ranges.length) return;
+  player.fragments.push({
+    end: ranges.end(ranges.length - 1),
+    arrived: player.appending,
+  });
+  // A paused player shows no frames to clear them
+  if (player.fragments.length > IN_PAGE_FRAMES * 4) player.fragments.shift();
+  player.appending = null;
 }
 
 /** Append the next fragment, keep playback at the live edge, drop old video */
@@ -1339,7 +1475,11 @@ function pump() {
       return;
     }
   }
-  if (player.queue.length) buffer.appendBuffer(player.queue.shift());
+  if (player.queue.length) {
+    const fragment = player.queue.shift();
+    player.appending = fragmentArrived.get(fragment) ?? null;
+    buffer.appendBuffer(fragment);
+  }
 }
 
 function onPreviewChunk(data) {
@@ -1355,6 +1495,7 @@ function onPreviewChunk(data) {
     return;
   }
   if (!player.source) return;
+  fragmentArrived.set(bytes, performance.now());
   player.queue.push(bytes);
   // Far behind (a hidden tab, say): the server resyncs at a keyframe anyway
   if (player.queue.length > 120)
@@ -1520,6 +1661,8 @@ function renderCaptureChip(status = shownVideo) {
   });
   const recording = capture.recording;
   const recorded = recording ? recording.corrupted + recording.dropped : 0;
+  // A software console is read like a capture card, and named as itself
+  const source = status.input?.startsWith("frames:") ? "console" : "capture";
   const losing =
     capture.last_loss_ms != null &&
     Date.now() - capture.last_loss_ms < CAPTURE_LOSS_MS;
@@ -1532,10 +1675,10 @@ function renderCaptureChip(status = shownVideo) {
     "s-capture-chip",
     recorded > 0 || losing ? "warning" : "good",
     recorded > 0
-      ? t("chip.capture.lost", { n: number(recorded) })
-      : t("chip.capture.ok"),
+      ? t(`chip.${source}.lost`, { n: number(recorded) })
+      : t(`chip.${source}.ok`),
     [
-      t("chip.capture.title", { input: status.input ?? "" }),
+      t(`chip.${source}.title`, { input: status.input ?? "" }),
       t("chip.capture.since", { time, ...counts(capture.since_start) }),
       recording
         ? t("chip.capture.recording", {
@@ -1543,8 +1686,131 @@ function renderCaptureChip(status = shownVideo) {
             ...counts(recording),
           })
         : t("chip.capture.idle"),
-      t("chip.capture.note"),
+      t(`chip.${source}.note`),
     ].join("\n"),
+  );
+}
+
+/**
+ * The software console's Start and Stop, when `[video] console_command` is
+ * set: what runs, how it last ended in the button's tooltip.
+ */
+function renderConsole(console) {
+  const start = $("console-start");
+  const stop = $("console-stop");
+  start.hidden = !console || console.running;
+  stop.hidden = !console?.running;
+  if (!console) return;
+  const title = console.ended
+    ? t("console.ended", { how: console.ended, command: console.command })
+    : console.command;
+  start.title = title;
+  stop.title = title;
+}
+
+/**
+ * A program's start and stop buttons: hidden when it is not configured, its
+ * command and how it last ended in their tooltips.
+ */
+function renderProgram(program, startId, stopId) {
+  const start = $(startId);
+  const stop = $(stopId);
+  start.hidden = !program || program.running;
+  stop.hidden = !program?.running;
+  if (!program) return null;
+  const title = program.ended
+    ? t("console.ended", { how: program.ended, command: program.command })
+    : program.command;
+  start.title = title;
+  stop.title = title;
+  return start;
+}
+
+/** The window's mute, while it is open with sound */
+function renderWindowMute(view, muted) {
+  const button = $("window-mute");
+  button.hidden = !view?.running || !view.command.includes("--sound");
+  button.setAttribute("aria-pressed", String(Boolean(muted)));
+  const word = t(muted ? "window.unmute" : "window.mute");
+  if (button.textContent !== word) button.textContent = word;
+  button.title = t("window.muteTitle");
+}
+
+/**
+ * The console's window and New job, which the bot and the Replay panel hold
+ * back; under the panel's head why one of the programs failed, else what New
+ * job is doing, else the console's last word (whose controller it follows)
+ */
+function renderConsolePrograms(status) {
+  const { console: emulator, window: view, new_job: newJob } = status;
+  renderProgram(view, "window-open", "window-close");
+  renderWindowMute(view, status.window_muted);
+  const job = renderProgram(newJob, "new-job", "new-job-stop");
+  if (job) {
+    const busy = status.bot?.playing
+      ? "newJob.botPlays"
+      : status.replay?.playing
+        ? "newJob.replayPlays"
+        : null;
+    job.disabled = busy !== null;
+    if (busy) job.title = t(busy);
+  }
+  const failed = [emulator, view, newJob].filter((program) => program?.failed);
+  const shown = failed.length
+    ? failed.map((program) => program.said ?? program.ended).join(" · ")
+    : newJob?.running
+      ? (newJob.said ?? "")
+      : emulator?.running
+        ? (emulator.said ?? "")
+        : "";
+  const note = $("console-note");
+  note.hidden = !shown;
+  note.classList.toggle("is-info", !failed.length);
+  if (note.textContent !== shown) note.textContent = shown;
+}
+
+async function commandConsole(button, action) {
+  const error = $("console-error");
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/command", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    const reply = await response.json();
+    error.hidden = response.ok;
+    error.textContent = response.ok ? "" : reply.error;
+  } catch (e) {
+    error.hidden = false;
+    error.textContent = String(e);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+$("console-start").addEventListener("click", (event) =>
+  commandConsole(event.currentTarget, "console_start"),
+);
+$("console-stop").addEventListener("click", (event) =>
+  commandConsole(event.currentTarget, "console_stop"),
+);
+$("window-mute").addEventListener("click", (event) =>
+  commandConsole(
+    event.currentTarget,
+    event.currentTarget.getAttribute("aria-pressed") === "true"
+      ? "window_unmute"
+      : "window_mute",
+  ),
+);
+for (const [id, action] of [
+  ["window-open", "window_open"],
+  ["window-close", "window_close"],
+  ["new-job", "new_job_start"],
+  ["new-job-stop", "new_job_stop"],
+]) {
+  $(id).addEventListener("click", (event) =>
+    commandConsole(event.currentTarget, action),
   );
 }
 
@@ -1568,6 +1834,9 @@ function renderVideo(status) {
   $("preview-match").checked = status.preview_matches_recording;
   $("preview-note").textContent =
     `Preview ${status.preview_height}p · ${status.preview_fps} fps`;
+  $("preview-note").title = status.preview_matches_recording
+    ? ""
+    : t("video.previewSize");
   $("record-audio").checked = status.record_audio && !!status.audio_input;
   $("record-audio").disabled = !status.audio_input;
   $("audio-note").textContent = !status.audio_input
@@ -1679,6 +1948,9 @@ function renderStatus(status) {
   renderReplay(status.replay);
   renderTechniques(status.techniques);
   renderVideo(status.video);
+  renderConsole(status.console);
+  renderConsolePrograms(status);
+  liveSound.render(status);
   // Live rate per second; per hour uses the session's average, which is far
   // steadier than the live rate (video bitrate swings with what is on screen)
   const { rates, sizes } = status;
@@ -1901,6 +2173,11 @@ function connect() {
   const scheme = location.protocol === "https:" ? "wss" : "ws";
   const socket = new WebSocket(`${scheme}://${location.host}/ws`);
   socket.binaryType = "arraybuffer";
+  socket.onopen = () => {
+    previewSocket = socket;
+    previewTold = null;
+    tellPreview();
+  };
   socket.onmessage = (event) => {
     // Binary messages are the video preview stream
     if (event.data instanceof ArrayBuffer) {
@@ -1918,6 +2195,23 @@ function connect() {
       renderStatus(message);
       // AgentZero playing the Switch, for Stop bot over every app
       window.dispatchEvent(new CustomEvent("bot", { detail: message.bot }));
+      // The software console's game, for the Studio's map
+      window.dispatchEvent(
+        new CustomEvent("game-state", { detail: message.game_state ?? null }),
+      );
+      window.dispatchEvent(
+        new CustomEvent("job-setup", {
+          detail: { setup: message.job_setup, newJob: message.new_job },
+        }),
+      );
+      // A running RL job's reward, for the overlay over the preview
+      window.dispatchEvent(
+        new CustomEvent("rl-live", { detail: Boolean(message.rl_live) }),
+      );
+      // A playing bot's predictions, in the same overlay
+      window.dispatchEvent(
+        new CustomEvent("bot-live", { detail: Boolean(message.bot_live) }),
+      );
     } else if (message.type === "agent") {
       // AgentZero's action, for the Predictor's online mode
       window.dispatchEvent(new CustomEvent("agent", { detail: message }));

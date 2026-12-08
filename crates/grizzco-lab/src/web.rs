@@ -6,8 +6,8 @@
 //! - `GET /` and every app path (`/studio`, `/inspect/...`, `/cuttlefish/...`,
 //!   `/vision/...`, `/predictor/...`, `/pipeline`, see [`APPS`]): the page,
 //!   which shows the app its path names; `/style.css`, `/app.js`, `/controller3d.js`,
-//!   `/inspect.js`, `/techniques.js`, `/sketch.js`, `/label.js`, `/cuttlefish.js`, `/knowledge.js`,
-//!   `/translate.js`, `/source.js`, `/pedia.js`, `/stages.js`, `/vision.js`,
+//!   `/inspect.js`, `/techniques.js`, `/sketch.js`, `/label.js`, `/session-reward.js`, `/cuttlefish.js`, `/knowledge.js`,
+//!   `/translate.js`, `/source.js`, `/scene.js`, `/pedia.js`, `/stages.js`, `/vision.js`,
 //!   `/predictor.js`, `/pipeline.js`, `/i18n.js`, `/i18n-zh.js`:
 //!   the page, embedded from `web/`
 //! - `GET /ws`: WebSocket pushing `{"type":"state"}` text for every input
@@ -19,7 +19,9 @@
 //!   with `{"recorder": ..., "replay": ..., "techniques": ...}` or
 //!   `{"error": "..."}`
 //! - `GET /api/inspect/...`: the Inkspector app's data, see [`crate::inspect`];
-//!   errors are `400` with `{"error": "..."}`; `/api/inspect/follow/...`:
+//!   errors are `400` with `{"error": "..."}`, and `202` while the sessions
+//!   have no listing yet (no index, and their first reading under way: ask
+//!   again); `/api/inspect/follow/...`:
 //!   Follow in its labeling mode, see [`crate::inspect::follow`]
 //! - `/api/cuttlefish/...`: the Cuttlefish app's reviews, videos and
 //!   knowledge, see [`crate::cuttlefish`] and [`crate::cuttlefish::knowledge`]
@@ -42,7 +44,8 @@ use crate::predictor::online::{self, Online};
 use crate::predictor::{self, Predictor};
 use crate::studio::motion::Orientation;
 use crate::studio::parser::ProConParser;
-use crate::studio::video::{ChunkKind, PreviewChunk};
+use crate::studio::stage_pictures::{Answer, StagePictures};
+use crate::studio::video::{ChunkKind, PreviewChunk, PreviewViewer};
 use crate::studio::{Command, Studio};
 use crate::vision::{self, Vision};
 use alloc::collections::VecDeque;
@@ -56,7 +59,7 @@ use procon_core::dump::{Dumper, Frame};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::os::unix::ffi::OsStrExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Instant;
 use tokio::sync::{broadcast, watch};
@@ -177,23 +180,29 @@ pub async fn serve(
 
     // The technique markers, the drawing layer, the shared video player, the
     // stage map links, the Inkspector's labeling mode, the Cuttlefish app with its knowledge,
-    // translate and Pedia views and its source popover, the Vision app, the
+    // translate and Pedia views, its source popover and its scenes, the Vision app, the
     // Predictor, the Pipeline and the page's dictionaries
     let scripts = warp::path!(String).and_then(|name: String| async move {
         let body = match name.as_str() {
             "techniques.js" => include_str!("../web/techniques.js"),
+            "sound.js" => include_str!("../web/sound.js"),
             "sketch.js" => include_str!("../web/sketch.js"),
             "player.js" => include_str!("../web/player.js"),
             "stages.js" => include_str!("../web/stages.js"),
             "label.js" => include_str!("../web/label.js"),
+            "session-reward.js" => include_str!("../web/session-reward.js"),
             "cuttlefish.js" => include_str!("../web/cuttlefish.js"),
             "knowledge.js" => include_str!("../web/knowledge.js"),
             "translate.js" => include_str!("../web/translate.js"),
             "source.js" => include_str!("../web/source.js"),
+            "scene.js" => include_str!("../web/scene.js"),
             "pedia.js" => include_str!("../web/pedia.js"),
             "vision.js" => include_str!("../web/vision.js"),
             "predictor.js" => include_str!("../web/predictor.js"),
             "pipeline.js" => include_str!("../web/pipeline.js"),
+            "game-map.js" => include_str!("../web/game-map.js"),
+            "job-setup.js" => include_str!("../web/job-setup.js"),
+            "rl-live.js" => include_str!("../web/rl-live.js"),
             "i18n.js" => include_str!("../web/i18n.js"),
             "i18n-zh.js" => include_str!("../web/i18n-zh.js"),
             "demo-questions.js" => include_str!("../web/demo-questions.js"),
@@ -207,9 +216,81 @@ pub async fn serve(
     let icons = embedded_dir("icons", &ICONS).and(warp::get());
     let art = embedded_dir("art", &ART).and(warp::get());
 
+    // The Studio's map: the latest row, kept in memory, and the page's asking
+    // is what keeps it being read
+    let map_studio = Arc::clone(&studio);
+    let game_map = warp::path!("api" / "studio" / "game-state")
+        .and(warp::get())
+        .and_then(move || {
+            let view = map_studio.game_state.watch();
+            async move {
+                view.map(|view| warp::reply::json(&view))
+                    .ok_or_else(warp::reject::not_found)
+            }
+        });
+
+    // The Game map's ink, read while a page asks; 404 without a texture socket
+    let ink_studio = Arc::clone(&studio);
+    let ink_map = warp::path!("api" / "studio" / "ink")
+        .and(warp::get())
+        .and(warp::query::<HashMap<String, String>>())
+        .and_then(move |query: HashMap<String, String>| {
+            let since = query.get("since").and_then(|f| f.parse().ok());
+            let view = ink_studio.ink.as_ref().map(|ink| ink.view(since));
+            async move {
+                view.map(|view| warp::reply::json(&view))
+                    .ok_or_else(warp::reject::not_found)
+            }
+        });
+
+    // The Game map's stage maps and icons, from the local cache: 202 while being
+    // fetched. A map is a stranger's SVG, so it may never run as a page here.
+    let stage_pictures = StagePictures::in_cache(studio.stage_pictures.as_deref());
+    let stage_picture = warp::path!("api" / "studio" / "stage-picture")
+        .and(warp::get())
+        .and(warp::query::<HashMap<String, String>>())
+        .and_then(move |query: HashMap<String, String>| {
+            let pictures = stage_pictures.clone();
+            async move {
+                let path = query.get("path").cloned().unwrap_or_default();
+                let answer =
+                    exit::blocking("GET /api/studio/stage-picture", move || pictures.ask(&path))
+                        .await;
+                let builder = warp::http::Response::builder();
+                let reply = match answer {
+                    Ok(Answer::Picture(body, media)) => builder
+                        .header("content-type", media)
+                        .header("cache-control", "private, max-age=86400")
+                        .header("x-content-type-options", "nosniff")
+                        .header(
+                            "content-security-policy",
+                            "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+                        )
+                        .body(body),
+                    Ok(Answer::Wait) => builder.status(202).body(Vec::new()),
+                    Ok(Answer::Unknown | Answer::NoSource) => builder.status(404).body(Vec::new()),
+                    Ok(Answer::Failed) | Err(_) => builder.status(502).body(Vec::new()),
+                };
+                Ok::<_, warp::Rejection>(reply.expect("valid response"))
+            }
+        });
+
+    // A running RL job's `live.json`, as it is on disk: 204 when there is none
+    // now or none is configured, which needs no thread
+    let rl_live_file = studio.rl_live.clone();
+    let rl_live = warp::path!("api" / "studio" / "rl-live")
+        .and(warp::get())
+        .and_then(move || live_file("GET /api/studio/rl-live", rl_live_file.clone()));
+    // A playing bot's predictions, the same way
+    let bot_live_file = studio.bot_live.clone();
+    let bot_live = warp::path!("api" / "studio" / "bot-live")
+        .and(warp::get())
+        .and_then(move || live_file("GET /api/studio/bot-live", bot_live_file.clone()));
+
     let delay_inspector = Arc::clone(&inspector);
     let objects_inspector = Arc::clone(&inspector);
     let markers_inspector = Arc::clone(&inspector);
+    let reward_inspector = Arc::clone(&inspector);
     // Inkspector data reads files and runs ffmpeg; keep that off the async workers
     let inspect = warp::path!("api" / "inspect" / String)
         .and(warp::get())
@@ -227,12 +308,11 @@ pub async fn serve(
                     let reply = match result {
                         Ok(Ok(reply)) => {
                             let builder = warp::http::Response::builder()
+                                .status(reply.status)
                                 .header("content-type", reply.content_type)
                                 .header("accept-ranges", "bytes");
                             match reply.content_range {
-                                Some(range) => builder
-                                    .status(StatusCode::PARTIAL_CONTENT)
-                                    .header("content-range", range),
+                                Some(range) => builder.header("content-range", range),
                                 None => builder,
                             }
                             .body(reply.body)
@@ -314,6 +394,35 @@ pub async fn serve(
         });
 
     // A session's technique markers, edited in the Inkspector
+    let reward = warp::path!("api" / "inspect" / "reward")
+        .and(warp::post())
+        .and(warp::body::content_length_limit(1024))
+        .and(warp::body::json())
+        .and_then(move |body: Value| {
+            let inspector = Arc::clone(&reward_inspector);
+            async move {
+                let result = exit::blocking("POST /api/inspect/reward", move || {
+                    inspector.start_reward(&body)
+                })
+                .await;
+                let (status, reply) = match result {
+                    Ok(Ok(started)) => (StatusCode::OK, started),
+                    Ok(Err(e)) => (
+                        StatusCode::BAD_REQUEST,
+                        json!({ "error": format!("{e:#}") }),
+                    ),
+                    Err(e) => (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        json!({ "error": e.to_string() }),
+                    ),
+                };
+                Ok::<_, core::convert::Infallible>(warp::reply::with_status(
+                    warp::reply::json(&reply),
+                    status,
+                ))
+            }
+        });
+
     let markers = warp::path!("api" / "inspect" / "markers")
         .and(warp::post())
         .and(warp::body::content_length_limit(1 << 20))
@@ -343,6 +452,14 @@ pub async fn serve(
             }
         });
 
+    let sound_of = studio.video.clone();
+    let live_sound = warp::path!("ws" / "sound")
+        .and(warp::ws())
+        .map(move |ws: warp::ws::Ws| {
+            let sound = sound_of.listen_to_sound();
+            ws.on_upgrade(move |socket| sound_to_client(socket, sound))
+        });
+
     let video = studio.video.clone();
     let agent = Arc::clone(&online);
     let websocket = warp::path!("ws")
@@ -351,8 +468,11 @@ pub async fn serve(
             let state = feed.state.subscribe();
             let status = status.subscribe();
             let preview = video.subscribe();
+            let viewer = video.preview_viewer();
             let agent = agent.subscribe();
-            ws.on_upgrade(move |socket| stream_to_client(socket, state, status, preview, agent))
+            ws.on_upgrade(move |socket| {
+                stream_to_client(socket, state, status, preview, viewer, agent)
+            })
         });
 
     let api = warp::path!("api" / "command")
@@ -393,11 +513,18 @@ pub async fn serve(
         .or(art)
         .or(inspect)
         .or(app_pages)
+        .or(live_sound)
         .or(websocket)
         .or(api)
+        .or(game_map)
+        .or(ink_map)
+        .or(stage_picture)
+        .or(rl_live)
+        .or(bot_live)
         .or(delay)
         .or(objects)
         .or(markers)
+        .or(reward)
         .or(under("api/inspect/follow").and(follow::routes(follow)))
         .or(under("api/cuttlefish").and(cuttlefish::routes(cuttlefish)))
         .or(under("api/vision").and(vision::routes(vision)))
@@ -571,13 +698,57 @@ fn asset(body: &'static str, content_type: &'static str) -> impl warp::Reply {
     warp::reply::with_header(body, "content-type", content_type)
 }
 
+/// Send the sound's chunks to the Studio's Sound toggle until it goes; one
+/// that falls behind only loses its own. No sound input closes at once.
+async fn sound_to_client(
+    socket: WebSocket,
+    sound: Option<broadcast::Receiver<alloc::sync::Arc<Vec<u8>>>>,
+) {
+    let Some(mut sound) = sound else {
+        return;
+    };
+    let (mut tx, mut rx) = socket.split();
+    loop {
+        tokio::select! {
+            chunk = sound.recv() => match chunk {
+                Ok(chunk) => {
+                    if tx.send(Message::binary(chunk.to_vec())).await.is_err() {
+                        return;
+                    }
+                }
+                Err(broadcast::error::RecvError::Lagged(_)) => {}
+                Err(broadcast::error::RecvError::Closed) => return,
+            },
+            message = rx.next() => {
+                if !matches!(message, Some(Ok(_))) {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+/// What a page says over `/ws`: `{"preview": <bool>, "height": <pixels>}`,
+/// whether it shows the live preview now and how many device pixels tall the
+/// picture is there, when it measured that
+fn preview_said(message: &Message) -> Option<(bool, Option<u32>)> {
+    let text = message.to_str().ok()?;
+    let said = serde_json::from_str::<serde_json::Value>(text).ok()?;
+    let height = said["height"]
+        .as_u64()
+        .and_then(|height| u32::try_from(height).ok())
+        .filter(|&height| height > 0);
+    Some((said["preview"].as_bool()?, height))
+}
+
 /// Forward controller state, status, preview frames and AgentZero's actions
-/// to one browser
+/// to one browser, and hear whether it shows the preview
 async fn stream_to_client(
     socket: WebSocket,
     mut state: watch::Receiver<String>,
     mut status: watch::Receiver<String>,
     (init, mut preview): (Option<PreviewChunk>, broadcast::Receiver<PreviewChunk>),
+    mut viewer: PreviewViewer,
     mut agent: watch::Receiver<String>,
 ) {
     let (mut tx, mut rx) = socket.split();
@@ -635,7 +806,12 @@ async fn stream_to_client(
             },
             _ = ping.tick() => Message::ping(Vec::new()),
             incoming = rx.next() => match incoming {
-                Some(Ok(message)) if !message.is_close() => continue,
+                Some(Ok(message)) if !message.is_close() => {
+                    if let Some((shown, height)) = preview_said(&message) {
+                        viewer.set(shown, height);
+                    }
+                    continue;
+                }
                 _ => break,
             },
         };
@@ -718,14 +894,32 @@ async fn publish_status(
                     studio.video_bytes(),
                     // Its lock is held while a line goes to the proxy
                     studio.bot.status(),
+                    [
+                        studio.programs.console.status(),
+                        studio.programs.window.status(),
+                        studio.programs.new_job.status(),
+                    ],
+                    studio.programs.window_is_muted(),
                     studio.game_settings(),
                     studio.techniques_status(),
                     studio.player.status(),
+                    studio.job_setup(),
                 )
             })
             .await
         };
-        let Ok((recorder, video, video_bytes, bot, game_settings, techniques, replay)) = snapshot
+        let Ok((
+            recorder,
+            video,
+            video_bytes,
+            bot,
+            [console, window, new_job],
+            window_muted,
+            game_settings,
+            techniques,
+            replay,
+            job_setup,
+        )) = snapshot
         else {
             continue;
         };
@@ -781,6 +975,13 @@ async fn publish_status(
                 // AgentZero playing the Switch: every app shows Stop bot
                 "bot": bot,
                 "video": video,
+                // The software console the page starts and stops, if configured
+                "console": console,
+                // Its window on the desktop and New job, if configured
+                "window": window,
+                "window_muted": window_muted,
+                "new_job": new_job,
+                "job_setup": job_setup,
                 // Bytes per second, and bytes of the current or last session
                 "rates": { "controller": controller_rate, "video": video_rate },
                 "sizes": {
@@ -794,6 +995,11 @@ async fn publish_status(
                 "memory": { "available": mem_available, "total": mem_total },
                 // The Proxmox pool running low: a chip in every app
                 "storage": pipeline.storage_alert(),
+                // The software console's game state, when its memory is read
+                "game_state": studio.game_state.status(),
+                // A running RL job's reward is there to be asked for
+                "rl_live": studio.rl_live.is_some(),
+                "bot_live": studio.bot_live.is_some(),
             })
             .to_string(),
         );
@@ -824,9 +1030,50 @@ fn memory() -> Option<(u64, u64)> {
     Some((field("MemAvailable:")?, field("MemTotal:")?))
 }
 
+/// A file some job keeps rewriting, as it is on disk: 204 when there is none now or none is configured, which needs no
+/// thread
+async fn live_file(
+    name: &'static str,
+    file: Option<PathBuf>,
+) -> Result<warp::http::Response<Vec<u8>>, warp::Rejection> {
+    let body = match file {
+        Some(file) => exit::blocking(name, move || std::fs::read(file).ok())
+            .await
+            .ok()
+            .flatten(),
+        None => None,
+    };
+    let builder = warp::http::Response::builder()
+        .header("content-type", "application/json")
+        .header("cache-control", "no-store");
+    let reply = match body {
+        Some(body) => builder.body(body),
+        None => builder.status(204).body(Vec::new()),
+    };
+    Ok(reply.expect("valid response"))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::check_origin;
+    use super::{Message, check_origin, preview_said};
+
+    #[test]
+    fn a_page_says_whether_it_shows_the_preview() {
+        let said = |text: &str| preview_said(&Message::text(text));
+        assert_eq!(said(r#"{"preview":true}"#), Some((true, None)));
+        assert_eq!(said(r#"{"preview":false}"#), Some((false, None)));
+        assert_eq!(
+            said(r#"{"preview":true,"height":604}"#),
+            Some((true, Some(604)))
+        );
+        // A height that is none: as if it named none
+        assert_eq!(said(r#"{"preview":true,"height":0}"#), Some((true, None)));
+        assert_eq!(said(r#"{"preview":true,"height":"x"}"#), Some((true, None)));
+        assert_eq!(said(r#"{"height":604}"#), None);
+        assert_eq!(said("{}"), None);
+        assert_eq!(said("not json"), None);
+        assert_eq!(preview_said(&Message::binary(vec![1, 2])), None);
+    }
 
     #[test]
     fn hosts_and_origins() {
@@ -834,7 +1081,7 @@ mod tests {
         let ok = |host, origin| check_origin(Some(host), origin, &allowed).is_ok();
         // Same-origin pages, with or without an Origin header
         assert!(ok("localhost:8090", None));
-        assert!(ok("192.168.4.20:8090", Some("http://192.168.4.20:8090")));
+        assert!(ok("192.168.1.20:8090", Some("http://192.168.1.20:8090")));
         assert!(ok("[::1]:8090", Some("http://[::1]:8090")));
         assert!(ok("studio.example.com", Some("https://studio.example.com")));
         // DNS rebinding: an unknown name pointing at us

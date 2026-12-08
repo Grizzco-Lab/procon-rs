@@ -43,6 +43,8 @@ const MARK_SNAP_PX = 6;
 const STRIP_MARKS = 3;
 /** Angular rate that fills a gyro bar of the full overlay, in °/s */
 const FULL_GYRO_DPS = 300;
+/** How far the picture may be from a sound starting before the sound moves, in s */
+const SOUND_JOINS_S = 0.1;
 /** Playback speeds offered */
 const SPEEDS = [0.25, 0.5, 1, 1.5, 2];
 /** Button labels of the full overlay, in the order of the label names */
@@ -1033,15 +1035,19 @@ class Player {
       });
       return;
     }
-    if (source.audio && this.sound) return this.playWithSound();
+    const run = (this.run = { source, onSound: false });
+    // The picture keeps its own pace until the sound's clock takes over: the
+    // lab copies the sound out of the whole video, which takes minutes for a
+    // long session the rclone mount has not cached
+    if (source.audio && this.sound) this.playWithSound(run);
     let due = performance.now();
     const step = async () => {
-      if (!this.playing || source !== this.source) return;
+      if (!this.playingRun(run) || run.onSound) return;
       if (this.frame >= this.frames - 1) return this.toggle();
       const next = this.frame + 1;
       // Wait for the frame rather than skip it: timing stays checkable
       await this.image(next).loaded;
-      if (!this.playing || source !== this.source) return;
+      if (!this.playingRun(run) || run.onSound) return;
       this.show(next);
       const interval = 1000 / (this.fps * this.speed());
       due = Math.max(due + interval, performance.now() - interval);
@@ -1050,12 +1056,18 @@ class Player {
     step();
   }
 
+  /** Whether this run of `play` is the one still playing */
+  playingRun(run) {
+    return this.playing && this.run === run && this.source === run.source;
+  }
+
   /**
-   * Play the source's sound from the current frame and let its clock set
-   * the frame: frame n is at n / fps in the file, sound included. Frames not
-   * decoded in time are skipped, so picture and sound stay together.
+   * Play the source's sound from the current frame and, once it plays, let
+   * its clock set the frame: frame n is at n / fps in the file, sound
+   * included. Frames not decoded in time are skipped, so picture and sound
+   * stay together.
    */
-  async playWithSound() {
+  async playWithSound(run) {
     const { audio, source } = this;
     if (audio.dataset.source !== source.audio) {
       audio.dataset.source = source.audio;
@@ -1067,15 +1079,22 @@ class Player {
     try {
       await audio.play();
     } catch (error) {
-      // No sound after all (autoplay refused, decoding failed): play silently
+      // Paused meanwhile, which refuses this play: no failure of the sound
+      if (!this.playingRun(run)) return;
+      // No sound after all (autoplay refused, decoding failed): the picture
+      // plays on silently
       console.warn("Player sound:", error);
       this.sound = false;
       this.markSound();
-      this.playing = false;
-      return this.play();
+      return;
     }
+    if (!this.playingRun(run)) return;
+    // The picture went on meanwhile: the sound joins it where it is
+    if (Math.abs(audio.currentTime - this.time()) > SOUND_JOINS_S)
+      audio.currentTime = this.time();
+    run.onSound = true;
     const follow = () => {
-      if (!this.playing || source !== this.source) return;
+      if (!this.playingRun(run)) return;
       if (audio.ended) return this.toggle();
       const n = this.frameOf(audio.currentTime);
       if (n !== this.frame) this.show(n);

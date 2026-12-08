@@ -170,9 +170,16 @@ const iconUrl = (path) =>
 /** Every session's markers (GET /api/inspect/markers), kept a little while */
 const allMarkers = { list: null, at: 0, loading: null };
 
-/** Every session's markers, read again after 30 s or once `at` is reset */
+/** Every session's markers, read again after 30 s or once `at` is reset
+ * (a reset in the page's first 30 s too: the kept list answered then, the
+ * panel drew and asked again at once, a loop that held the page until it
+ * was 30 s old) */
 function loadAllMarkers() {
-  if (allMarkers.list && performance.now() - allMarkers.at < 30000)
+  if (
+    allMarkers.list &&
+    allMarkers.at &&
+    performance.now() - allMarkers.at < 30000
+  )
     return Promise.resolve(allMarkers.list);
   if (allMarkers.loading) return allMarkers.loading;
   allMarkers.loading = fetch("/api/inspect/markers")

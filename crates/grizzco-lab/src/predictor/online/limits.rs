@@ -21,7 +21,10 @@
 //! that), and lasts at least [`Limits::min_hold_ms`] (a release that comes
 //! sooner waits, the button down). Masks and cap apply to what is written,
 //! after everything else, so no model or setting gets past them; only the
-//! stop's neutral line lets go at once. The proxy applies a line to its next
+//! neutral line lets go at once: the stop's, and the one written in place of
+//! the policy's actions while a person takes over ([`Limiter::let_go`]),
+//! after which a press is a new one and waits for the cap as any other. The
+//! proxy applies a line to its next
 //! report (every 8 to 16 ms), so one gap at the Switch can come out up to a
 //! report shorter; the rate over several presses holds.
 //!
@@ -47,7 +50,7 @@
 //!   counted; 12 to 13 a second decades later),
 //!   en.wikipedia.org/wiki/Takahashi_Meijin and his interview in Friday
 //!   Digital, en.friday.news/article/8747;
-//! - the owner's own play, 111 minutes of Salmon Run in the 33 sessions of
+//! - a player's own play, 111 minutes of Salmon Run in the 33 sessions of
 //!   2026-09-25/27: ZR pressed 3203 times, 5% of them within 128 ms of the
 //!   one before, the fastest six in a row at 8.9 a second (8.3 at the 99th
 //!   percentile of such runs), A, B, R and the d-pad about as fast, and the
@@ -55,9 +58,9 @@
 //!
 //! A cap holds for as long as the bot plays, so its reference is the rate a
 //! person keeps up beyond a moment rather than a burst: 7 a second, a little
-//! over ordinary people's best and under the owner's bursts. It is ZR's
+//! over ordinary people's best and under that player's bursts. It is ZR's
 //! figure, taken for every button: ZR is the button a turbo repeats and is
-//! pressed with the fastest finger, and the owner presses none faster. With
+//! pressed with the fastest finger, and that player presses none faster. With
 //! the headroom that is 7.7 a second, presses 130 ms apart; the policy acts
 //! 30 times a second, so it presses a button on every fourth action at most
 //! (7.5 a second). The page's measurement (a person tapping ZR as fast as
@@ -77,7 +80,7 @@ pub const HEADROOM: f64 = 1.1;
 /// module docs)
 pub const HUMAN_MAX_HZ: f64 = 7.0;
 
-/// The shortest press, in ms: the owner's shortest presses (the 1st
+/// The shortest press, in ms: that player's shortest presses (the 1st
 /// percentile of theirs, see the module docs)
 pub const DEFAULT_MIN_HOLD_MS: f64 = 40.0;
 
@@ -211,6 +214,15 @@ impl Limiter {
             }
         }
         pressed
+    }
+
+    /// Every button up at once, as the neutral line sent in place of the
+    /// policy's action while a person takes over leaves them: the next
+    /// press is a new one, and still waits for the cap
+    pub fn let_go(&mut self) {
+        for press in self.buttons.values_mut() {
+            press.since = None;
+        }
     }
 }
 
@@ -551,6 +563,25 @@ mod tests {
     }
 
     #[test]
+    fn letting_go_ends_a_press_and_keeps_the_cap() {
+        let limits = Limits::default();
+        let mut limiter = Limiter::default();
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let zr = names(&["zr"]);
+        assert_eq!(limiter.buttons(&zr, &limits, at(0)), zr);
+        // A person takes over 20 ms in: up at once, however short the press
+        limiter.let_go();
+        // Wanted again: a new press, not the old one held on, which waits
+        // for the cap from the last start
+        assert!(limiter.buttons(&zr, &limits, at(60)).is_empty());
+        assert_eq!(limiter.buttons(&zr, &limits, at(130)), zr);
+        // Held to the shortest press again from there
+        assert_eq!(limiter.buttons(&[], &limits, at(150)), zr);
+        assert!(limiter.buttons(&[], &limits, at(170)).is_empty());
+    }
+
+    #[test]
     fn limits_are_checked() {
         assert!(Limits::default().validate().is_ok());
         for bad in [
@@ -580,7 +611,7 @@ mod tests {
         );
     }
 
-    /// Reports every 16 ms (the proxy's pace with the owner's controller),
+    /// Reports every 16 ms (the proxy's pace with a Pro Controller),
     /// from `from` until `until` ms, of a person pressing every `period` ms
     /// for `hold` ms from `origin` ms on
     fn tap(tapping: &mut Tapping, origin: u64, (from, until): (u64, u64), period: u64, hold: u64) {

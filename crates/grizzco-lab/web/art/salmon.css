@@ -156,6 +156,14 @@
       "recorder recorder techniques techniques replay replay stats stats"
       "recorder recorder techniques techniques motion motion motion motion";
   }
+
+  [data-theme="salmon"]:not([data-layout="phone"])
+    .layout:has(.p-game:not([hidden])) {
+    grid-template-areas:
+      "video video video video controller controller game game"
+      "recorder recorder techniques techniques replay replay stats stats"
+      "recorder recorder techniques techniques motion motion motion motion";
+  }
 }
 
 [data-theme="salmon"] .p-controller .stage {
@@ -429,6 +437,40 @@
 }
 [data-theme="salmon"] .p-p-side .panel:nth-of-type(6n + 4) {
   --band: var(--sr-lime);
+}
+
+/* The Pipeline's cards each keep a band, so neighbours differ however the
+ * page stacks them: the machines orange and teal, the Proxmox strip under
+ * both lime, the timeline teal, the queue gold beside the results' pink,
+ * the history purple */
+[data-theme="salmon"] #pl-m-local {
+  --band: var(--sr-orange);
+}
+[data-theme="salmon"] #pl-m-remote {
+  --band: var(--sr-teal);
+}
+[data-theme="salmon"] #pl-host {
+  --band: var(--sr-lime);
+}
+[data-theme="salmon"] #pipeline-layout .p-pl-timeline {
+  --band: var(--sr-teal);
+}
+[data-theme="salmon"] #pipeline-layout .p-pl-queue {
+  --band: var(--sr-gold);
+}
+[data-theme="salmon"] #pipeline-layout .p-pl-results {
+  --band: var(--sr-pink);
+}
+[data-theme="salmon"] #pipeline-layout .p-pl-history {
+  --band: var(--sr-purple);
+}
+
+/* The queue's next entry: a gold sticker, as the chat's times are */
+[data-theme="salmon"] .pl-next {
+  border: 2px solid var(--sr-ink);
+  background: var(--sr-gold);
+  box-shadow: 2px 2px 0 var(--sr-ink);
+  color: #1a1320;
 }
 
 /* Headings as tilted paper stickers with an ink dot in the band colour */

@@ -277,6 +277,8 @@ async function showSegment(session, segment, state) {
   inspector.markers = [];
   drawMarkers();
   loadMarkers();
+  // For the Reward panel (session-reward.js)
+  window.dispatchEvent(new CustomEvent("inspect-open"));
 }
 
 function drawSession() {
@@ -393,6 +395,7 @@ function drawMarks() {
     ticks: [
       ...user.map((n) => ({ n, kind: "user" })),
       ...model.map((n) => ({ n, kind: "model", short: true })),
+      ...(window.rewardTicks?.(inspector.info?.segment) ?? []),
     ],
     ranges: [
       ...spans.map(({ a, b }) => ({ a, b, kind: "technique" })),
@@ -751,6 +754,7 @@ async function routeInspector(state) {
   $("inspect-viewer").hidden = false;
   // The Studio may have marked it meanwhile, or the read was aborted
   loadMarkers();
+  window.dispatchEvent(new CustomEvent("inspect-open"));
   const delay = state.has("delay")
     ? parseFloat(state.get("delay")) || 0
     : inspector.delay;
@@ -770,6 +774,7 @@ async function routeInspector(state) {
   }
 }
 
+window.addEventListener("reward-marks", drawMarks);
 window.addEventListener("app-route", (event) => {
   const { app, state } = event.detail;
   if (inspector.shown && app !== "inspect") {

@@ -24,8 +24,8 @@
 //!   `agentzero-play` reports back with its action.
 //!
 //! ```text
-//! uv run agentzero-play --checkpoint <ckpt> --video <file> [--start-s S] [--end-s E] --realtime --dry-run --json [--cpu]
-//! uv run agentzero-play --checkpoint <ckpt> --shared-frames --dry-run --json [--cpu]
+//! uv run agentzero-play --checkpoint <ckpt> --video <file> [--start-s S] [--end-s E] --realtime --dry-run --json [--cpu] [--select A --soft-mask N]
+//! uv run agentzero-play --checkpoint <ckpt> --shared-frames --dry-run --json [--cpu] [--select A --soft-mask N]
 //! ```
 //!
 //! One runs at a time, in a process group of its own (Stop sends it SIGTERM,
@@ -33,25 +33,37 @@
 //! sends anything itself (`--dry-run`): its JSON lines come back here, and
 //! only the lab talks to the proxy.
 //!
+//! A **policy with plans** (AgentZero's window policies from ev11 on, which
+//! [`plans_of`] tells from their run folder) weighs a few scored plans of
+//! its stick and camera at each step and commits to one. The page's
+//! [`PlanChoice`] says how (kept in the lab's state file as `plan_choice`):
+//! its `--select` and `--soft-mask` go to `agentzero-play` when it starts,
+//! if its `--help` lists them, and the run's status and each play's record
+//! name it.
+//!
 //! **Letting AgentZero play** (live only, [`Bot`]) is a second step, off by
 //! default: the page asks for confirmation each time, for a set time (at most
 //! [`MAX_PLAY_S`]). The lab then writes each action to the proxy's replay
 //! port as a replay line with `mix` (see [`procon_core::replay`]): the proxy
 //! combines it with the physical controller on every report, so a person
-//! holding it corrects the bot live, without pausing it: their buttons add
-//! to the bot's, and a stick they push past a small deadzone, or a turn
-//! faster than 10 °/s, replaces the bot's while they do. Without `mix`, the
-//! proxy would pass on the bot's reports alone. Before a line goes out, the
-//! bot's buttons are held to [`Limits`] ([`limits`]): the d-pad and the
-//! special blocked unless unticked, Home and Capture never, and no button
-//! pressed faster than a person could. Sending ends, with a neutral line
-//! and the connection closed (the controller alone again), when the time is
-//! up, on the page's Stop bot (or Esc, anywhere on the page), when the mode
-//! stops, when no dashboard page has been open for [`PAGE_GONE`], when the
-//! policy goes quiet for [`STALL`], when the Replay panel starts playing
-//! (the proxy serves one replay client at a time), and when the proxy's
-//! frames stop reaching the lab (what reaches the Switch could not be
-//! seen; it does not start without them either).
+//! holding it can step in at any moment: their buttons add to the bot's,
+//! and a stick they push past a small deadzone, or a turn faster than
+//! 10 °/s, replaces the bot's while they do. Without `mix`, the proxy would
+//! pass on the bot's reports alone. Once the lab sees their input (a
+//! **takeover**, below), the bot writes the neutral line in place of each
+//! action until they have let go for [`TAKEOVER_GAP`], so none of its own
+//! presses (a shot, a jump) reach the Switch over theirs: the person has
+//! full control, and the bot plays on by itself after. Before an action
+//! goes out, its buttons are held to [`Limits`] ([`limits`]): the d-pad and
+//! the special blocked unless unticked, Home and Capture never, and no
+//! button pressed faster than a person could. Sending ends, with a neutral
+//! line and the connection closed (the controller alone again), when the
+//! time is up, on the page's Stop bot (or Esc, anywhere on the page), when
+//! the mode stops, when no dashboard page has been open for [`PAGE_GONE`],
+//! when the policy goes quiet for [`STALL`], when the Replay panel starts
+//! playing (the proxy serves one replay client at a time), and when the
+//! proxy's frames stop reaching the lab (what reaches the Switch could not
+//! be seen; it does not start without them either).
 //!
 //! **Every run is recorded** while "Record bot runs" is on (the default,
 //! `record_bot_runs` in the lab's state file): letting it play starts a
@@ -60,19 +72,25 @@
 //! which stops when the play ends; a session the Studio is recording
 //! already (`allow_recording`) takes the run instead. `session.json` marks
 //! it with `bot` ([`crate::studio::BotRecord`]: each play's checkpoint,
-//! limits, start, end and why, and every **takeover**), and
+//! plan choice, limits, start, end and why, and every **takeover**), and
 //! `agentzero.jsonl` keeps the policy's actions, one line each: what it
-//! wanted (`send`, its `button_probs`), what was `sent` after the limits
-//! (null while not playing), `t_ms` and the frame's `captured_ms`, so a
-//! timeline can show the bot's wish, the line sent and the person's
-//! corrections. A takeover ([`Takeover`]) is seen in the proxy's frames,
-//! which the bot reads as a [`Dumper`]: a frame with buttons no line sent
-//! lately pressed, or a stick or the gyro equal to no such line's (the
-//! proxy writes a line's values as they are, so a different value is the
-//! controller's: pushed past the deadzone, or turning), starts one at the
-//! frame's time; frames without a person's input end it after
-//! [`TAKEOVER_GAP`]. Times are host Unix ms like the session's markers.
-//! A run whose recording cannot start is not played ([`Ended::Recording`]).
+//! wanted (`send`, its `button_probs`), what was `sent` (the line after the
+//! limits, the neutral line while a person took over, null while not
+//! playing), `takeover` (whether a person had control), `t_ms` and the
+//! frame's `captured_ms`, so the policy's wish can be paired with the
+//! person's input that reached the Switch instead. A takeover
+//! ([`Takeover`]) is seen in the proxy's frames, which the bot reads as a
+//! [`Dumper`]: a frame with buttons no line sent lately pressed, or a stick
+//! pushed past the mix's deadzone or the gyro turning past its own, equal
+//! to no such line's (the proxy writes a line's values as they are, so a
+//! different value is the controller's; the neutral line has none, and
+//! leaves the controller's as they are), starts one at the frame's time;
+//! frames without a person's input end it after [`TAKEOVER_GAP`]. A stick
+//! at rest, or hands holding the controller still, never start one, so the
+//! frames the proxy read before a line reached it are nobody's. While one
+//! is open the bot writes the neutral line ([`BotStatus::taking_over`]).
+//! Times are host Unix ms like the session's markers. A run whose
+//! recording cannot start is not played ([`Ended::Recording`]).
 //!
 //! The bot also measures a person's fastest tapping of ZR from the proxy's
 //! frames ([`limits::Tapping`]), for the page to set the cap from.
@@ -96,8 +114,9 @@
 //!
 //! Endpoints under `/api/predictor/online/`:
 //!
-//! - `GET status`: `{"run", "bot"}`, the mode's [`Status`] (`null` before
-//!   the first run) and the [`BotStatus`]
+//! - `GET status`: `{"run", "bot", "record", "plan"}`, the mode's
+//!   [`Status`] (`null` before the first run), the [`BotStatus`], whether
+//!   runs are recorded and the [`PlanChoice`] for the next start
 //! - `GET checkpoints?refresh=1`: the policy checkpoints, newest first, what
 //!   the installed `agentzero-play` can do and GPU memory
 //! - `GET labels?start=&stop=`: frames `[start, stop)` of the current video
@@ -111,6 +130,9 @@
 //!   lab's state file
 //! - `POST record` `{"enabled": bool}`: record the runs, kept there too;
 //!   `status` also answers with `record` (whether, and the session)
+//! - `POST plan` `{"choice": "commit" | "smooth" | "best"}`: how a policy
+//!   with plans commits to them ([`PlanChoice`]) from the next start on,
+//!   kept there too
 //! - `POST measure`: measure a person tapping ZR (`{"cancel": true}` stops
 //!   it); its progress and result are in the bot's status
 //!
@@ -122,9 +144,9 @@
 pub mod limits;
 
 use super::{
-    BODY_LIMIT, CHECKPOINT_FILE, Checkpoint, Job, JobState, KILL_AFTER, LOG_LINES, MAX_WINDOW,
-    PRED_FILE, Predictor, RUN_FILE, Source, Status as HttpError, agreement, blocking, check_name,
-    checkpoints_in, gpu_memory, help_has, now_ms, signal_group,
+    BODY_LIMIT, CHECKPOINT_FILE, Checkpoint, Help, Job, JobState, KILL_AFTER, LOG_LINES,
+    MAX_WINDOW, PRED_FILE, Predictor, RUN_FILE, Source, Status as HttpError, agreement, blocking,
+    check_name, checkpoints_in, gpu_memory, help_has, help_text, now_ms, plain, signal_group,
 };
 use crate::inspect::objects::write_atomic;
 use crate::studio::v4l2::YUYV;
@@ -132,7 +154,6 @@ use crate::studio::video::{
     self, POLICY_MAX_BYTES, PolicySink, PolicyTimes, mono_ns, mono_to_unix_us,
 };
 use crate::studio::{BotStart, Studio};
-use crate::vision::detector::recording_in_progress;
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::sync::Arc;
 use anyhow::{Context, Result, bail, ensure};
@@ -142,7 +163,7 @@ use gameplay_data::labels::{self, Label};
 use limits::{Limiter, Limits, Tapping, TappingStatus};
 use procon_core::dump::{Dumper, Frame, unix_ms};
 use procon_core::recorder::RecorderState;
-use procon_core::replay::Action;
+use procon_core::replay::{self, Action};
 use procon_core::stream::LinkStats;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -153,7 +174,7 @@ use std::net::{TcpStream, ToSocketAddrs};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::fs::FileExt;
 use std::os::unix::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::Instant;
@@ -168,6 +189,10 @@ const POLICY_RUNS: &str = "policy";
 
 /// A policy's stored runs are named `policy-<checkpoint>`, beside the IDM's
 const STORED_PREFIX: &str = "policy-";
+
+/// What AgentZero's trainings keep of their arguments, beside the
+/// checkpoint
+const ARGS_FILE: &str = "args.json";
 
 /// Frames per second the policy works at (the grabber's policy frames)
 pub const FPS: f64 = video::POLICY_FPS as f64;
@@ -216,14 +241,15 @@ pub const STALL: Duration = Duration::from_millis(500);
 /// How often the watchdog looks at the rules above
 const WATCH_EVERY: Duration = Duration::from_millis(100);
 
-/// A frame may show any line sent this long before it reached the lab:
-/// the proxy's frames come a little after it read them, in bursts, and a
-/// line takes a moment to get there
+/// A frame may show any line sent this long before it reached the lab, and
+/// the one before them, which the proxy still applied then: the proxy's
+/// frames come a little after it read them, in bursts, and a line takes a
+/// moment to get there
 const RECENT: Duration = Duration::from_millis(300);
 
 /// A person's input seen again within this long (ms of the frames' clock)
 /// continues a takeover rather than starting another: taps come 100 ms or
-/// more apart
+/// more apart. This long without it, the bot plays again
 pub const TAKEOVER_GAP: u64 = 250;
 
 /// Keys of an action line that stay in a stored prediction
@@ -262,6 +288,59 @@ pub struct StartRequest {
     pub allow_recording: bool,
 }
 
+/// How a policy with plans picks the plan it plays and commits to it, step
+/// after step: `agentzero-play`'s `--select` and `--soft-mask` (see
+/// AgentZero's `agentzero.policy.commit`). Chosen on the page and kept in
+/// the lab's state file; each play's record names it, so a name keeps its
+/// flags: another way to commit gets a name of its own
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PlanChoice {
+    /// Bidirectional Decoding: each step, the plan that keeps on best with
+    /// the one committed to before (`--select bid --soft-mask 0`; offline,
+    /// it cut the wavering between frames by two thirds at no cost in
+    /// score)
+    #[default]
+    Commit,
+    /// The best scored plan, the last committed one blended into it over
+    /// 30 frames by real-time chunking's soft mask (`--select argmax
+    /// --soft-mask 30`; the best score offline, but it lags)
+    Smooth,
+    /// The best scored plan afresh each step, as before (`--select argmax
+    /// --soft-mask 0`)
+    Best,
+}
+
+impl PlanChoice {
+    /// Its flags for `agentzero-play`
+    fn args(self) -> [&'static str; 4] {
+        let (select, soft_mask) = match self {
+            Self::Commit => ("bid", "0"),
+            Self::Smooth => ("argmax", "30"),
+            Self::Best => ("argmax", "0"),
+        };
+        ["--select", select, "--soft-mask", soft_mask]
+    }
+}
+
+/// A policy's plans: `plans` in the `args.json` its training wrote beside
+/// `checkpoint`, which made its config; none for a policy without plans,
+/// or without the file. Its [`PlanChoice`] goes to `agentzero-play` only
+/// then (a policy without plans would take the flags and do nothing with
+/// them)
+pub fn plans_of(checkpoint: &Path) -> Option<u64> {
+    /// The one field read
+    #[derive(Deserialize)]
+    struct Args {
+        plans: Option<u64>,
+    }
+    let text = std::fs::read(checkpoint.with_file_name(ARGS_FILE)).ok()?;
+    serde_json::from_slice::<Args>(&text)
+        .ok()?
+        .plans
+        .filter(|&plans| plans > 0)
+}
+
 /// The online mode as the page sees it
 #[derive(Clone, Debug, Serialize)]
 pub struct Status {
@@ -274,6 +353,10 @@ pub struct Status {
     pub checkpoint: String,
     pub cpu: bool,
     pub allow_recording: bool,
+    /// How the policy commits to its plans, as `agentzero-play` was told;
+    /// none for a policy without plans, or an `agentzero-play` that cannot
+    /// be told
+    pub plan_choice: Option<PlanChoice>,
     pub start_s: Option<f64>,
     pub end_s: Option<f64>,
     /// Running (loading while `loading`), done, failed or cancelled (stopped)
@@ -556,8 +639,37 @@ pub struct PlayCapabilities {
     /// `--shared-frames`: the live capture's frames from the lab
     /// (without it, only videos run)
     pub shared: bool,
+    /// `--select` and `--soft-mask`: how a policy with plans commits to
+    /// them, the page's [`PlanChoice`] (without them, as AgentZero does by
+    /// default)
+    pub select: bool,
     /// Why the help could not be read
     pub error: Option<String>,
+}
+
+impl PlayCapabilities {
+    /// What `agentzero-play --help` in `dir` offers, or why it could not
+    /// be read
+    fn read(dir: &Path) -> Self {
+        match help_text(dir, "agentzero-play") {
+            Ok(help) => Self::from_help(&help),
+            Err(error) => Self {
+                error: Some(error),
+                ..Default::default()
+            },
+        }
+    }
+
+    /// The options named in a `--help` text
+    fn from_help(help: &str) -> Self {
+        let has = |option: &str| help_has(help, option);
+        Self {
+            json: has("--json"),
+            shared: has("--shared-frames"),
+            select: has("--select") && has("--soft-mask"),
+            error: None,
+        }
+    }
 }
 
 /// Runs the policy and follows it; plays through the lab's [`Bot`]
@@ -571,7 +683,7 @@ pub struct Online {
     /// The current run was told to stop
     stop: AtomicBool,
     next_id: Mutex<u64>,
-    capabilities: Mutex<Option<PlayCapabilities>>,
+    capabilities: Help<PlayCapabilities>,
     /// Each action, for the dashboard's WebSocket
     ticks: watch::Sender<String>,
 }
@@ -587,7 +699,7 @@ impl Online {
             child: Mutex::default(),
             stop: AtomicBool::new(false),
             next_id: Mutex::new(1),
-            capabilities: Mutex::default(),
+            capabilities: Help::default(),
             ticks: watch::Sender::new(String::new()),
         });
         let watching = Arc::clone(&online);
@@ -627,9 +739,13 @@ impl Online {
             .is_some_and(|run| run.status.state == JobState::Running)
     }
 
-    /// `runs/policy/*/best.pt` in AgentZero, newest first
+    /// `runs/policy/*/best.pt` in AgentZero, newest first, with their plans
     pub fn checkpoints(&self) -> Vec<Checkpoint> {
-        checkpoints_in(&self.policy_runs())
+        let mut checkpoints = checkpoints_in(&self.policy_runs());
+        for checkpoint in &mut checkpoints {
+            checkpoint.plans = plans_of(&checkpoint.path);
+        }
+        checkpoints
     }
 
     fn policy_runs(&self) -> PathBuf {
@@ -640,58 +756,31 @@ impl Online {
             .join(POLICY_RUNS)
     }
 
-    /// What `agentzero-play --help` offers, read once (again with `refresh`)
-    pub fn capabilities(&self, refresh: bool) -> PlayCapabilities {
-        let mut known = self.capabilities.lock().unwrap();
-        if let Some(capabilities) = known.as_ref()
-            && !refresh
-        {
-            return capabilities.clone();
-        }
-        let capabilities = match Command::new("uv")
-            .args(["run", "agentzero-play", "--help"])
-            .current_dir(&self.predictor.settings.agentzero)
-            .stdin(Stdio::null())
-            .output()
-        {
-            Ok(output) if output.status.success() => {
-                let help = String::from_utf8_lossy(&output.stdout);
-                PlayCapabilities {
-                    json: help_has(&help, "--json"),
-                    shared: help_has(&help, "--shared-frames"),
-                    error: None,
-                }
-            }
-            Ok(output) => PlayCapabilities {
-                json: false,
-                shared: false,
-                error: Some(format!(
-                    "agentzero-play --help failed: {}",
-                    String::from_utf8_lossy(&output.stderr)
-                        .lines()
-                        .last()
-                        .unwrap_or_default()
-                )),
-            },
-            Err(e) => PlayCapabilities {
-                json: false,
-                shared: false,
-                error: Some(format!("cannot run uv: {e}")),
-            },
-        };
-        *known = Some(capabilities.clone());
-        capabilities
+    /// What `agentzero-play --help` offers, read on a thread the first
+    /// time (again with `refresh`): none while it is being read
+    /// ([`Help`])
+    pub fn capabilities(&self, refresh: bool) -> Option<PlayCapabilities> {
+        let dir = self.predictor.settings.agentzero.clone();
+        self.capabilities
+            .get(refresh, move || PlayCapabilities::read(&dir))
     }
 
-    /// Checkpoints, what `agentzero-play` can do, GPU memory, the capture
-    pub fn info(&self, refresh: bool) -> Value {
-        json!({
+    /// Checkpoints, what `agentzero-play` can do, GPU memory, the capture;
+    /// `202` while the command's `--help` is being read
+    fn info(&self, refresh: bool) -> Result<Value, HttpError> {
+        let capabilities = self.capabilities(refresh).ok_or_else(|| {
+            HttpError(
+                StatusCode::ACCEPTED,
+                anyhow::anyhow!("reading what agentzero-play can do; ask again"),
+            )
+        })?;
+        Ok(json!({
             "checkpoints": self.checkpoints(),
             "folder": self.policy_runs(),
-            "capabilities": self.capabilities(refresh),
+            "capabilities": capabilities,
             "gpu": gpu_memory(),
             "input": self.studio.video.input(),
-        })
+        }))
     }
 
     /// Start the policy on a thread of its own
@@ -710,14 +799,17 @@ impl Online {
         }
         if !request.allow_recording {
             let busy = self.studio.recorder.status().state != RecorderState::Idle;
-            let other = recording_in_progress(&self.predictor.inspector.root());
+            let other = self.predictor.inspector.recording_in_progress();
             ensure!(
                 !busy && other.is_none(),
                 "the Studio is recording{}: tick \"allow while recording\" to run AgentZero anyway",
                 other.map(|s| format!(" ({s})")).unwrap_or_default()
             );
         }
-        let capabilities = self.capabilities(false);
+        let agentzero = self.predictor.settings.agentzero.clone();
+        let capabilities = self
+            .capabilities
+            .wait(move || PlayCapabilities::read(&agentzero));
         ensure!(
             capabilities.json,
             "this agentzero-play has no --json yet; update AgentZero, then Recheck"
@@ -760,6 +852,12 @@ impl Online {
         if request.cpu {
             args.push("--cpu".to_string());
         }
+        // A policy with plans commits to them as the page chose
+        let plan_choice = (capabilities.select && plans_of(&checkpoint).is_some())
+            .then(|| self.studio.plan_choice());
+        if let Some(choice) = plan_choice {
+            args.extend(choice.args().map(String::from));
+        }
         // Only sessions at the policy's rate line up with their truth
         let session = video
             .as_ref()
@@ -800,6 +898,7 @@ impl Online {
             checkpoint: request.checkpoint.clone(),
             cpu: request.cpu,
             allow_recording: request.allow_recording,
+            plan_choice,
             start_s: request.start_s,
             end_s: request.end_s,
             state: JobState::Running,
@@ -903,6 +1002,8 @@ impl Online {
             // one after it finds the process
             ensure!(!self.stop.load(Ordering::Relaxed), "stopped");
             let mut command = Command::new("uv");
+            // Its output goes to the page as it is: no colours
+            plain(&mut command);
             if let Some(shared) = &shared {
                 video::inherit_as_fd3(&mut command, &shared.memory);
             }
@@ -1002,12 +1103,13 @@ impl Online {
             model: number("model_ms").unwrap_or_default(),
             ..Default::default()
         };
-        // What went to the Switch, after the bot's limits
+        // What went to the Switch: the action after the bot's limits, or
+        // the neutral line while a person takes over
         let mut sent = None;
         if live {
             let action = Action::parse(&value["send"].to_string()).context("bad send")?;
             sent = self.studio.bot.send(&action);
-            let done = sent.as_ref().map_or(got, |(at, _)| *at);
+            let done = sent.as_ref().map_or(got, |sent| sent.at);
             let frame = shared.and_then(|shared| shared.find(seen));
             if let (Some(frame), Some(taken), Some(placed), Some(ready)) = (
                 frame,
@@ -1029,7 +1131,11 @@ impl Online {
                         "captured_ms".into(),
                         json!(frame.map(|f| mono_to_unix_us(f.times.captured) / 1000)),
                     );
-                    fields.insert("sent".into(), json!(sent.as_ref().map(|(_, line)| line)));
+                    fields.insert("sent".into(), json!(sent.as_ref().map(|sent| &sent.line)));
+                    fields.insert(
+                        "takeover".into(),
+                        json!(sent.as_ref().is_some_and(|sent| sent.takeover)),
+                    );
                 }
                 line
             });
@@ -1061,10 +1167,15 @@ impl Online {
             fields.insert("type".into(), json!("agent"));
             fields.insert("id".into(), json!(id));
             fields.insert("sent".into(), json!(sent.is_some()));
-            // The page draws what reached the Switch while it plays
-            if let Some((_, line)) = &sent {
-                fields.insert("send".into(), json!(line));
+            // The page draws what reached the Switch while it plays: the
+            // neutral line, nothing of the bot's, while a person has control
+            if let Some(sent) = &sent {
+                fields.insert("send".into(), json!(sent.line));
             }
+            fields.insert(
+                "takeover".into(),
+                json!(sent.as_ref().is_some_and(|sent| sent.takeover)),
+            );
             fields.insert("total_ms".into(), json!(sample.total));
             // Each stage of this action's loop (live), in ms
             if live {
@@ -1193,6 +1304,10 @@ impl Online {
             !self.studio.player.status().playing,
             "the Replay panel is playing to the proxy; stop it first"
         );
+        ensure!(
+            !self.studio.programs.new_job.running(),
+            "New job is pressing buttons; let it finish first"
+        );
         // What reaches the Switch shows in those frames only
         ensure!(
             self.studio.link.connected.load(Ordering::Relaxed),
@@ -1204,6 +1319,7 @@ impl Online {
             let start = BotStart {
                 checkpoint: status.checkpoint,
                 cpu: status.cpu,
+                plan_choice: status.plan_choice,
                 seconds,
                 limits: self.studio.bot.limits(),
             };
@@ -1355,9 +1471,10 @@ struct BotState {
     started_ms: u64,
     /// How long the last play lasted, once it ended (ms)
     played_ms: Option<u64>,
-    /// When the last action went out
+    /// When the last line went out
     last_sent: Option<Instant>,
-    /// Actions written to the replay port since it was let play
+    /// The policy's actions written to the replay port since it was let
+    /// play (not the neutral lines in their place while a person takes over)
     sent: u64,
     /// Why sending last ended
     ended: Option<Ended>,
@@ -1366,10 +1483,12 @@ struct BotState {
     limiter: Limiter,
     /// A person's tapping, measured
     tapping: Option<Tapping>,
-    /// The lines sent within [`RECENT`] (when, the line), which the proxy's
-    /// frames are compared with for a person's input
+    /// The lines sent within [`RECENT`] and the one before them (when, the
+    /// line), which the proxy's frames are compared with for a person's
+    /// input
     recent: VecDeque<(Instant, Action)>,
-    /// A person's input over the bot's, being seen
+    /// A person's input over the bot's, being seen: while it is, the bot
+    /// sends the neutral line in place of its actions
     open: Option<Takeover>,
     /// The takeovers seen since it was let play, until taken
     takeovers: Vec<Takeover>,
@@ -1379,7 +1498,9 @@ struct BotState {
 /// the bot's while it played (see the module docs): buttons the bot did not
 /// press, a stick pushed past the proxy's deadzone, the controller turned.
 /// Times in host Unix ms, as the session's markers; frames without a
-/// person's input end it after [`TAKEOVER_GAP`]
+/// person's input end it after [`TAKEOVER_GAP`]. From its start to its end
+/// the bot sends the neutral line, so the person's input alone reaches the
+/// Switch
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Takeover {
     /// The first frame with the person's input
@@ -1394,28 +1515,31 @@ pub struct Takeover {
 
 /// What of `report` (a frame of the proxy) is a person's rather than any of
 /// the `lines` sent lately, by the proxy's mix (see [`procon_core::replay`]):
-/// buttons no line pressed, and a stick or the gyro equal to no line's,
-/// since a line's values are written as they are (a line without a stick
-/// or gyro leaves it to the controller: not a takeover). Nothing before the
+/// buttons no line pressed, a stick pushed past the mix's deadzone and the
+/// gyro turning past its own, each equal to no line's, since a line's values
+/// are written as they are. A line without a stick or gyro (the neutral
+/// line) leaves them to the controller, so only the deadzones tell a person
+/// there; a stick at rest, or hands holding the controller still, are
+/// nobody's input, whichever line the proxy applied. Nothing before the
 /// first line
 fn persons_input<'a>(
     report: &Action,
     lines: impl Iterator<Item = &'a Action>,
 ) -> (BTreeSet<String>, BTreeSet<String>) {
     let mut buttons: BTreeSet<String> = report.buttons.iter().flatten().cloned().collect();
-    // Differs from every line's, so far
-    let mut left = report.left_stick.is_some();
-    let mut right = report.right_stick.is_some();
-    let mut gyro = report.gyro.is_some();
+    // Moved as only a person moves it, and unlike every line's so far
+    let mut left = report.left_stick.is_some_and(replay::stick_pushed);
+    let mut right = report.right_stick.is_some_and(replay::stick_pushed);
+    let mut gyro = report.gyro.is_some_and(replay::gyro_turning);
     let mut any = false;
     for line in lines {
         any = true;
         for pressed in line.buttons.iter().flatten() {
             buttons.remove(pressed);
         }
-        left &= line.left_stick.is_some() && line.left_stick != report.left_stick;
-        right &= line.right_stick.is_some() && line.right_stick != report.right_stick;
-        gyro &= line.gyro.is_some() && line.gyro != report.gyro;
+        left &= line.left_stick != report.left_stick;
+        right &= line.right_stick != report.right_stick;
+        gyro &= line.gyro != report.gyro;
     }
     if !any {
         return (BTreeSet::new(), BTreeSet::new());
@@ -1467,8 +1591,12 @@ pub enum Ended {
 pub struct BotStatus {
     /// Playing: its actions go to the Switch
     pub playing: bool,
+    /// A person has control (a takeover is open): the bot sends the neutral
+    /// line in place of its actions until they let go for [`TAKEOVER_GAP`]
+    pub taking_over: bool,
     /// End of the time confirmed (Unix ms)
     pub until_ms: Option<u64>,
+    /// The policy's actions sent (see `BotState::sent`)
     pub sent: u64,
     /// Why sending last ended
     pub ended: Option<Ended>,
@@ -1491,11 +1619,12 @@ impl BotState {
     /// takeover, a frame without one ends it after [`TAKEOVER_GAP`]
     fn note_frame(&mut self, report: &Action, at_ms: u64) {
         let now = Instant::now();
-        while self.recent.len() > 1
-            && self
-                .recent
-                .front()
-                .is_some_and(|(sent, _)| now.duration_since(*sent) > RECENT)
+        // A line goes once the one after it is older than RECENT: until
+        // then the proxy may have applied it to a frame still to come
+        while self
+            .recent
+            .get(1)
+            .is_some_and(|(sent, _)| now.duration_since(*sent) > RECENT)
         {
             self.recent.pop_front();
         }
@@ -1558,13 +1687,25 @@ impl BotState {
 
 /// Nothing pressed, and no sticks or gyro of its own: mixed, the controller
 /// alone (a stick at 2048 would stand in for a resting one, which reads its
-/// calibrated centre)
+/// calibrated centre). The stop's last line, and each line while a person
+/// takes over
 fn neutral() -> Action {
     Action {
         buttons: Some(Vec::new()),
         mix: true,
         ..Default::default()
     }
+}
+
+/// A line the bot wrote to the replay port for one of the policy's actions
+#[derive(Clone, Debug)]
+pub struct Sent {
+    /// When it was written ([`mono_ns`])
+    pub at: u64,
+    /// The action held to the limits, or the neutral line in its place
+    pub line: Action,
+    /// A person had control: the neutral line went in the action's place
+    pub takeover: bool,
 }
 
 impl Bot {
@@ -1638,27 +1779,41 @@ impl Bot {
     }
 
     /// Send one action, its buttons held to the limits, unless not playing;
-    /// answers with when it was written ([`mono_ns`]) and the line written
-    pub fn send(&self, action: &Action) -> Option<(u64, Action)> {
+    /// while a person takes over, the neutral line in its place (letting go
+    /// of the bot's presses at once), so their input alone reaches the
+    /// Switch
+    pub fn send(&self, action: &Action) -> Option<Sent> {
         let mut state = self.lock();
         state.stream.as_ref()?;
         let now = Instant::now();
-        let wanted = action.buttons.clone().unwrap_or_default();
-        let limits = state.limits;
-        let buttons = state.limiter.buttons(&wanted, &limits, now);
-        let line = Action {
-            buttons: Some(buttons),
-            mix: true,
-            t_ms: None,
-            ..action.clone()
+        let takeover = state.open.is_some();
+        let line = if takeover {
+            state.limiter.let_go();
+            neutral()
+        } else {
+            let wanted = action.buttons.clone().unwrap_or_default();
+            let limits = state.limits;
+            let buttons = state.limiter.buttons(&wanted, &limits, now);
+            Action {
+                buttons: Some(buttons),
+                mix: true,
+                t_ms: None,
+                ..action.clone()
+            }
         };
         if !state.write(&line) {
             return None;
         }
-        state.sent += 1;
+        if !takeover {
+            state.sent += 1;
+        }
         state.last_sent = Some(now);
         state.recent.push_back((now, line.clone()));
-        Some((mono_ns(), line))
+        Some(Sent {
+            at: mono_ns(),
+            line,
+            takeover,
+        })
     }
 
     /// Stop sending: a neutral line, letting go of everything at once, then
@@ -1726,6 +1881,7 @@ impl Bot {
         let state = self.lock();
         BotStatus {
             playing: state.stream.is_some(),
+            taking_over: state.stream.is_some() && state.open.is_some(),
             until_ms: state.stream.as_ref().map(|_| state.until_ms),
             sent: state.sent,
             ended: state.ended,
@@ -1784,8 +1940,9 @@ impl Online {
                 "run": self.status(),
                 "bot": self.studio.bot.status(),
                 "record": self.studio.bot_record_status(),
+                "plan": { "choice": self.studio.plan_choice() },
             })),
-            "checkpoints" => Ok(self.info(text("refresh") == "1")),
+            "checkpoints" => self.info(text("refresh") == "1"),
             "labels" => Ok(self.labels(number("start")?, number("stop")?)?),
             _ => Err(HttpError(
                 StatusCode::NOT_FOUND,
@@ -1836,6 +1993,14 @@ impl Online {
                     .context("give enabled")?;
                 self.studio.set_record_bot_runs(enabled)?;
                 Ok(self.studio.bot_record_status())
+            }
+            "plan" => {
+                let choice = serde_json::from_slice::<Value>(body)
+                    .ok()
+                    .and_then(|v| PlanChoice::deserialize(&v["choice"]).ok())
+                    .context("give a choice: commit, smooth or best")?;
+                self.studio.set_plan_choice(choice)?;
+                Ok(json!({ "choice": self.studio.plan_choice() }))
             }
             "measure" => {
                 let cancel = serde_json::from_slice::<Value>(body)
@@ -1919,6 +2084,86 @@ mod tests {
             neutral().apply(&mut mixed);
             assert_eq!(mixed, controller, "{state}");
         }
+    }
+
+    /// Lines of `agentzero-play --help` as Python 3.14's argparse colours
+    /// them under `FORCE_COLOR`: read so, the online mode once refused to
+    /// start, finding no `--json`
+    const PLAY_HELP_COLOURED: &str = "\x1b[1;34musage: \x1b[0m\x1b[1;35magentzero-play\x1b[0m \
+[\x1b[32m-h\x1b[0m] \x1b[36m--checkpoint \x1b[33mCHECKPOINT\x1b[0m (\x1b[36m--video \x1b[33mVIDEO\x1b[0m |
+                      \x1b[36m--capture \x1b[33mCAPTURE\x1b[0m | \x1b[36m--shared-frames\x1b[0m)
+                      [\x1b[36m--print\x1b[0m] [\x1b[36m--json\x1b[0m] [\x1b[36m--select \x1b[33m{argmax,bid}\x1b[0m]
+                      [\x1b[36m--soft-mask \x1b[33mFRAMES\x1b[0m] [\x1b[36m--cpu\x1b[0m]
+
+\x1b[1;34moptions:\x1b[0m
+  \x1b[1;36m--shared-frames\x1b[0m       the studio's frames: shared memory at fd 3, notices on
+  \x1b[1;36m--json\x1b[0m                JSON lines on stdout (see the docs)
+  \x1b[1;36m--select\x1b[0m \x1b[1;33m{argmax,bid}\x1b[0m
+  \x1b[1;36m--soft-mask\x1b[0m \x1b[1;33mFRAMES\x1b[0m    blend the last committed plan into the new one over
+  \x1b[1;36m--cpu\x1b[0m";
+
+    #[test]
+    fn what_agentzero_play_offers_coloured_or_not() {
+        let coloured = PlayCapabilities::from_help(PLAY_HELP_COLOURED);
+        assert!(coloured.json && coloured.shared && coloured.select);
+        // Before the plans' flags: no choice to pass
+        let before = PlayCapabilities::from_help(
+            "usage: agentzero-play [--json] [--shared-frames]\n  --json  JSON lines",
+        );
+        assert!(before.json && before.shared && !before.select);
+        // Both flags, as whole words
+        assert!(!PlayCapabilities::from_help("[--select {argmax,bid}] [--soft-masks]").select);
+    }
+
+    #[test]
+    fn plan_choices_keep_their_names_and_flags() {
+        assert_eq!(PlanChoice::default(), PlanChoice::Commit);
+        for (choice, name, args) in [
+            (PlanChoice::Commit, "commit", "--select bid --soft-mask 0"),
+            (
+                PlanChoice::Smooth,
+                "smooth",
+                "--select argmax --soft-mask 30",
+            ),
+            (PlanChoice::Best, "best", "--select argmax --soft-mask 0"),
+        ] {
+            assert_eq!(json!(choice), json!(name));
+            assert_eq!(PlanChoice::deserialize(&json!(name)).unwrap(), choice);
+            assert_eq!(choice.args().join(" "), args);
+        }
+        assert!(PlanChoice::deserialize(&json!("bid")).is_err());
+    }
+
+    #[test]
+    fn a_policys_plans_come_from_its_run_folder() {
+        let runs = std::env::temp_dir().join(format!("procon-plans-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&runs);
+        for (name, args) in [
+            (
+                "ev12-motion",
+                Some(r#"{"steps": 9, "plans": 8, "train_jobs": ["a/job-00"]}"#),
+            ),
+            (
+                "ev10-forward",
+                Some(r#"{"steps": 9, "direct": 60, "window": true}"#),
+            ),
+            ("no-plans", Some(r#"{"plans": 0}"#)),
+            ("torn", Some(r#"{"plans": 8"#)),
+            ("v0", None),
+        ] {
+            let dir = runs.join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(CHECKPOINT_FILE), b"").unwrap();
+            if let Some(args) = args {
+                std::fs::write(dir.join(ARGS_FILE), args).unwrap();
+            }
+        }
+        let plans = |name: &str| plans_of(&runs.join(name).join(CHECKPOINT_FILE));
+        assert_eq!(plans("ev12-motion"), Some(8));
+        for name in ["ev10-forward", "no-plans", "torn", "v0"] {
+            assert_eq!(plans(name), None, "{name}");
+        }
+        std::fs::remove_dir_all(&runs).unwrap();
     }
 
     #[test]
@@ -2060,7 +2305,7 @@ mod tests {
     #[test]
     fn the_bot_sends_mixed_within_its_limits_and_stops_at_once() {
         let (address, proxy) = replay_port();
-        let mut bot = Bot::new(address, Limits::default(), Arc::default());
+        let bot = Bot::new(address, Limits::default(), Arc::default());
         let wants = |buttons: &str| {
             action(&format!(
                 r#"{{"buttons": {buttons}, "left_stick": [2100, 3360], "right_stick": [2048, 2048], "gyro": [0, 0, 0]}}"#
@@ -2071,26 +2316,27 @@ mod tests {
         assert!(bot.play(0.0).is_err() && bot.play(MAX_PLAY_S + 1.0).is_err());
         bot.play(30.0).unwrap();
         // The d-pad, the special and Home are held back; ZR goes
-        let (_, line) = bot
+        let sent = bot
             .send(&wants(r#"["zr", "up", "r_stick", "home"]"#))
             .unwrap();
-        assert_eq!(line.buttons, Some(vec!["zr".to_string()]));
-        assert!(line.mix);
-        // A person pressing B and A on the controller: the bot plays on
-        bot.dump(&report(r#"["b", "a"]"#, now_ms())).unwrap();
+        assert_eq!(sent.line.buttons, Some(vec!["zr".to_string()]));
+        assert!(sent.line.mix && !sent.takeover);
         // ZR let go at once: held to the shortest press
-        let (_, line) = bot.send(&wants("[]")).unwrap();
+        let line = bot.send(&wants("[]")).unwrap().line;
         assert_eq!(line.buttons, Some(vec!["zr".to_string()]));
         std::thread::sleep(Duration::from_millis(50));
-        assert_eq!(bot.send(&wants("[]")).unwrap().1.buttons, Some(Vec::new()));
+        assert_eq!(
+            bot.send(&wants("[]")).unwrap().line.buttons,
+            Some(Vec::new())
+        );
         // Pressed again too soon: waits until 130 ms after the last press
         assert_eq!(
-            bot.send(&wants(r#"["zr"]"#)).unwrap().1.buttons,
+            bot.send(&wants(r#"["zr"]"#)).unwrap().line.buttons,
             Some(Vec::new())
         );
         std::thread::sleep(Duration::from_millis(90));
         assert_eq!(
-            bot.send(&wants(r#"["zr"]"#)).unwrap().1.buttons,
+            bot.send(&wants(r#"["zr"]"#)).unwrap().line.buttons,
             Some(vec!["zr".to_string()])
         );
         // Unblocked on the page: the d-pad goes too, Home never
@@ -2101,7 +2347,7 @@ mod tests {
         assert_eq!(
             bot.send(&wants(r#"["zr", "up", "home"]"#))
                 .unwrap()
-                .1
+                .line
                 .buttons,
             Some(vec!["up".to_string(), "zr".to_string()])
         );
@@ -2196,7 +2442,6 @@ mod tests {
         // The stop closes the open one; times on the host's clock
         bot.release(Ended::You);
         let takeovers = bot.take_takeovers();
-        let set = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<BTreeSet<_>>();
         assert_eq!(
             takeovers,
             vec![
@@ -2218,6 +2463,207 @@ mod tests {
         // Frames after the stop are the person's alone again
         bot.dump(&mixed(r#"{"buttons": ["a"]}"#, 3_000)).unwrap();
         assert_eq!(bot.status().takeovers, 0);
+    }
+
+    /// Names as a set
+    fn set(names: &[&str]) -> BTreeSet<String> {
+        names.iter().map(|n| n.to_string()).collect()
+    }
+
+    /// The controller at rest: sticks off 2048 as real ones rest, the gyro
+    /// reading its bias
+    const REST: [u16; 2] = [2031, 2066];
+    const BIAS: [i16; 3] = [21, -28, 4];
+
+    /// A frame of the controller alone (as a neutral line leaves it, or
+    /// before any line reached the proxy): the left stick and gyro given,
+    /// the right stick resting
+    fn own(buttons: &str, left: [u16; 2], gyro: [i16; 3], at_ms: u64) -> Frame {
+        mixed(
+            &format!(
+                r#"{{"buttons": {buttons}, "left_stick": {left:?}, "right_stick": [2230, 2200], "gyro": {gyro:?}}}"#
+            ),
+            at_ms,
+        )
+    }
+
+    #[test]
+    fn neutral_lines_leave_a_person_to_the_deadzones() {
+        let neutral = neutral();
+        let policy = action(
+            r#"{"buttons": ["zr"], "left_stick": [2048, 3500], "right_stick": [2048, 2048], "gyro": [19, -6, 4], "mix": true}"#,
+        );
+        let input = |frame: Frame, lines: &[&Action]| {
+            persons_input(
+                &Action::from_report(frame.payload()).unwrap(),
+                lines.iter().copied(),
+            )
+        };
+        let nobody = (BTreeSet::new(), BTreeSet::new());
+        // At rest: nobody's, against neutral lines, the policy's with them,
+        // and the policy's alone (a frame read before a neutral line got
+        // to the proxy, or before the first line did)
+        for lines in [&[&neutral][..], &[&policy, &neutral], &[&policy]] {
+            assert_eq!(input(own("[]", REST, BIAS, 0), lines), nobody);
+        }
+        // Against neutral lines, a pushed stick, a turn and a button are
+        // the person's
+        let both = [&neutral, &neutral];
+        assert_eq!(
+            input(own("[]", [3900, 2048], BIAS, 0), &both),
+            (set(&["left_stick"]), BTreeSet::new())
+        );
+        assert_eq!(
+            input(own("[]", REST, [-600, 250, 30], 0), &both),
+            (set(&["gyro"]), BTreeSet::new())
+        );
+        assert_eq!(
+            input(own(r#"["zr", "b"]"#, REST, BIAS, 0), &both),
+            (set(&["buttons"]), set(&["b", "zr"]))
+        );
+        let right = mixed(
+            r#"{"buttons": [], "left_stick": [2031, 2066], "right_stick": [2048, 400], "gyro": [21, -28, 4]}"#,
+            0,
+        );
+        assert_eq!(
+            input(right, &both),
+            (set(&["right_stick"]), BTreeSet::new())
+        );
+        // While the policy's line is still among them, its ZR is the bot's,
+        // and so is its own stick as the proxy applied it
+        assert_eq!(
+            input(own(r#"["zr", "b"]"#, REST, BIAS, 0), &[&policy, &neutral]),
+            (set(&["buttons"]), set(&["b"]))
+        );
+        let applied = mixed(
+            r#"{"buttons": ["zr"], "left_stick": [2048, 3500], "right_stick": [2048, 2048], "gyro": [19, -6, 4]}"#,
+            0,
+        );
+        assert_eq!(input(applied, &[&policy, &neutral]), nobody);
+        // Nothing before the first line
+        assert_eq!(input(own(r#"["b"]"#, [3900, 2048], BIAS, 0), &[]), nobody);
+    }
+
+    #[test]
+    fn a_takeover_sends_the_neutral_line_until_the_person_lets_go() {
+        let (address, proxy) = replay_port();
+        let mut bot = Bot::new(address, Limits::default(), Arc::default());
+        // The policy walks, shooting when it says so, the camera still
+        let wants = |buttons: &str| {
+            action(&format!(
+                r#"{{"buttons": {buttons}, "left_stick": [2048, 3500], "right_stick": [2048, 2048], "gyro": [19, -6, 4]}}"#
+            ))
+        };
+        // Its line as the proxy applied it to the controller at rest
+        let bots = |buttons: &str, at_ms: u64| {
+            mixed(
+                &format!(
+                    r#"{{"buttons": {buttons}, "left_stick": [2048, 3500], "right_stick": [2048, 2048], "gyro": [19, -6, 4]}}"#
+                ),
+                at_ms,
+            )
+        };
+        let pushed = [3900, 2048];
+        let neutral_line = json!({"buttons": [], "mix": true});
+
+        bot.play(30.0).unwrap();
+        // The bot plays: a frame read before its line got to the proxy (the
+        // controller alone, at rest), then its line as the proxy applied it
+        let first = bot.send(&wants(r#"["zr"]"#)).unwrap();
+        assert!(!first.takeover);
+        assert_eq!(first.line.buttons, Some(vec!["zr".to_string()]));
+        bot.dump(&own("[]", REST, BIAS, 10_000)).unwrap();
+        bot.dump(&bots(r#"["zr"]"#, 10_008)).unwrap();
+        assert!(!bot.status().taking_over);
+        // The person presses B and pushes the left stick over the bot's ZR
+        bot.dump(&mixed(
+            r#"{"buttons": ["zr", "b"], "left_stick": [3900, 2048], "right_stick": [2048, 2048], "gyro": [19, -6, 4]}"#,
+            10_016,
+        ))
+        .unwrap();
+        let status = bot.status();
+        assert!(status.playing && status.taking_over);
+        // The policy would shoot and jump: the neutral line goes instead,
+        // letting go of its ZR at once
+        let sent = bot.send(&wants(r#"["zr", "b"]"#)).unwrap();
+        assert!(sent.takeover);
+        assert_eq!(json!(sent.line), neutral_line);
+        // Once the bot's own lines are behind, the frames are compared with
+        // neutral lines alone: the person's B, their pushed stick and their
+        // turn still differ from those, and the takeover goes on
+        std::thread::sleep(RECENT + Duration::from_millis(50));
+        assert!(bot.send(&wants(r#"["zr"]"#)).unwrap().takeover);
+        bot.dump(&own(r#"["b"]"#, pushed, BIAS, 10_100)).unwrap();
+        bot.dump(&own("[]", pushed, BIAS, 10_200)).unwrap();
+        bot.dump(&own("[]", REST, [-600, 250, 30], 10_300)).unwrap();
+        assert!(bot.status().taking_over);
+        // They let go: the controller at rest is nobody's input, and the
+        // bot waits TAKEOVER_GAP before it plays again
+        bot.dump(&own("[]", REST, BIAS, 10_400)).unwrap();
+        assert!(bot.status().taking_over);
+        assert!(bot.send(&wants(r#"["zr"]"#)).unwrap().takeover);
+        bot.dump(&own("[]", REST, BIAS, 10_300 + TAKEOVER_GAP + 10))
+            .unwrap();
+        assert!(!bot.status().taking_over);
+        // Its line again, ZR held to the cap as ever (its last press began
+        // long enough ago); the frames from before that line got to the
+        // proxy and with it are the bot's: no new takeover
+        let again = bot.send(&wants(r#"["zr"]"#)).unwrap();
+        assert!(!again.takeover);
+        assert_eq!(again.line.buttons, Some(vec!["zr".to_string()]));
+        bot.dump(&own("[]", REST, BIAS, 10_570)).unwrap();
+        bot.dump(&bots(r#"["zr"]"#, 10_580)).unwrap();
+        let status = bot.status();
+        assert!(!status.taking_over);
+        // The neutral lines are not the policy's actions sent
+        assert_eq!((status.takeovers, status.sent), (1, 2));
+        bot.release(Ended::You);
+        assert_eq!(
+            bot.take_takeovers(),
+            vec![Takeover {
+                t_start_ms: 10_016,
+                t_end_ms: 10_300,
+                channels: set(&["buttons", "gyro", "left_stick"]),
+                buttons: set(&["b"]),
+            }]
+        );
+        // What the proxy got: the policy's line, three neutral ones in its
+        // place, the policy's again, and the stop's
+        let lines: Vec<Value> = proxy.join().unwrap().iter().map(|l| json!(l)).collect();
+        assert_eq!(lines.len(), 6);
+        assert_eq!(lines[0]["buttons"], json!(["zr"]));
+        assert_eq!(lines[0]["left_stick"], json!([2048, 3500]));
+        assert_eq!(
+            lines[1..4],
+            [
+                neutral_line.clone(),
+                neutral_line.clone(),
+                neutral_line.clone()
+            ]
+        );
+        assert_eq!(lines[4], lines[0]);
+        assert_eq!(lines[5], neutral_line);
+    }
+
+    #[test]
+    fn a_frame_may_show_the_line_before_the_recent_ones() {
+        let (address, _proxy) = replay_port();
+        let mut bot = Bot::new(address, Limits::default(), Arc::default());
+        bot.play(30.0).unwrap();
+        // A slow policy: a line, a while, then the next
+        let shooting = r#"{"buttons": ["zr"], "left_stick": [2048, 3500], "right_stick": [2048, 2048], "gyro": [19, -6, 4]}"#;
+        bot.send(&action(shooting)).unwrap();
+        std::thread::sleep(RECENT + Duration::from_millis(50));
+        bot.send(&action(
+            r#"{"buttons": [], "left_stick": [2048, 2048], "right_stick": [2048, 2048], "gyro": [19, -6, 4]}"#,
+        ))
+        .unwrap();
+        // A frame read before the second got to the proxy shows the first:
+        // the bot's, not a person's ZR and stick
+        bot.dump(&mixed(shooting, 20_000)).unwrap();
+        let status = bot.status();
+        assert!(!status.taking_over);
+        assert_eq!(status.takeovers, 0);
     }
 
     #[test]

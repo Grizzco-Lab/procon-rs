@@ -20,7 +20,8 @@
 //! JSON lines (see [`gameplay_data::labels`]) with `button_probs` and
 //! `camera_turn: [x, y]` besides. Which options the installed command has
 //! (`--video`, `--start-s`/`--end-s`, `--cpu`) is read from its `--help`
-//! once; without `--video` only sessions can run.
+//! once, without colours ([`help_text`]); without `--video` only sessions
+//! can run.
 //!
 //! Each run's output is kept in `[predictor] results` (default
 //! `Predictions` next to the Inkspector's root), one folder per video and
@@ -71,7 +72,7 @@ use std::collections::HashMap;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex};
 use std::time::{Instant, SystemTime};
 use warp::Filter;
 use warp::filters::BoxedFilter;
@@ -119,7 +120,7 @@ impl Settings {
         default_results: PathBuf,
     ) -> Self {
         Self {
-            agentzero: config_dir.join(config.agentzero.as_deref().unwrap_or("../AgentZero")),
+            agentzero: agentzero_folder(&config, config_dir),
             results: config
                 .results
                 .map_or(default_results, |dir| config_dir.join(dir)),
@@ -152,13 +153,166 @@ pub struct Capabilities {
     pub error: Option<String>,
 }
 
-/// Whether a `--help` text names `option` (a whole word)
+/// Whether a `--help` text names `option` (a whole word), its colours, if
+/// any, left out (see [`help_text`])
 fn help_has(help: &str, option: &str) -> bool {
-    help.split(|c: char| c.is_whitespace() || c == '[' || c == ']' || c == ',')
+    without_ansi(help)
+        .split(|c: char| c.is_whitespace() || c == '[' || c == ']' || c == ',')
         .any(|word| word == option)
 }
 
+/// `text` without its ANSI escape sequences: a CSI sequence (`ESC [`, its
+/// parameters, up to a final byte from `@` to `~`), as colours are, or any
+/// other escape with the character after it
+fn without_ansi(text: &str) -> String {
+    let mut plain = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c != '\u{1b}' {
+            plain.push(c);
+        } else if chars.next() == Some('[') {
+            // Up to its final byte, with it
+            chars.by_ref().find(|c| ('@'..='~').contains(c));
+        }
+    }
+    plain
+}
+
+/// AgentZero's folder as the config names it: `[predictor] agentzero`, by
+/// default `../AgentZero` next to the config
+pub fn agentzero_folder(config: &crate::config::PredictorConfig, config_dir: &Path) -> PathBuf {
+    config_dir.join(config.agentzero.as_deref().unwrap_or("../AgentZero"))
+}
+
+/// `command` with no colours asked of it: `NO_COLOR` set, `FORCE_COLOR`
+/// left out. Python colours argparse's help (3.14) and its tracebacks
+/// under `FORCE_COLOR`, even into a pipe, and a lab started from an
+/// agent's shell (Claude Code sets it) passes it on
+pub(crate) fn plain(command: &mut Command) -> &mut Command {
+    command.env("NO_COLOR", "1").env_remove("FORCE_COLOR")
+}
+
+/// What `uv run <command> --help` prints in AgentZero's folder `dir`
+/// ([`plain`], so its options read as whole words), or why it could not
+/// be read
+fn help_text(dir: &Path, command: &str) -> Result<String, String> {
+    let output = plain(Command::new("uv").args(["run", command, "--help"]))
+        .current_dir(dir)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("cannot run uv: {e}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "{command} --help failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+                .lines()
+                .last()
+                .unwrap_or_default()
+        ));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// How long a `--help` read for a recheck is answered as it is before a
+/// recheck reads it again: the page asks again every half second until
+/// its recheck is answered, each time with `refresh`
+const HELP_FRESH: Duration = Duration::from_secs(5);
+
+/// What a command's `--help` offers, read on a thread the first time it is
+/// asked for (`uv run <command> --help` takes a second or more, and a
+/// request must not wait for it): none until it is known, when a request
+/// answers `202` and the page asks again. Asked with `refresh` (the page's
+/// Recheck), it is read again on a thread and none is answered until that
+/// reading ends; a value read within [`HELP_FRESH`] is answered as it is,
+/// so the page's re-asks of its recheck do not start one more each.
+pub(crate) struct Help<T> {
+    state: Arc<(Mutex<HelpState<T>>, Condvar)>,
+}
+
+struct HelpState<T> {
+    /// The value and when it was read
+    known: Option<(T, Instant)>,
+    /// A reading is under way
+    reading: bool,
+}
+
+impl<T> Default for Help<T> {
+    fn default() -> Self {
+        Self {
+            state: Arc::new((
+                Mutex::new(HelpState {
+                    known: None,
+                    reading: false,
+                }),
+                Condvar::new(),
+            )),
+        }
+    }
+}
+
+impl<T: Clone + Send + 'static> Help<T> {
+    /// The value known, or none while it is being read: a reading starts
+    /// on a thread when none is known, or with `refresh` once the value is
+    /// [`HELP_FRESH`] old
+    pub fn get(&self, refresh: bool, read: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+        let (lock, _) = &*self.state;
+        let mut state = lock.lock().unwrap();
+        let wanted = match &state.known {
+            None => true,
+            Some((_, at)) => refresh && at.elapsed() > HELP_FRESH,
+        };
+        if wanted && !state.reading {
+            state.reading = true;
+            let shared = Arc::clone(&self.state);
+            std::thread::spawn(move || {
+                let value = read();
+                let (lock, done) = &*shared;
+                let mut state = lock.lock().unwrap();
+                state.known = Some((value, Instant::now()));
+                state.reading = false;
+                done.notify_all();
+            });
+        }
+        if state.reading && (refresh || state.known.is_none()) {
+            return None;
+        }
+        state.known.as_ref().map(|(value, _)| value.clone())
+    }
+
+    /// The value, read now when none is known yet (for a change that
+    /// needs it)
+    pub fn wait(&self, read: impl FnOnce() -> T + Send + 'static) -> T {
+        let (lock, done) = &*self.state;
+        {
+            let state = lock.lock().unwrap();
+            if state.known.is_none() && !state.reading {
+                drop(state);
+                let _ = self.get(false, read);
+            }
+        }
+        let mut state = lock.lock().unwrap();
+        loop {
+            if let Some((value, _)) = &state.known {
+                return value.clone();
+            }
+            state = done.wait(state).unwrap();
+        }
+    }
+}
+
 impl Capabilities {
+    /// What `agentzero-predict --help` in `dir` offers, or why it could
+    /// not be read
+    fn read(dir: &Path) -> Self {
+        match help_text(dir, "agentzero-predict") {
+            Ok(help) => Self::from_help(&help),
+            Err(error) => Self {
+                error: Some(error),
+                ..Default::default()
+            },
+        }
+    }
+
     /// The options named in a `--help` text
     pub fn from_help(help: &str) -> Self {
         let has = |option: &str| help_has(help, option);
@@ -280,6 +434,11 @@ pub struct Checkpoint {
     pub path: PathBuf,
     pub modified_ms: u64,
     pub bytes: u64,
+    /// A policy's plans, for the online mode's list (see
+    /// [`online::plans_of`]); none for a policy without plans, and for the
+    /// IDM
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plans: Option<u64>,
 }
 
 /// Predictions (`None` where a frame has none) and, for session videos,
@@ -294,7 +453,7 @@ pub struct Predictor {
     inspector: Arc<Inspector>,
     cuttlefish: Arc<Cuttlefish>,
     settings: Settings,
-    capabilities: Mutex<Option<Capabilities>>,
+    capabilities: Help<Capabilities>,
     job: Mutex<Option<Job>>,
     /// The running `uv`, leader of the run's process group, until its
     /// output ends and [`Predictor::work`] takes it back to reap it; while
@@ -443,6 +602,7 @@ fn checkpoints_in(runs: &Path) -> Vec<Checkpoint> {
                 path,
                 modified_ms,
                 bytes: meta.len(),
+                plans: None,
             })
         })
         .collect();
@@ -470,7 +630,7 @@ impl Predictor {
             inspector,
             cuttlefish,
             settings,
-            capabilities: Mutex::default(),
+            capabilities: Help::default(),
             job: Mutex::default(),
             child: Mutex::default(),
             cancel: AtomicBool::new(false),
@@ -479,41 +639,12 @@ impl Predictor {
         }
     }
 
-    /// What `agentzero-predict --help` offers, read once (again with
-    /// `refresh`)
-    pub fn capabilities(&self, refresh: bool) -> Capabilities {
-        let mut known = self.capabilities.lock().unwrap();
-        if let Some(capabilities) = known.as_ref()
-            && !refresh
-        {
-            return capabilities.clone();
-        }
-        let capabilities = match Command::new("uv")
-            .args(["run", "agentzero-predict", "--help"])
-            .current_dir(&self.settings.agentzero)
-            .stdin(Stdio::null())
-            .output()
-        {
-            Ok(output) if output.status.success() => {
-                Capabilities::from_help(&String::from_utf8_lossy(&output.stdout))
-            }
-            Ok(output) => Capabilities {
-                error: Some(format!(
-                    "agentzero-predict --help failed: {}",
-                    String::from_utf8_lossy(&output.stderr)
-                        .lines()
-                        .last()
-                        .unwrap_or_default()
-                )),
-                ..Default::default()
-            },
-            Err(e) => Capabilities {
-                error: Some(format!("cannot run uv: {e}")),
-                ..Default::default()
-            },
-        };
-        *known = Some(capabilities.clone());
-        capabilities
+    /// What `agentzero-predict --help` offers, read on a thread the first
+    /// time (again with `refresh`): none while it is being read ([`Help`])
+    pub fn capabilities(&self, refresh: bool) -> Option<Capabilities> {
+        let dir = self.settings.agentzero.clone();
+        self.capabilities
+            .get(refresh, move || Capabilities::read(&dir))
     }
 
     /// `runs/*/best.pt` in AgentZero, newest first
@@ -521,16 +652,23 @@ impl Predictor {
         checkpoints_in(&self.settings.agentzero.join("runs"))
     }
 
-    /// Folders, checkpoints, the command's options and GPU memory
-    pub fn info(&self, refresh: bool) -> Value {
-        json!({
+    /// Folders, checkpoints, the command's options and GPU memory; `202`
+    /// while the command's `--help` is being read
+    fn info(&self, refresh: bool) -> Result<Value, Status> {
+        let capabilities = self.capabilities(refresh).ok_or_else(|| {
+            Status(
+                StatusCode::ACCEPTED,
+                anyhow::anyhow!("reading what agentzero-predict can do; ask again"),
+            )
+        })?;
+        Ok(json!({
             "agentzero": self.settings.agentzero,
             "found": self.settings.agentzero.join("pyproject.toml").is_file(),
             "results": self.settings.results,
             "checkpoints": self.checkpoints(),
-            "capabilities": self.capabilities(refresh),
+            "capabilities": capabilities,
             "gpu": gpu_memory(),
-        })
+        }))
     }
 
     /// The current or last run
@@ -690,7 +828,10 @@ impl Predictor {
             .join(CHECKPOINT_FILE);
         ensure!(checkpoint.is_file(), "no {}", checkpoint.display());
         let video = self.video(&request.source)?;
-        let capabilities = self.capabilities(false);
+        let agentzero = self.settings.agentzero.clone();
+        let capabilities = self
+            .capabilities
+            .wait(move || Capabilities::read(&agentzero));
         let dir = self.run_dir(&video.key, &request.checkpoint)?;
         ensure!(
             request.replace || !dir.join(PRED_FILE).is_file(),
@@ -820,8 +961,9 @@ impl Predictor {
             // runs, one after it finds the process
             ensure!(!self.cancel.load(Ordering::Relaxed), "cancelled");
             // A group of its own: `uv run` starts Python as its child, and
-            // a cancel signals both (see `cancel`)
-            let mut child = Command::new("uv")
+            // a cancel signals both (see `cancel`); no colours in its
+            // output, which the page shows as it is
+            let mut child = plain(&mut Command::new("uv"))
                 .args(args)
                 .current_dir(&self.settings.agentzero)
                 .stdin(Stdio::null())
@@ -1239,7 +1381,7 @@ impl Predictor {
             text(key).parse().with_context(|| format!("bad {key}"))
         };
         match path {
-            "info" => Ok(self.info(text("refresh") == "1")),
+            "info" => self.info(text("refresh") == "1"),
             "job" => Ok(json!(self.job())),
             "runs" => Ok(self.runs()?),
             "labels" => {
@@ -1349,6 +1491,34 @@ options:
   --video VIDEO   a video file
   --cpu           run on the CPU";
 
+    /// A `--help` is read on a thread: none until it is known, then the
+    /// value, which a recheck within [`HELP_FRESH`] does not read again
+    #[test]
+    fn help_is_read_on_a_thread_once() {
+        let help: Help<u32> = Help::default();
+        let readings = Arc::new(core::sync::atomic::AtomicUsize::new(0));
+        let read = || {
+            let readings = Arc::clone(&readings);
+            move || {
+                readings.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                std::thread::sleep(Duration::from_millis(50));
+                7
+            }
+        };
+        // Asked twice while it is read: one reading, none answered
+        assert_eq!(help.get(false, read()), None);
+        assert_eq!(help.get(true, read()), None);
+        assert_eq!(help.wait(read()), 7);
+        assert_eq!(help.get(false, read()), Some(7));
+        // A recheck right after answers the value just read
+        assert_eq!(help.get(true, read()), Some(7));
+        assert_eq!(
+            readings.load(core::sync::atomic::Ordering::Relaxed),
+            1,
+            "read once"
+        );
+    }
+
     #[test]
     fn capabilities_from_help() {
         assert_eq!(Capabilities::from_help(HELP_NOW), Capabilities::default());
@@ -1356,6 +1526,35 @@ options:
         assert!(next.video && next.range && next.cpu);
         // Words that merely start alike do not count
         assert!(!Capabilities::from_help("--videos --cpus").video);
+    }
+
+    /// `agentzero-predict --help` as Python 3.14's argparse colours it under
+    /// `FORCE_COLOR`, even into a pipe
+    const HELP_COLOURED: &str = "\x1b[1;34musage: \x1b[0m\x1b[1;35magentzero-predict\x1b[0m \
+[\x1b[32m-h\x1b[0m] [\x1b[36m--video \x1b[33mVIDEO\x1b[0m] [\x1b[36m--start-s \x1b[33mSTART_S\x1b[0m]
+                         [\x1b[36m--end-s \x1b[33mEND_S\x1b[0m] [\x1b[36m--cpu\x1b[0m]
+
+\x1b[1;34moptions:\x1b[0m
+  \x1b[1;36m--video\x1b[0m \x1b[1;33mVIDEO\x1b[0m         any video file instead
+  \x1b[1;36m--start-s\x1b[0m \x1b[1;33mSTART_S\x1b[0m     video file
+  \x1b[1;36m--end-s\x1b[0m \x1b[1;33mEND_S\x1b[0m         video file
+  \x1b[1;36m--cpu\x1b[0m                 run on the CPU";
+
+    #[test]
+    fn capabilities_from_coloured_help() {
+        // As words were split before, no option stands alone in it
+        let split = |option| {
+            HELP_COLOURED
+                .split(|c: char| c.is_whitespace() || "[],".contains(c))
+                .any(|word| word == option)
+        };
+        assert!(!split("--video") && !split("--cpu"));
+        let coloured = Capabilities::from_help(HELP_COLOURED);
+        assert!(coloured.video && coloured.range && coloured.cpu);
+        assert_eq!(without_ansi("\x1b[1;36m--cpu\x1b[0m"), "--cpu");
+        // Any other escape goes with the character after it; text stays
+        assert_eq!(without_ansi("a\x1bcb\x1b"), "ab");
+        assert_eq!(without_ansi(HELP_NEXT), HELP_NEXT);
     }
 
     fn video(session: bool) -> Video {
@@ -1595,6 +1794,7 @@ options:
             procon_core::recorder::Recorder::new("/tmp/procon-test-"),
             dir.join("calibration.json"),
             dir.join("annotations"),
+            dir.join("agentzero"),
         ));
         let cuttlefish = Arc::new(Cuttlefish::new(
             Arc::clone(&inspector),
@@ -1605,6 +1805,7 @@ options:
             ::cuttlefish::llm::Settings::default(),
             None,
             crate::cuttlefish::knowledge::AutoApply::default(),
+            None,
         ));
         let predictor = Predictor::new(
             inspector,

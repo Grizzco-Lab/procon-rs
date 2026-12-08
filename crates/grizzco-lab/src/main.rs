@@ -18,6 +18,9 @@
 //! they are left unfinished and named (see [`grizzco_lab::exit`]). A second
 //! Ctrl-C quits at once (exit code 130), naming what it cut short.
 
+// As in the library: warp's filters nest a type per route, and this crate's checks of them go as deep
+#![recursion_limit = "256"]
+
 use alloc::sync::Arc;
 use clap::Parser;
 use core::time::Duration;
@@ -29,6 +32,8 @@ use grizzco_lab::inspect::follow::{self, Follow};
 use grizzco_lab::pipeline::{self, Pipeline};
 use grizzco_lab::predictor::online::{Bot, Online};
 use grizzco_lab::predictor::{self, Predictor};
+use grizzco_lab::studio::console::{Program, Programs};
+use grizzco_lab::studio::game_state::{self, GameState};
 use grizzco_lab::studio::player::Player;
 use grizzco_lab::studio::video::Video;
 use grizzco_lab::studio::{Command, SavedState, Studio};
@@ -74,6 +79,30 @@ enum Mode {
         /// The socket the lab serves the tools on
         #[arg(long)]
         socket: PathBuf,
+    },
+    /// Read a software console's game state from its memory socket as a
+    /// recording does, say what it costs and what it found, and optionally
+    /// write the rows (no config is read)
+    GameState {
+        /// The memory socket
+        #[arg(long)]
+        socket: PathBuf,
+        /// For how long, in seconds
+        #[arg(long, default_value_t = 60)]
+        seconds: u64,
+        /// Where to write the rows, as a `state.bin`
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// At least this long between rows, ms; 0 reads every present
+        #[arg(long, default_value_t = 0)]
+        gap_ms: u64,
+        /// Serve a program instead of measuring: a file header on stdout, then a
+        /// row for each line on stdin, until stdin closes (`game_state::serve_rows`)
+        #[arg(long)]
+        serve: bool,
+        /// Also read the player's own bomb and shots, new kinds of attack, for measuring how they fly
+        #[arg(long)]
+        own_shots: bool,
     },
 }
 
@@ -130,6 +159,21 @@ fn main() -> anyhow::Result<()> {
     if let Some(Mode::Mcp { socket }) = &args.mode {
         return cuttlefish::mcp::relay(socket);
     }
+    if let Some(Mode::GameState {
+        socket,
+        seconds,
+        out,
+        gap_ms,
+        serve,
+        own_shots,
+    }) = &args.mode
+    {
+        game_state::OWN_SHOTS.store(*own_shots, core::sync::atomic::Ordering::Relaxed);
+        if *serve {
+            return game_state::serve_rows(socket);
+        }
+        return game_state::measure(socket, *seconds, out.as_deref(), *gap_ms);
+    }
     let config: LabConfig = config::load(&args.config)?;
     config.logging.validate()?;
     let logger = env_logger::builder()
@@ -174,6 +218,37 @@ fn main() -> anyhow::Result<()> {
     }
 
     let recorder = Recorder::new(&prefix);
+    let program = |name, command: &Option<Vec<String>>| {
+        Program::new(
+            name,
+            command.clone().unwrap_or_default(),
+            config_dir.clone(),
+        )
+    };
+    let programs = Programs {
+        console: program("software console", &video_config.console_command),
+        window: program("console's window", &video_config.window_command),
+        new_job: program("New job", &video_config.new_job_command),
+        display: video_config.window_display.clone(),
+        window_muted: ::cuttlefish::store::cache_dir().join("window-muted"),
+    };
+    let game_state = GameState::new(video_config.mem_socket.clone());
+    let ink = video_config
+        .mem_socket
+        .as_ref()
+        .zip(video_config.texture_socket.as_ref())
+        .map(|(memory, textures)| {
+            grizzco_lab::studio::ink_layer::InkLayer::new(memory.into(), textures.into())
+        });
+    let rl_live = video_config
+        .rl_live
+        .as_ref()
+        .map(|file| config_dir.join(file));
+    let bot_live = video_config
+        .bot_live
+        .as_ref()
+        .map(|file| config_dir.join(file));
+    let stage_pictures = video_config.stage_pictures.clone();
     let video = Video::new(
         video_config,
         Some(input).filter(|id| !id.is_empty()),
@@ -212,6 +287,12 @@ fn main() -> anyhow::Result<()> {
     let studio = Arc::new(Studio::new(
         recorder,
         video,
+        programs,
+        game_state,
+        ink,
+        rl_live,
+        bot_live,
+        stage_pictures.clone(),
         player,
         bot,
         link,
@@ -220,6 +301,13 @@ fn main() -> anyhow::Result<()> {
         saved.game_settings.unwrap_or_default(),
         saved.techniques.unwrap_or_default(),
         saved.record_bot_runs.unwrap_or(true),
+        saved.plan_choice.unwrap_or_default(),
+        saved
+            .job_setup
+            .and_then(|setup| setup.checked().ok())
+            .unwrap_or_default(),
+        saved.job_stage_moved.unwrap_or(false),
+        saved.job_hazard_moved.unwrap_or(false),
     ));
     // The last replay file may sit on a slow network mount: the dashboard
     // does not wait for it
@@ -246,7 +334,11 @@ fn main() -> anyhow::Result<()> {
         studio.recorder.clone(),
         config_dir.join(calibration),
         annotations,
+        predictor::agentzero_folder(&config.predictor, &config_dir),
     ));
+    // The sessions listing and its index take each session.json the Studio
+    // writes (a recording, its markers, the bot's record) at once
+    studio.set_sessions(inspector.listing());
 
     let reviews = config
         .cuttlefish
@@ -264,6 +356,14 @@ fn main() -> anyhow::Result<()> {
     }
     let settings = cuttlefish::llm::Settings {
         model: config.cuttlefish.model,
+        effort: config
+            .cuttlefish
+            .effort
+            .unwrap_or_else(|| String::from(cuttlefish::llm::DEFAULT_EFFORT)),
+        scene_effort: config
+            .cuttlefish
+            .scene_effort
+            .unwrap_or_else(|| String::from(cuttlefish::llm::SCENE_EFFORT)),
         backend: match config.cuttlefish.backend {
             Some(name) => name
                 .parse()
@@ -273,31 +373,45 @@ fn main() -> anyhow::Result<()> {
         // On the Claude CLI the model looks the knowledge up itself: the
         // CLI starts this binary as the tools' MCP server (`mcp --socket`)
         mcp_relay: std::env::current_exe().ok(),
+        web: config.cuttlefish.web_search.unwrap_or(true),
+        // What each call of the API used and cost, one line each, in the
+        // local cache (the Knowledge view's daily totals)
+        usage_log: Some(cuttlefish::store::cache_dir().join(cuttlefish::usage::FILE)),
         ..Default::default()
     };
     let predictor_settings =
         predictor::Settings::from_config(config.predictor, &config_dir, beside("Predictions"));
-    let cuttlefish = Arc::new(Cuttlefish::new(
-        Arc::clone(&inspector),
-        reviews,
-        knowledge,
-        predictor_settings.results.clone(),
-        cuttlefish::store::cache_dir(),
-        settings,
-        config.cuttlefish.translate_model,
-        grizzco_lab::cuttlefish::knowledge::AutoApply {
-            on: config.cuttlefish.slang_auto_apply.unwrap_or(true),
-            threshold: config
-                .cuttlefish
-                .slang_threshold
-                .unwrap_or(cuttlefish::slang::DEFAULT_THRESHOLD)
-                .clamp(0.0, 1.0),
-        },
-    ));
+    // The Vision app's Salmon Run detector also gives Cuttlefish's scene
+    // call its boxes as hints
+    let vision_settings =
+        vision::Settings::from_config(config.vision, &config_dir, beside("Vision"))?;
+    let cuttlefish = Arc::new(
+        Cuttlefish::new(
+            Arc::clone(&inspector),
+            reviews,
+            knowledge,
+            predictor_settings.results.clone(),
+            cuttlefish::store::cache_dir(),
+            settings,
+            config.cuttlefish.translate_model,
+            grizzco_lab::cuttlefish::knowledge::AutoApply {
+                on: config.cuttlefish.slang_auto_apply.unwrap_or(true),
+                threshold: config
+                    .cuttlefish
+                    .slang_threshold
+                    .unwrap_or(cuttlefish::slang::DEFAULT_THRESHOLD)
+                    .clamp(0.0, 1.0),
+            },
+            config.cuttlefish.overfishing_site.clone(),
+        )
+        .with_detector(vision_settings.detector.clone())
+        .with_stage_pictures(stage_pictures),
+    );
     // Reviews of the older layout move into folders, with their YouTube
     // videos from the download cache of before, then the reviews list is
-    // read for the library; on a thread, since the reviews may sit on a
-    // network mount (and a video is moved across)
+    // read for the library and the knowledge store opened for the first
+    // question; on a thread, since both may sit on a network mount (and a
+    // video is moved across)
     let legacy_cache = std::env::var_os("XDG_CACHE_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| Path::new(&home).join(".cache")))
@@ -311,12 +425,12 @@ fn main() -> anyhow::Result<()> {
         if let Err(e) = migrating.warm() {
             log::warn!("Could not read the reviews: {:#}", e);
         }
+        if let Err(e) = migrating.open_knowledge() {
+            log::warn!("Could not open the knowledge store: {:#}", e);
+        }
     });
 
-    let vision = Arc::new(Vision::new(
-        Arc::clone(&inspector),
-        vision::Settings::from_config(config.vision, &config_dir, beside("Vision"))?,
-    ));
+    let vision = Arc::new(Vision::new(Arc::clone(&inspector), vision_settings));
 
     // The Pipeline's queue sits in the AgentZero folder by default
     let agentzero = predictor_settings.agentzero.clone();
@@ -328,11 +442,15 @@ fn main() -> anyhow::Result<()> {
     let online = Online::new(Arc::clone(&predictor), Arc::clone(&studio));
     let follow = Arc::new(Follow::new(Arc::clone(&inspector), follow_settings));
     // The GPU and the experiment queue, as the sampler writes them (one is
-    // started when none runs)
+    // started when none runs); its Start waits while the Studio records
     let mut pipeline_settings =
         pipeline::Settings::from_config(config.pipeline, &config_dir, &agentzero);
     pipeline_settings.sampler = sampler;
-    let pipeline = Pipeline::start(pipeline_settings);
+    let sessions = Arc::clone(&inspector);
+    let pipeline = Pipeline::start(
+        pipeline_settings,
+        Box::new(move || sessions.recording_in_progress()),
+    );
 
     let rt = tokio::runtime::Runtime::new()?;
     // Tokio's SIGINT handler replaces the default (exit) for the rest of
@@ -367,12 +485,15 @@ fn main() -> anyhow::Result<()> {
             log::error!("Failed to stop recording: {:#}", e);
         }
     }
+    studio.game_state.end();
     // A tracker, detector or prediction started from the page ends with
     // the lab
     exit::step("stopping the tracker, the detector and the prediction");
     follow.stop_service();
     vision.stop_detector();
     predictor.stop();
+    exit::step("stopping the software console");
+    studio.programs.stop();
     // Stops ffmpeg even when idle
     exit::step("stopping the video capture and the sound");
     if let Err(e) = studio.video.set_input(None) {

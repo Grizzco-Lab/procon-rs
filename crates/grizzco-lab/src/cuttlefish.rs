@@ -40,9 +40,13 @@
 //! chat, oldest first: a user message may carry the moment (`t_s`) or range
 //! (`t_s`, `t_end_s`) of the video it was asked with; an assistant message
 //! carries the knowledge it cited (`sources`), the expert comments it was
-//! given (`experts`), the ids of the timed comments it added (`comments`)
-//! and who wrote it (`backend`, `model`, `effort`, as `POST chat` answers
-//! them). Older reviews have no `notes` or
+//! given (`experts`), the ids of the timed comments it added (`comments`),
+//! who wrote it (`backend`, `model`, `effort`, as `POST chat` answers
+//! them) and, about the video, the scene it was given (`scene`: a
+//! `cuttlefish::scene::Record`, what the scene call wrote down or a scene
+//! the player corrected, with the player's later `corrected` scene and
+//! `corrected_ms`; `scene_error` when the scene call failed). Older reviews
+//! have no `notes` or
 //! `messages`; neither is written when empty, and `video` is left out of a
 //! review without one. `stage`, when picked on the page, is the Salmon Run
 //! stage by its glossary id (`"stage": "spawning-grounds"`); the page links
@@ -77,8 +81,10 @@
 //!   frame rate, duration and size; `GET thumb?…&t_ms=`: a small JPEG of
 //!   the frame at that time, for the neighbours strip, cached in memory
 //! - `GET stage-map?stage=<Gungee's key>&tide=<Low|Mid|High>`: Gungee's
-//!   top-down map of a Salmon Run stage (salmon-learn-nw.gungee.jp), fetched
-//!   once into the local cache; the page credits him wherever it shows one
+//!   top-down map of a Salmon Run stage, from the site `[video]
+//!   stage_pictures` names (laid out as salmon-learn-nw.gungee.jp, which
+//!   allows private use only), fetched once into the local cache; none
+//!   without that site. The page credits him wherever it shows one
 //! - `GET game-items`: `{"items", "refreshing"}`, the Salmon Run weapons and
 //!   specials of Lean's datamine in the store, for the Studio's Techniques
 //!   panel (see [`cuttlefish::leanny::items`]), as kept in memory and in the
@@ -92,8 +98,8 @@
 //!   answers with the download, whose `id` is the review's. `GET downloads`
 //!   lists this run's downloads
 //! - `POST chat` with `{"message", "history": [{"role", "text"}], "video"?,
-//!   "t_s"?, "t_end_s"?, "fps"?, "height"?, "review"?}` sends a chat message
-//!   to the `cuttlefish` crate with the conversation so far and, when a
+//!   "t_s"?, "t_end_s"?, "fps"?, "height"?, "review"?, "scene"?}` sends a
+//!   chat message to the `cuttlefish` crate with the conversation so far and, when a
 //!   video and `t_s` are given, frames from ffmpeg ([`frames`], cached on
 //!   disk; which ones, [`cuttlefish::sampling`]: around `t_s`, dense near
 //!   it, or over the range of at most [`MAX_RANGE_S`] at `fps` and
@@ -105,11 +111,16 @@
 //!   recording, else of the Predictor's newest run on the video in
 //!   `[predictor] results`; the HUD when a wave table sits beside the
 //!   video; boxes a person labelled on the session's frame at `t_s`);
-//!   knowledge comes from `[cuttlefish] knowledge`. Answers `{"text",
+//!   knowledge comes from `[cuttlefish] knowledge`. Before the answer the
+//!   scene call writes down what the frames show (`cuttlefish::scene`),
+//!   with the Salmon Run detector's boxes on them as hints when it runs
+//!   ([`hints`]); a `scene` in the body (one the player corrected) goes in
+//!   instead, without the call. Answers `{"text",
 //!   "sources", "experts", "comments": [{"t_s", "t_end_s"?, "text",
-//!   "shapes"}], "images": {"frames", "tokens"}}` (`experts`: every expert
-//!   comment the model was given; `images`: the frames sent and their
-//!   image tokens, about);
+//!   "shapes"}], "images": {"frames", "tokens"}, "scene"?, "scene_error"?}`
+//!   (`experts`: every expert comment the model was given; `images`: the
+//!   frames sent and their image tokens, about; `scene`: the scene the
+//!   answer was given, `scene_error`: why the scene call failed);
 //!   the page saves the message into the review and adds the comments as
 //!   Cuttlefish's. `501` while the
 //!   reviewer cannot start: no model backend (`ANTHROPIC_API_KEY`, the only
@@ -122,6 +133,11 @@
 //!   `created_ms`, to the history `<reviews>/translations.jsonl` (one JSON
 //!   object per line, the last [`TRANSLATIONS_KEPT`] kept); `GET
 //!   translations` lists it newest first, `DELETE translations` removes it
+//! - `GET scene/stages`: the stages' names from Lean's table, `{"stages": [{"key",
+//!   "names"}]}`, for the Studio's job setup
+//! - `GET scene/salmonids`: the Salmonids a scene names, `{"salmonids":
+//!   [{"id", "names": {"en", "ja", "zh"}}]}` from the kept glossary, for
+//!   the page's scene editor (`202` while the glossary was never made)
 //! - `GET pedia`, `GET pedia/<term id>?quotes=`: the Overfishing Pedia;
 //!   `GET source?url=&doc=&ordinal=&title=&heading=`: the context of a
 //!   cited source or a quote, for the page's source popover; see
@@ -134,6 +150,7 @@
 
 pub mod answers;
 mod frames;
+mod hints;
 mod kept;
 pub mod knowledge;
 pub mod pedia;
@@ -150,6 +167,7 @@ use cuttlefish::game::Game;
 use cuttlefish::llm::{AnsweredBy, Role, Settings, Turn};
 use cuttlefish::review::{self as ai, ChatRequest, KeyMoment, SourceRef, VideoContext};
 use cuttlefish::sampling::{self, MAX_RANGE_S};
+use cuttlefish::scene::Record;
 use cuttlefish::situation::{self, Input, InputSource, SeenObject, Situation};
 use cuttlefish::tools::Lookup;
 use cuttlefish::{corpus, corpus_reviews, expert};
@@ -196,9 +214,6 @@ const LIST_FRESH: Duration = Duration::from_secs(30);
 
 /// The Studio's game items in the local cache ([`item_files`])
 const GAME_ITEMS_FILE: &str = "game-items.json";
-
-/// Gungee's community Salmon Run tools, whose stage maps the page shows
-const GUNGEE: &str = "https://salmon-learn-nw.gungee.jp";
 
 /// Gungee's stage keys (his `/map/?stage=`), as `web/stages.js` has them
 const GUNGEE_STAGES: [&str; 7] = [
@@ -411,6 +426,15 @@ pub struct Message {
     /// The backend, model and effort that wrote an assistant message
     #[serde(flatten)]
     pub by: AnsweredBy,
+    /// The scene an assistant message about the video was given, as the
+    /// page keeps it (a `cuttlefish::scene::Record`, with the player's
+    /// correction once made): kept as written, so a hand-edited scene never
+    /// stops the review from saving
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scene: Option<Value>,
+    /// Why the scene call failed, when the answer went on without a scene
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scene_error: Option<String>,
     /// When it was written, in Unix ms
     pub created_ms: u64,
 }
@@ -770,6 +794,12 @@ pub struct Cuttlefish {
     pedia: Arc<Pedia>,
     /// The reviewer's frames, cached per video ([`frames`])
     frame_cache: PathBuf,
+    /// The Salmon Run detector, whose boxes on the frames go to the scene
+    /// call as hints ([`hints`])
+    detector: Option<crate::vision::detector::Service>,
+    /// The site of the stage maps (`[video] stage_pictures`); none, and there
+    /// are none
+    stage_pictures: Option<String>,
 }
 
 /// What a chat message about the video looks at
@@ -821,10 +851,12 @@ impl Cuttlefish {
         settings: Settings,
         translate_model: Option<String>,
         auto_apply: AutoApply,
+        overfishing_site: Option<String>,
     ) -> Self {
         let knowledge = Arc::new(
             Knowledge::new(knowledge, cache.clone(), settings, translate_model)
                 .with_auto_apply(auto_apply)
+                .with_overfishing_site(overfishing_site)
                 .with_sessions(inspector.root()),
         );
         // Made from the store's glossary as the files are now
@@ -850,7 +882,109 @@ impl Cuttlefish {
             predictions,
             pedia: Arc::default(),
             frame_cache: cache.join("frames"),
+            detector: None,
+            stage_pictures: None,
         }
+    }
+
+    /// With the site the stage maps come from (`[video] stage_pictures`)
+    pub fn with_stage_pictures(self, site: Option<String>) -> Self {
+        let site = site
+            .map(|s| s.trim().trim_end_matches('/').to_string())
+            .filter(|s| !s.is_empty());
+        Self {
+            stage_pictures: site,
+            ..self
+        }
+    }
+
+    /// With the Salmon Run detector the Vision app uses (`[vision]
+    /// detector`), whose boxes go to the scene call as hints
+    pub fn with_detector(self, settings: crate::vision::detector::Settings) -> Self {
+        Self {
+            detector: Some(crate::vision::detector::Service::new(settings)),
+            ..self
+        }
+    }
+
+    /// The hints of the scene call the lab adds to a video context: the
+    /// Salmon Run detector's boxes on its frames ([`hints::detections`]),
+    /// when it runs and no session is being recorded; nothing for a scene
+    /// the player gave, which skips the call
+    fn add_hints(&self, video: &mut VideoContext) {
+        let Some(detector) = &self.detector else {
+            return;
+        };
+        if video.scene.is_some() {
+            return;
+        }
+        let recording = self.inspector.recording_in_progress();
+        if let Some((found, about)) = hints::detections(detector, &video.frames, recording) {
+            video.detections = found;
+            video.detector = Some(about);
+        }
+    }
+
+    /// The Salmon Run stages' names in English, Japanese and Chinese by their
+    /// keys (`Shakeup`), from Lean's table in the kept glossary
+    fn scene_stages(&self) -> Result<Value, Status> {
+        let Some((glossaries, _)) = self.knowledge.glossaries().get()? else {
+            return Err(Status(
+                StatusCode::ACCEPTED,
+                anyhow::anyhow!("the glossary is being read; ask again"),
+            ));
+        };
+        let origin = alloc::format!(
+            "{}#{}/",
+            cuttlefish::leanny::NAMES_SOURCE,
+            cuttlefish::leanny::STAGE_NAMES
+        );
+        let stages: Vec<Value> = glossaries
+            .glossary
+            .terms
+            .iter()
+            .flat_map(|t| {
+                let origin = &origin;
+                t.from
+                    .iter()
+                    .filter_map(move |from| from.strip_prefix(origin.as_str()))
+                    .map(move |key| {
+                        let names: Map<String, Value> = ["en", "ja", "zh"]
+                            .iter()
+                            .filter_map(|lang| Some((lang.to_string(), json!(t.name(lang)?))))
+                            .collect();
+                        json!({ "key": key, "names": names })
+                    })
+            })
+            .collect();
+        Ok(json!({ "stages": stages }))
+    }
+
+    /// The Salmonids a scene names by id, with their names in English,
+    /// Japanese and Chinese, for the page's scene editor
+    /// ([`cuttlefish::scene::salmonids`]), from the kept glossary
+    fn scene_salmonids(&self) -> Result<Value, Status> {
+        let Some((glossaries, _)) = self.knowledge.glossaries().get()? else {
+            return Err(Status(
+                StatusCode::ACCEPTED,
+                anyhow::anyhow!("the glossary is being read; ask again"),
+            ));
+        };
+        let salmonids: Vec<Value> = cuttlefish::scene::salmonids(&glossaries.glossary)
+            .iter()
+            .map(|t| {
+                let names: Map<String, Value> = ["en", "ja", "zh"]
+                    .iter()
+                    .filter_map(|lang| Some((lang.to_string(), json!(t.name(lang)?))))
+                    .collect();
+                json!({
+                    "id": t.id,
+                    "names": names,
+                    "keys": cuttlefish::scene::salmonid_keys(t),
+                })
+            })
+            .collect();
+        Ok(json!({ "salmonids": salmonids }))
     }
 
     // ------------------------------------------------------------ reviews
@@ -896,6 +1030,13 @@ impl Cuttlefish {
     /// not wait for the folder; the lab calls it on a thread at startup
     pub fn warm(&self) -> Result<()> {
         self.list.refresh()
+    }
+
+    /// Open the knowledge store now ([`Knowledge::loaded`]), so that the
+    /// first question does not wait for it; the lab calls it on a thread at
+    /// startup, after [`Cuttlefish::warm`]
+    pub fn open_knowledge(&self) -> Result<()> {
+        self.knowledge.loaded().map(|_| ())
     }
 
     /// One review
@@ -1305,10 +1446,15 @@ impl Cuttlefish {
     }
 
     /// Gungee's top-down picture of a stage at a tide (his
-    /// `/assets/img/map/model/<key>_<tide>.png`), fetched once into
-    /// `gungee/` in the cache ([`cuttlefish::store::cache_dir`]) and served
-    /// from there; never kept in the repository
+    /// `/assets/img/map/model/<key>_<tide>.png` on the site of `[video]
+    /// stage_pictures`), fetched once into `gungee/` in the cache
+    /// ([`cuttlefish::store::cache_dir`]) and served from there; never kept
+    /// in the repository
     fn stage_map(&self, key: &str, tide: &str) -> Result<Reply> {
+        let site = self
+            .stage_pictures
+            .as_deref()
+            .context("no stage maps: [video] stage_pictures names no site")?;
         ensure!(GUNGEE_STAGES.contains(&key), "no stage {key}");
         ensure!(GUNGEE_TIDES.contains(&tide), "no tide {tide}");
         let dir = cuttlefish::store::cache_dir().join("gungee");
@@ -1318,7 +1464,7 @@ impl Cuttlefish {
             if !file.is_file() {
                 std::fs::create_dir_all(&dir)
                     .with_context(|| format!("cannot create {}", dir.display()))?;
-                let url = format!("{GUNGEE}/assets/img/map/model/{key}_{tide}.png");
+                let url = format!("{site}/assets/img/map/model/{key}_{tide}.png");
                 log::info!("Fetching Gungee's stage map {url}");
                 cuttlefish::crawl::download(&url, &file)?;
             }
@@ -1594,6 +1740,9 @@ impl Cuttlefish {
             frames,
             moment_s: t_end_s.is_none().then_some(t_s),
             key_moments: Vec::new(),
+            detections: Vec::new(),
+            detector: None,
+            scene: None,
             comments: comments
                 .iter()
                 .filter(|c| c.t_s >= start_s - NEAR_S && c.t_s <= end_s + NEAR_S)
@@ -1797,6 +1946,14 @@ impl Cuttlefish {
             ),
             _ => None,
         };
+        // A scene the player corrected, to answer with instead of looking
+        let given: Option<cuttlefish::scene::Scene> = match body.get("scene") {
+            Some(v) if !v.is_null() => Some(
+                serde_json::from_value(v.clone())
+                    .map_err(|e| bad(anyhow::anyhow!("bad scene: {e}")))?,
+            ),
+            _ => None,
+        };
         // No key: say so before extracting frames
         self.knowledge.client()?;
         let review = body["review"].as_str();
@@ -1829,11 +1986,12 @@ impl Cuttlefish {
         let reply = match watch {
             None => self.knowledge.chat(&request)?,
             Some(Watch {
-                context,
+                mut context,
                 source,
                 two_pass,
             }) => {
                 let first = context.frames.len();
+                context.scene = given.map(Record::given);
                 request.video = Some(context);
                 if two_pass {
                     count(first, source.size_at(sampling::SCOUT_HEIGHT));
@@ -1848,7 +2006,10 @@ impl Cuttlefish {
                         count(frames.len(), source.size_at(height));
                         Ok(frames)
                     };
-                    self.knowledge.chat_in_two_passes(&request, &mut detail)?
+                    // The detector looks at the sharper frames the answer gets
+                    let mut hints = |video: &mut VideoContext| self.add_hints(video);
+                    self.knowledge
+                        .chat_in_two_passes(&request, &mut detail, &mut hints)?
                 } else {
                     let h = if request.video.as_ref().is_some_and(|v| v.moment_s.is_some()) {
                         sampling::MOMENT_HEIGHT
@@ -1856,6 +2017,9 @@ impl Cuttlefish {
                         height
                     };
                     count(first, source.size_at(h));
+                    if let Some(video) = request.video.as_mut() {
+                        self.add_hints(video);
+                    }
                     self.knowledge.chat(&request)?
                 }
             }
@@ -1867,18 +2031,7 @@ impl Cuttlefish {
                 images.1
             );
         }
-        let comments: Vec<Value> = reply.comments.into_iter().map(page_comment).collect();
-        Ok(json!({
-            "text": reply.text,
-            "sources": reply.sources,
-            "experts": reply.experts,
-            "lookups": reply.lookups,
-            "comments": comments,
-            "images": {"frames": images.0, "tokens": images.1},
-            "backend": reply.by.backend,
-            "model": reply.by.model,
-            "effort": reply.by.effort,
-        }))
+        Ok(chat_json(reply, images))
     }
 
     // ------------------------------------------------------- translations
@@ -1999,6 +2152,8 @@ impl Cuttlefish {
                     .get(query.get("job").map_or("", String::as_str))?,
             )),
             None if path == "game-items" => Ok(Reply::json(self.game_items()?)),
+            Some(("scene", "salmonids")) => Ok(Reply::json(self.scene_salmonids()?)),
+            Some(("scene", "stages")) => Ok(Reply::json(self.scene_stages()?)),
             None if path == "game-icon" => self
                 .game_icon(query.get("path").map_or("", String::as_str))
                 .map_err(bad),
@@ -2225,6 +2380,28 @@ fn split_jpegs(data: &[u8]) -> Vec<&[u8]> {
         .enumerate()
         .map(|(n, &start)| &data[start..starts.get(n + 1).copied().unwrap_or(data.len())])
         .collect()
+}
+
+/// A chat's answer as `POST chat` gives it to the page (see the module
+/// doc): the reply with its comments as the page stores them, the images
+/// sent, who answered and what it used (the scene call's included), and the
+/// scene it was given or why there is none
+fn chat_json(reply: ai::ChatReply, images: (usize, u64)) -> Value {
+    let comments: Vec<Value> = reply.comments.into_iter().map(page_comment).collect();
+    json!({
+        "text": reply.text,
+        "sources": reply.sources,
+        "experts": reply.experts,
+        "lookups": reply.lookups,
+        "comments": comments,
+        "images": {"frames": images.0, "tokens": images.1},
+        "backend": reply.by.backend,
+        "model": reply.by.model,
+        "effort": reply.by.effort,
+        "usage": reply.by.usage,
+        "scene": reply.scene,
+        "scene_error": reply.scene_error,
+    })
 }
 
 /// A reviewer comment as the page stores comments: boxes become `rect`s,
@@ -2480,7 +2657,7 @@ fn parse_meta(line: &str) -> Option<VideoMeta> {
 /// A video's title, channel and upload date from yt-dlp, without
 /// downloading it
 fn ytdlp_meta(url: &str) -> Result<VideoMeta> {
-    let output = Command::new("yt-dlp")
+    let output = cuttlefish::youtube::command()?
         .args([
             "--skip-download",
             "--no-playlist",
@@ -2515,7 +2692,7 @@ fn run_ytdlp(
     dir: &Path,
     downloads: &Mutex<BTreeMap<String, Download>>,
 ) -> Result<VideoMeta> {
-    let mut command = Command::new("yt-dlp");
+    let mut command = cuttlefish::youtube::command()?;
     command
         .args(["--newline", "--no-playlist", "--no-mtime", "--progress"])
         // H.264 and AAC in MP4 if offered, which every browser plays
@@ -2703,6 +2880,7 @@ mod tests {
             procon_core::recorder::Recorder::new("/tmp/procon-test-"),
             dir.join("calibration.json"),
             dir.join("annotations"),
+            dir.join("agentzero"),
         ));
         let cuttlefish = Cuttlefish::new(
             inspector,
@@ -2713,6 +2891,7 @@ mod tests {
             Settings::default(),
             None,
             AutoApply::default(),
+            None,
         );
         (dir, cuttlefish)
     }
@@ -2992,11 +3171,23 @@ mod tests {
                               "found": [{"id": "S1", "title": "Bosses"}], "ms": 12},
                              {"tool": "pedia", "input": {"term": "xyz"},
                               "error": "no term named \"xyz\"", "ms": 1}],
-                 "backend": "claude-cli", "model": "claude-opus-5-5", "effort": "medium",
+                 "backend": "api", "model": "claude-opus-5-5", "effort": "max",
+                 "usage": {"input": 120, "output": 40, "cache_read": 9000, "cache_write": 300,
+                           "web_searches": 1, "calls": 3, "cost_usd": 0.0123},
+                 "scene": {"scene": {"summary": "A Steelhead on the left.",
+                                     "salmonids": [{"id": "steelhead", "count": "one"}]},
+                           "by": "model", "model": "claude-opus-5-5",
+                           "corrected": {"summary": "Two Steelheads."}, "corrected_ms": 5},
                  "created_ms": 2}
             ]
         }))
         .unwrap();
+        // The scene is kept as the page wrote it, even a hand edit that is
+        // no scene (a count in words)
+        assert_eq!(
+            review.messages[1].scene.as_ref().unwrap()["corrected"]["summary"],
+            "Two Steelheads."
+        );
         assert!(review.video.is_none());
         assert_eq!(review.messages[1].role, Role::Assistant);
         assert_eq!(review.messages[1].sources[0].title, "Bosses");
@@ -3022,8 +3213,19 @@ mod tests {
             written["messages"][1]["lookups"][0]["input"]["query"],
             "Steelhead"
         );
-        assert_eq!(written["messages"][1]["backend"], "claude-cli");
-        assert_eq!(written["messages"][1]["effort"], "medium");
+        assert_eq!(written["messages"][1]["backend"], "api");
+        assert_eq!(written["messages"][1]["effort"], "max");
+        // And what it used and cost
+        assert_eq!(review.messages[1].by.usage.unwrap().calls, 3);
+        assert_eq!(written["messages"][1]["usage"]["cost_usd"], 0.0123);
+        assert_eq!(written["messages"][1]["usage"]["web_searches"], 1);
+        assert!(written["messages"][0].get("usage").is_none());
+        assert_eq!(
+            written["messages"][1]["scene"]["scene"]["salmonids"][0]["count"],
+            "one"
+        );
+        assert_eq!(written["messages"][1]["scene"]["corrected_ms"], 5);
+        assert!(written["messages"][0].get("scene").is_none());
         assert_eq!(cuttlefish.review("c").unwrap(), review);
         cuttlefish.warm().unwrap();
         let list = cuttlefish.reviews().unwrap();
@@ -3054,6 +3256,8 @@ mod tests {
             comments: Vec::new(),
             lookups: Vec::new(),
             by: AnsweredBy::default(),
+            scene: None,
+            scene_error: None,
             created_ms: 3,
         });
         cuttlefish.save_review("c", &review).unwrap();
@@ -3394,9 +3598,76 @@ mod tests {
     }
 
     #[test]
+    fn chat_answers_carry_their_scene() {
+        let usage = cuttlefish::usage::Usage {
+            input: 900,
+            output: 300,
+            calls: 2,
+            cost_usd: Some(0.0096),
+            ..Default::default()
+        };
+        let scene = cuttlefish::scene::Scene {
+            summary: String::from("A Flipper-Flopper locks on."),
+            ..Default::default()
+        };
+        let reply = ai::ChatReply {
+            text: String::from("Cling to the wall."),
+            sources: Vec::new(),
+            comments: Vec::new(),
+            experts: Vec::new(),
+            lookups: Vec::new(),
+            scene: Some(Record {
+                scene,
+                hints: vec![String::from("hud"), String::from("detector")],
+                ..Record::default()
+            }),
+            scene_error: None,
+            by: AnsweredBy {
+                backend: Some(cuttlefish::llm::Backend::Api),
+                model: Some(String::from("claude-opus-5-5")),
+                effort: Some(String::from("max")),
+                usage: Some(usage),
+            },
+        };
+        let page = chat_json(reply.clone(), (15, 18_435));
+        assert_eq!(page["text"], "Cling to the wall.");
+        assert_eq!(page["images"]["frames"], 15);
+        // The usage line counts the scene call with the answer
+        assert_eq!(page["usage"]["calls"], 2);
+        assert_eq!(page["scene"]["by"], "model");
+        assert_eq!(page["scene"]["hints"], json!(["hud", "detector"]));
+        assert_eq!(
+            page["scene"]["scene"]["summary"],
+            "A Flipper-Flopper locks on."
+        );
+        assert_eq!(page["scene_error"], Value::Null);
+        // What the page saves with the message reads back in a review
+        let message: Message = serde_json::from_value(json!({
+            "id": "m2", "role": "assistant", "text": page["text"],
+            "scene": page["scene"], "created_ms": 1
+        }))
+        .unwrap();
+        let kept: Record = serde_json::from_value(message.scene.unwrap()).unwrap();
+        assert_eq!(kept, reply.scene.unwrap());
+        // Without a scene: none, and why
+        let failed = ai::ChatReply {
+            scene: None,
+            scene_error: Some(String::from("the scene call: overloaded")),
+            ..reply
+        };
+        let page = chat_json(failed, (0, 0));
+        assert_eq!(page["scene"], Value::Null);
+        assert_eq!(page["scene_error"], "the scene call: overloaded");
+    }
+
+    #[test]
     fn stage_maps_only_for_known_stages_and_tides() {
         let (_dir, cuttlefish) = scratch("stage-map");
+        // Without a site there are none
+        let error = cuttlefish.stage_map("Shakeup", "Mid").err().unwrap();
+        assert!(format!("{error:#}").contains("stage_pictures"), "{error:#}");
         // Refused before anything is fetched
+        let cuttlefish = cuttlefish.with_stage_pictures(Some("https://pictures.example/".into()));
         assert!(cuttlefish.stage_map("../Shakeup", "Mid").is_err());
         assert!(cuttlefish.stage_map("Shakeup", "Mid/../x").is_err());
         assert!(cuttlefish.stage_map("", "").is_err());

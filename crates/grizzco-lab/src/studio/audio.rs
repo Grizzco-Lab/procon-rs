@@ -1,11 +1,16 @@
-//! Sound from the capture card, for the recordings
+//! The console's sound, for the recordings and the Studio's Sound toggle
 //!
 //! A small ffmpeg reads the PulseAudio source (the capture card's sound
-//! device) all the time as raw 48 kHz stereo, in 10 ms chunks stamped with
-//! their arrival. The last two seconds are kept, so a recording can start its
-//! sound at the sample that arrived with its first video frame, however late
-//! that frame is; from then on chunks stream straight to its encoder. The
-//! video file then holds both tracks, both starting at time 0.
+//! device, or the monitor of a software console's own sink) all the time as
+//! raw 48 kHz stereo, in 10 ms chunks stamped with their arrival. The last two
+//! seconds are kept, so a recording can start its sound at the sample that
+//! arrived with its first video frame, however late that frame is; from then
+//! on chunks stream straight to its encoder. The video file then holds both
+//! tracks, both starting at time 0.
+//!
+//! The chunks also go to whoever listens live ([`Audio::listen`]), a slow
+//! listener only losing its own. A source that is not there yet (a console not
+//! started) is tried again every 3 s and said once, not every time.
 
 use alloc::collections::VecDeque;
 use alloc::sync::Arc;
@@ -19,6 +24,7 @@ use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::sync::mpsc::{SyncSender, TrySendError};
 use std::thread;
+use tokio::sync::broadcast;
 
 pub const SAMPLE_RATE: u32 = 48_000;
 pub const CHANNELS: u32 = 2;
@@ -29,6 +35,8 @@ const CHUNK_MS: u64 = 10;
 const CHUNK_BYTES: usize = (SAMPLE_RATE as u64 * CHUNK_MS / 1000) as usize * FRAME_BYTES;
 /// Sound kept for a recording whose first frame is still on its way
 const HISTORY_MS: u64 = 2000;
+/// Chunks a live listener may fall behind by before it loses some
+const LISTENER_CHUNKS: usize = 32;
 
 /// A chunk of samples and the Unix µs its last sample arrived
 struct Chunk {
@@ -43,8 +51,8 @@ struct Inner {
     sink: Option<SyncSender<Arc<Vec<u8>>>>,
 }
 
-/// The capture card's sound; clones share it
-#[derive(Clone, Default)]
+/// The console's sound; clones share it
+#[derive(Clone)]
 pub struct Audio {
     inner: Arc<Mutex<Inner>>,
     /// Unix ms of the latest chunk
@@ -53,24 +61,50 @@ pub struct Audio {
     pid: Arc<AtomicU32>,
     /// Set on exit: ffmpeg is stopped and not restarted
     stopped: Arc<AtomicBool>,
+    /// No sound since the last failure, which has been said
+    failing: Arc<AtomicBool>,
+    /// Live listeners
+    live: broadcast::Sender<Arc<Vec<u8>>>,
 }
 
 impl Audio {
+    fn new() -> Self {
+        Self {
+            inner: Arc::default(),
+            last_chunk_ms: Arc::default(),
+            pid: Arc::default(),
+            stopped: Arc::default(),
+            failing: Arc::default(),
+            live: broadcast::channel(LISTENER_CHUNKS).0,
+        }
+    }
+
     /// Read `source` (a PulseAudio source name) from now on, restarting ffmpeg if it exits
     pub fn start(source: String) -> Self {
-        let audio = Audio::default();
+        let audio = Audio::new();
         let reader = audio.clone();
         thread::spawn(move || {
             while !reader.stopped.load(Ordering::Relaxed) {
                 if let Err(e) = reader.grab(&source)
                     && !reader.stopped.load(Ordering::Relaxed)
                 {
-                    log::warn!("Audio capture from {}: {:#}", source, e);
+                    let said = reader.failing.swap(true, Ordering::Relaxed);
+                    let level = if said {
+                        log::Level::Debug
+                    } else {
+                        log::Level::Warn
+                    };
+                    log::log!(level, "Audio capture from {}: {:#}", source, e);
                 }
                 thread::sleep(Duration::from_secs(3));
             }
         });
         audio
+    }
+
+    /// Hear the chunks from now on, each `CHUNK_MS` of s16le stereo
+    pub fn listen(&self) -> broadcast::Receiver<Arc<Vec<u8>>> {
+        self.live.subscribe()
     }
 
     /// Stop reading for good, before the lab exits: ffmpeg runs in its own
@@ -146,21 +180,29 @@ impl Audio {
         let mut stdout = child.stdout.take().context("no ffmpeg stdout")?;
         if let Some(stderr) = child.stderr.take() {
             let stopped = Arc::clone(&self.stopped);
+            let failing = Arc::clone(&self.failing);
             thread::spawn(move || {
                 for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-                    // Complaints about the closed pipe while exiting are expected
-                    if !stopped.load(Ordering::Relaxed) {
+                    // Complaints about the closed pipe while exiting are
+                    // expected, and a source still missing has been said
+                    if !stopped.load(Ordering::Relaxed) && !failing.load(Ordering::Relaxed) {
                         log::warn!("ffmpeg (audio): {}", line);
                     }
                 }
             });
         }
-        log::info!("Capturing audio from {}", source);
         let mut chunk = vec![0u8; CHUNK_BYTES];
+        let mut first = true;
         while stdout.read_exact(&mut chunk).is_ok() {
             let now_ms = unix_ms();
             self.last_chunk_ms.store(now_ms, Ordering::Relaxed);
+            self.failing.store(false, Ordering::Relaxed);
+            if core::mem::take(&mut first) {
+                log::info!("Capturing audio from {}", source);
+            }
             let data = Arc::new(chunk.clone());
+            // No listener is no error
+            let _ = self.live.send(Arc::clone(&data));
             let mut inner = self.inner.lock().unwrap();
             if let Some(sink) = &inner.sink
                 && let Err(TrySendError::Disconnected(_)) = sink.try_send(Arc::clone(&data))
@@ -183,5 +225,28 @@ impl Audio {
         let _ = child.kill();
         let status = child.wait()?;
         anyhow::bail!("ffmpeg exited ({status})")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::sync::broadcast::error::TryRecvError;
+
+    #[test]
+    fn a_slow_listener_only_loses_its_own() {
+        let audio = Audio::new();
+        // Nobody listening holds nothing up
+        assert!(audio.live.send(Arc::new(vec![0])).is_err());
+
+        let mut slow = audio.listen();
+        for chunk in 0..LISTENER_CHUNKS * 2 {
+            let mut quick = audio.listen();
+            audio.live.send(Arc::new(vec![chunk as u8])).unwrap();
+            assert_eq!(*quick.try_recv().unwrap(), vec![chunk as u8]);
+        }
+        // It hears that it fell behind, then the newest chunks
+        assert!(matches!(slow.try_recv(), Err(TryRecvError::Lagged(_))));
+        assert_eq!(*slow.try_recv().unwrap(), vec![LISTENER_CHUNKS as u8]);
     }
 }

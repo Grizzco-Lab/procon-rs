@@ -629,7 +629,7 @@ impl Vision {
         run: &mut Collected,
     ) -> Result<()> {
         if !request.cpu
-            && let Some(session) = detector::recording_in_progress(&self.inspector.root())
+            && let Some(session) = self.inspector.recording_in_progress()
         {
             bail!(
                 "session {session} is being recorded and the GPU is the recording's: \
@@ -1278,6 +1278,7 @@ mod tests {
             procon_core::recorder::Recorder::new("/tmp/procon-test-"),
             dir.join("calibration.json"),
             dir.join("annotations"),
+            dir.join("agentzero"),
         ));
         let vision = Vision::new(
             Arc::clone(&inspector),

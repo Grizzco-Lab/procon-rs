@@ -34,7 +34,7 @@ use std::sync::Mutex;
 /// list, in the same order, as `gameplay_vision::labels::STARTER_CLASSES`
 /// (which says where it comes from). Only ever appended to: labels name
 /// classes, and the keys of the labeling mode follow the order.
-pub const STARTER_CLASSES: [(&str, &str, &str); 28] = [
+pub const STARTER_CLASSES: [(&str, &str, &str); 36] = [
     ("smallfry", "Smallfry", "#8bd450"),
     ("chum", "Chum", "#4fb3ff"),
     ("cohock", "Cohock", "#2f6fdf"),
@@ -63,6 +63,14 @@ pub const STARTER_CLASSES: [(&str, &str, &str); 28] = [
     ("gold_mudmouth", "Gold Mudmouth", "#eedd82"),
     ("chinook", "Chinook", "#87ceeb"),
     ("mothership", "Mothership", "#ff00ff"),
+    ("big_shot_cannon", "Big Shot cannon", "#4a5d73"),
+    ("steelhead_bomb", "Steelhead bomb", "#cddc39"),
+    ("scrapper_driver", "Scrapper driver", "#00e5ff"),
+    ("steel_eel_driver", "Steel Eel driver", "#7a3cff"),
+    ("drizzler_inside", "Drizzler (inside)", "#ff7043"),
+    ("stinger_pot", "Stinger pot", "#ffb3c7"),
+    ("flyfish_hatch", "Flyfish hatch", "#c0581b"),
+    ("maws_mouth", "Maws mouth", "#0b8a74"),
 ];
 
 /// Name of the class list in the annotations folder

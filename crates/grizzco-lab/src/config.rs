@@ -1,5 +1,7 @@
 //! Configuration of the lab (`config.toml`)
 
+use std::path::PathBuf;
+
 use procon_core::config::LoggingConfig;
 use serde::{Deserialize, Serialize};
 
@@ -83,8 +85,22 @@ pub struct CuttlefishConfig {
     /// CLI, on the user's own subscription) or `auto` (the API when the key
     /// is set, else the CLI when `claude` is on PATH); by default `auto`
     pub backend: Option<String>,
-    /// Model answering the chat; by default the backend's
+    /// Model answering the chat; by default claude-opus-5-5 on either
+    /// backend
     pub model: Option<String>,
+    /// Effort of the chat, questions and the deep eval: `low`, `medium`,
+    /// `high`, `xhigh` or `max`; by default `max`. The translator and the
+    /// slang suggestions run at `medium`
+    pub effort: Option<String>,
+    /// Effort of the scene call, the first look at a video's frames before
+    /// an answer about them (`cuttlefish::scene`); by default `xhigh`
+    /// (`cuttlefish::llm::SCENE_EFFORT`): at `max` it once thought through
+    /// its whole output limit and wrote nothing
+    pub scene_effort: Option<String>,
+    /// Whether the chat and questions on the API may also search the web
+    /// and read pages (Anthropic's web search and web fetch), after the
+    /// knowledge store; by default true
+    pub web_search: Option<bool>,
     /// Model translating and explaining in the Translate view; by default
     /// `model`
     pub translate_model: Option<String>,
@@ -94,6 +110,9 @@ pub struct CuttlefishConfig {
     /// The confidence (0 to 1) from which a suggestion is approved at once;
     /// by default 0.6
     pub slang_threshold: Option<f32>,
+    /// The Overfishing Wiki's address for its import (`cuttlefish::overfishing`);
+    /// none, and the import is refused
+    pub overfishing_site: Option<String>,
 }
 
 /// The Vision app: object detection and tracking on recorded sessions
@@ -149,7 +168,7 @@ pub struct PipelineConfig {
     /// folder (`[predictor] agentzero`)
     pub queue: Option<String>,
     /// The Proxmox host whose ZFS pools hold the VMs' disks, read over ssh
-    /// once a minute; by default `pve`, `""` for none
+    /// once a minute (its name in the ssh config); none by default
     pub storage_host: Option<String>,
     /// What runs there for the pools; by default `zpool list -Hp -o
     /// name,size,alloc,free,cap,frag`
@@ -187,8 +206,59 @@ pub struct RecordingConfig {
 /// Video capture configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VideoConfig {
-    /// Input at first launch: "screen", a device like "/dev/video0", or "" for none
+    /// Input at first launch: "screen", a device like "/dev/video0",
+    /// "frames:<path>" for a software console's Unix socket, or "" for none
     pub input: String,
+    /// A software console's Unix socket the dashboard offers as an input
+    /// ([`crate::studio::frame_socket`]); an absolute path
+    #[serde(default)]
+    pub frame_socket: Option<String>,
+    /// A software console's memory socket (`RYUJINX_MEM_SOCKET`), read only:
+    /// a recording then also writes `state.bin`, and the Studio shows the game's
+    /// map ([`crate::studio::game_state`]); an absolute path
+    #[serde(default)]
+    pub mem_socket: Option<String>,
+    /// The same console's texture socket (`RYUJINX_TEXTURE_SOCKET`), read only: the
+    /// game's own map of the ink, a layer of the Studio's map
+    /// ([`crate::studio::ink_layer`]); an absolute path
+    #[serde(default)]
+    pub texture_socket: Option<String>,
+    /// The `live.json` a running RL job keeps writing: the Studio draws its
+    /// reward over the preview; relative to this config's folder; none, and
+    /// the page asks nothing
+    #[serde(default)]
+    pub rl_live: Option<PathBuf>,
+    /// The file `grizzco-bot play --live` keeps writing: the Studio draws its
+    /// predictions over the preview; relative to this config's folder; none, and
+    /// the page asks nothing
+    #[serde(default)]
+    pub bot_live: Option<PathBuf>,
+    /// What the Studio's Start console runs to bring a software console up,
+    /// in this config's folder, until Stop or the lab's end
+    /// (`tools/emulator/console.sh`); none, and the page offers nothing
+    #[serde(default)]
+    pub console_command: Option<Vec<String>>,
+    /// What the Studio's Open window runs: a window on the desktop showing
+    /// the console's picture from a frame socket of its own (`frame-viewer`),
+    /// in this config's folder, until Close or the lab's end; none, and the
+    /// page offers nothing
+    #[serde(default)]
+    pub window_command: Option<Vec<String>>,
+    /// The X display of that window; by default the desktop session's, read
+    /// when it opens
+    #[serde(default)]
+    pub window_display: Option<String>,
+    /// What the Studio's New job runs, in this config's folder, until it ends
+    /// (`tools/emulator/new_job.py`); none, and the page offers nothing
+    #[serde(default)]
+    pub new_job_command: Option<Vec<String>>,
+    /// The site the stage maps and icons of the Studio's Game map and of
+    /// Cuttlefish's stage maps are fetched from, each once into the local
+    /// cache: one laid out as Salmon Learn NW's, its pictures under
+    /// `assets/img/` ([`crate::studio::stage_pictures`]); none, and nothing is
+    /// fetched: the Game map stays plain
+    #[serde(default)]
+    pub stage_pictures: Option<String>,
     /// Capture frame rate
     pub fps: u32,
     /// Extra ffmpeg input options for V4L2 devices, such as format and size
@@ -206,7 +276,8 @@ pub struct VideoConfig {
     pub encoder: Vec<String>,
     /// Recording file extension
     pub extension: String,
-    /// Preview height in pixels (1080, 720, 540 or 360), unless it follows the recording
+    /// The largest preview height in pixels (1080, 720, 540 or 360), which it
+    /// has only when a page shows it that large; unless it follows the recording
     pub preview_height: u32,
     /// Preview frame rate, unless it follows the recording
     pub preview_fps: u32,
@@ -217,4 +288,25 @@ pub struct VideoConfig {
     pub audio_input: String,
     /// How much later the source's sound arrives than its picture, in ms
     pub audio_offset_ms: i64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The template a machine's `config.toml` is made from reads, and names
+    /// nothing a fresh machine lacks
+    #[test]
+    fn the_example_config_reads() {
+        let config: LabConfig = procon_core::config::load(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../config.example.toml"
+        ))
+        .unwrap();
+        config.logging.validate().unwrap();
+        assert!(config.video.mem_socket.is_none() && config.video.console_command.is_none());
+        assert!(config.video.stage_pictures.is_none());
+        assert!(config.cuttlefish.overfishing_site.is_none());
+        assert!(config.pipeline.storage_host.is_none());
+    }
 }

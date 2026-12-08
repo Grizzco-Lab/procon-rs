@@ -11,7 +11,11 @@
 //! name under the root, `seg` a segment's video file (default the first) and
 //! `delay` the `video_delay_ms` to align with (default the calibrated one):
 //!
-//! - `sessions`: a summary of every session under the root
+//! - `sessions`: a summary of every session under the root, from the
+//!   listing kept ([`sessions`]: in memory and in the index file at the
+//!   root, read and made on a thread, since the root may be a network
+//!   mount): `refreshing` while it is read again, `202` while there is none
+//!   yet (no index, and the first reading under way: ask again)
 //! - `info?s=&seg=`: frame count, fps, delays and calibration of a segment
 //! - `frame?s=&seg=&n=`: frame `n` as a 640x360 JPEG
 //! - `labels?s=&seg=&start=&stop=&delay=&pred=`: labels of frames
@@ -29,20 +33,26 @@
 //!   first frame, so audio time `t` is frame `t * fps`
 //! - `markers?s=`: the session's markers (technique spans, see
 //!   [`gameplay_data::session::Marker`]); without `s`, those of every
-//!   session, each with `session`, `seg` and the frame `n` of its start
+//!   session, each with `session`, `seg` and the frame `n` of its start,
+//!   from the listing kept as `sessions` (`refreshing`, `202`)
 //! - `POST markers` with `{"s", "markers"}` replaces a session's markers
-//!   in its `session.json`, answered with them as saved
+//!   in its `session.json`, answered with them as saved (the listing and
+//!   its index take them at once)
 //! - `classes`: the object classes of the labeling mode (see
 //!   [`objects`]), with the annotations folder
 //! - `objects?s=&seg=`: every labeled frame of a segment
 //! - `POST objects` with `{"s", "seg", "frame", "boxes", "base"}` replaces a
 //!   frame's boxes (`base`: the model boxes the page loaded for it) and
 //!   answers with the frame as saved
+//! - `reward?s=` and `POST reward` with `{"s"}`: the reward the session earned, by
+//!   AgentZero's table, kept and computed on a thread (see [`reward`])
 //! - `follow/...`: Follow, boxes carried over the next frames by a tracker
 //!   (see [`follow`])
 
 pub mod follow;
 pub mod objects;
+pub mod reward;
+pub mod sessions;
 
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
@@ -56,12 +66,15 @@ use gameplay_data::labels::{self, Label};
 use gameplay_data::session::{Marker, SESSION_FILE, SessionInfo, write_markers};
 use gameplay_data::turn::{self, TurnFit, read_turn_fits};
 use objects::{Annotations, ObjectBox};
-use procon_core::recorder::Recorder;
+use procon_core::recorder::{Recorder, RecorderState};
+use reward::Rewards;
 use serde_json::{Value, json};
+use sessions::{Listed, Sessions};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
+use warp::http::StatusCode;
 
 /// Output size of decoded frames
 const FRAME_WIDTH: u32 = 640;
@@ -94,16 +107,25 @@ pub struct Inspector {
     /// the camera turn fits
     calibration: PathBuf,
     open: Mutex<Vec<Arc<OpenSegment>>>,
-    /// Video header facts by file, which never change once recorded
-    probes: Mutex<HashMap<PathBuf, Arc<Probe>>>,
+    /// Video header facts by file, which never change once recorded;
+    /// shared with the sessions listing, which probes older recordings
+    probes: Arc<Probes>,
+    /// The sessions under the root, kept in memory and in their index
+    sessions: Arc<Sessions>,
     /// Last predictions file read, with its labels by frame
     predictions: Mutex<Option<(PathBuf, Arc<Predictions>)>>,
     /// Object labels of the labeling mode
     annotations: Annotations,
+    /// The reward sessions earned
+    rewards: Rewards,
 }
+
+/// Video header facts by file
+type Probes = Mutex<HashMap<PathBuf, Arc<Probe>>>;
 
 /// Body of an Inkspector reply
 pub struct Reply {
+    pub status: StatusCode,
     pub body: Vec<u8>,
     pub content_type: &'static str,
     /// `Content-Range` of a partial reply (status 206)
@@ -113,9 +135,23 @@ pub struct Reply {
 impl Reply {
     fn whole(body: Vec<u8>, content_type: &'static str) -> Self {
         Self {
+            status: StatusCode::OK,
             body,
             content_type,
             content_range: None,
+        }
+    }
+
+    /// `202`: what was asked for is being made on a thread; ask again
+    fn accepted(what: &str) -> Self {
+        Self {
+            status: StatusCode::ACCEPTED,
+            ..Self::whole(
+                json!({ "error": format!("{what} are being read; ask again") })
+                    .to_string()
+                    .into_bytes(),
+                "application/json",
+            )
         }
     }
 }
@@ -166,22 +202,61 @@ struct OpenSegment {
 }
 
 impl Inspector {
-    /// `root` of None reads the recording prefix's folder
+    /// `root` of None reads the recording prefix's folder; its sessions'
+    /// index is read on a thread from now on
     pub fn new(
         root: Option<PathBuf>,
         recorder: Recorder,
         calibration: PathBuf,
         annotations: PathBuf,
+        agentzero: PathBuf,
     ) -> Self {
-        Self {
+        let probes: Arc<Probes> = Arc::default();
+        let probing = Arc::clone(&probes);
+        let inspector = Self {
             root,
             recorder,
             calibration,
             open: Mutex::default(),
-            probes: Mutex::default(),
+            probes,
+            sessions: Sessions::new(Box::new(move |video| {
+                let probe = probe_video(&probing, video, false)?;
+                Ok((probe.height, probe.fps))
+            })),
             predictions: Mutex::default(),
             annotations: Annotations::new(annotations),
-        }
+            rewards: Rewards::new(agentzero),
+        };
+        inspector.sessions.open(&inspector.root());
+        inspector
+    }
+
+    /// The sessions kept, which the Studio tells of each `session.json` it
+    /// writes ([`Sessions::written`])
+    pub fn listing(&self) -> Arc<Sessions> {
+        Arc::clone(&self.sessions)
+    }
+
+    /// The sessions under the root as listed last, and whether they are
+    /// being listed again; none while there is no listing yet (answer
+    /// `202`)
+    fn listed(&self) -> Result<Option<(Arc<Vec<Listed>>, bool)>> {
+        self.sessions.rows(&self.root())
+    }
+
+    /// The session being recorded under the root, if any: its
+    /// `session.json` has no `stopped_at_unix_ms` yet, the first such in
+    /// name order (from the listing, waiting for its first reading)
+    pub fn recording_in_progress(&self) -> Option<String> {
+        let rows = self
+            .sessions
+            .rows_read(&self.root())
+            .inspect_err(|e| log::warn!("Cannot tell whether a session is being recorded: {e:#}"))
+            .ok()?;
+        rows.iter()
+            .rev()
+            .find(|listed| listed.info.stopped_at_unix_ms.is_none())
+            .map(|listed| listed.name.clone())
     }
 
     /// Object labels of the labeling mode
@@ -215,101 +290,29 @@ impl Inspector {
             .remove(name)
     }
 
-    /// Summaries of every session under the root, newest first
-    pub fn sessions(&self) -> Result<Value> {
-        let root = self.root();
+    /// Summaries of every session under the root, newest first, from the
+    /// listing kept ([`sessions`]): `refreshing` while it is read again;
+    /// none while it never was (answer `202`)
+    pub fn sessions(&self) -> Result<Option<Value>> {
+        let Some((listed, refreshing)) = self.listed()? else {
+            return Ok(None);
+        };
         let calibrations = self.calibrations();
-        let mut names: Vec<String> = std::fs::read_dir(&root)
-            .with_context(|| format!("cannot list {}", root.display()))?
-            .filter_map(|entry| entry.ok())
-            .filter(|entry| entry.path().join(SESSION_FILE).is_file())
-            .filter_map(|entry| entry.file_name().into_string().ok())
-            .collect();
-        names.sort_unstable_by(|a, b| b.cmp(a));
-        let sessions: Vec<Value> = names
+        let sessions: Vec<Value> = listed
             .iter()
-            .filter_map(|name| {
-                self.summary(&root.join(name), calibrations.get(name))
-                    .inspect_err(|e| log::warn!("Skipping session {name}: {:#}", e))
-                    .ok()
-            })
+            .map(|s| summary(&s.name, &s.info, s.probed, calibrations.get(&s.name)))
             .collect();
-        Ok(json!({ "root": root, "sessions": sessions }))
-    }
-
-    /// What the picker shows about a session; only older sessions, which do
-    /// not record their height and fps, have a video header read
-    fn summary(&self, dir: &Path, calibration: Option<&Calibration>) -> Result<Value> {
-        let info = SessionInfo::read(dir)?;
-        let video = &info.video;
-        let (mut height, mut fps) = (video.height, video.fps.map(f64::from));
-        if (height.is_none() || fps.is_none())
-            && let Some(first) = video.segments.first()
-        {
-            let probe = self.probe(&dir.join(&first.file), false)?;
-            height = height.or(Some(probe.height));
-            fps = fps.or(Some(probe.fps));
-        }
-        let name = dir.file_name().unwrap_or_default().to_string_lossy();
-        Ok(json!({
-            "name": name,
-            "started_at_unix_ms": info.started_at_unix_ms,
-            "stopped_at_unix_ms": info.stopped_at_unix_ms,
-            "segments": video.segments.iter().map(|s| json!({
-                "file": s.file,
-                "sound": s.has_audio(),
-            })).collect::<Vec<_>>(),
-            "height": height,
-            "fps": fps,
-            "sound": video.segments.iter().any(|s| s.has_audio()),
-            "controller_reports": info.controller.frames,
-            "game_settings": info.game_settings,
-            "calibration": calibration_json(calibration),
-        }))
+        Ok(Some(json!({
+            "root": self.root(),
+            "sessions": sessions,
+            "refreshing": refreshing,
+        })))
     }
 
     /// Header facts of a video, and its frame times if it has no
     /// `DURATION` tag or `packets` is asked for (reads the whole file once)
     fn probe(&self, video: &Path, packets: bool) -> Result<Arc<Probe>> {
-        if let Some(probe) = self.probes.lock().unwrap().get(video)
-            && (!packets || probe.pts_ms.is_some())
-        {
-            return Ok(Arc::clone(probe));
-        }
-        let header = ffprobe(
-            video,
-            "stream=width,height,r_frame_rate:stream_tags=DURATION",
-        )?;
-        let stream = &header["streams"][0];
-        let (num, den) = stream["r_frame_rate"]
-            .as_str()
-            .and_then(|rate| rate.split_once('/'))
-            .context("no frame rate")?;
-        let mut probe = Probe {
-            width: stream["width"].as_u64().unwrap_or_default() as u32,
-            height: stream["height"].as_u64().unwrap_or_default() as u32,
-            fps: num.parse::<f64>()? / den.parse::<f64>()?,
-            duration_s: stream["tags"]["DURATION"].as_str().and_then(parse_duration),
-            pts_ms: None,
-        };
-        if packets {
-            let all = ffprobe(video, "packet=pts_time")?;
-            let mut pts: Vec<f64> = all["packets"]
-                .as_array()
-                .context("no packets")?
-                .iter()
-                .filter_map(|p| p["pts_time"].as_str()?.parse::<f64>().ok())
-                .map(|s| s * 1000.0)
-                .collect();
-            pts.sort_by(f64::total_cmp);
-            probe.pts_ms = Some(pts);
-        }
-        let probe = Arc::new(probe);
-        self.probes
-            .lock()
-            .unwrap()
-            .insert(video.to_path_buf(), Arc::clone(&probe));
-        Ok(probe)
+        probe_video(&self.probes, video, packets)
     }
 
     /// The open segment `file` (default the first) of session `name`
@@ -350,6 +353,19 @@ impl Inspector {
             }
         };
         let calibrations = self.calibrations();
+        // The picker's summary, as a listing makes it: an older session has
+        // its height and rate from its first video's header
+        let probed = match (
+            info.video.height,
+            info.video.fps,
+            info.video.segments.first(),
+        ) {
+            (Some(_), Some(_), _) | (_, _, None) => None,
+            (_, _, Some(first)) => {
+                let header = self.probe(&dir.join(&first.file), false)?;
+                Some((header.height, header.fps))
+            }
+        };
         let segment = Arc::new(OpenSegment {
             session: name.to_string(),
             file: entry.file.clone(),
@@ -361,7 +377,7 @@ impl Inspector {
             log: ControllerLog::read(&dir.join(&info.controller.file))?,
             calibration: calibrations.get(name).cloned(),
             turn_fit: self.turn_fit(name),
-            summary: self.summary(&dir, calibrations.get(name))?,
+            summary: summary(name, &info, probed, calibrations.get(name)),
             has_audio: entry.has_audio(),
             audio: Mutex::default(),
             alignments: Mutex::default(),
@@ -515,13 +531,19 @@ impl Inspector {
         Ok(calibration_json(self.calibrations().get(name)))
     }
 
-    /// The folder of session `name`, which must hold a `session.json`
-    fn session_dir(&self, name: &str) -> Result<PathBuf> {
+    /// The folder a session's name stands for, whether it is there or not:
+    /// nothing is asked of the disk, which may be the rclone mount
+    fn session_path(&self, name: &str) -> Result<PathBuf> {
         ensure!(
             !name.is_empty() && !name.contains(['/', '\\']) && name != "..",
             "bad session name {name:?}"
         );
-        let dir = self.root().join(name);
+        Ok(std::path::absolute(self.root().join(name))?)
+    }
+
+    /// The folder of session `name`, which must hold a `session.json`
+    fn session_dir(&self, name: &str) -> Result<PathBuf> {
+        let dir = self.session_path(name)?;
         ensure!(dir.join(SESSION_FILE).is_file(), "no session {name}");
         Ok(dir)
     }
@@ -536,22 +558,16 @@ impl Inspector {
     /// Every marker under the root, newest session first, each with its
     /// `session` and where the Inkspector shows its start: the segment
     /// `seg` and frame `n` (at the session's calibrated delay; no `n` for
-    /// older, variable-rate sessions)
-    pub fn all_markers(&self) -> Result<Value> {
-        let root = self.root();
+    /// older, variable-rate sessions); from the listing kept
+    /// ([`sessions`]), `refreshing` while it is read again, none while it
+    /// never was (answer `202`)
+    pub fn all_markers(&self) -> Result<Option<Value>> {
+        let Some((listed, refreshing)) = self.listed()? else {
+            return Ok(None);
+        };
         let calibrations = self.calibrations();
-        let mut found: Vec<(String, SessionInfo)> = std::fs::read_dir(&root)
-            .with_context(|| format!("cannot list {}", root.display()))?
-            .filter_map(|entry| entry.ok())
-            .filter_map(|entry| {
-                let info = SessionInfo::read(&entry.path()).ok()?;
-                let name = entry.file_name().into_string().ok()?;
-                (!info.markers.is_empty()).then_some((name, info))
-            })
-            .collect();
-        found.sort_unstable_by(|a, b| b.0.cmp(&a.0));
         let mut markers = Vec::new();
-        for (name, info) in &found {
+        for Listed { name, info, .. } in listed.iter().filter(|s| !s.info.markers.is_empty()) {
             let delay = calibrations
                 .get(name)
                 .and_then(Calibration::applied_delay_ms)
@@ -580,7 +596,9 @@ impl Inspector {
                 markers.push(item);
             }
         }
-        Ok(json!({ "markers": markers }))
+        Ok(Some(
+            json!({ "markers": markers, "refreshing": refreshing }),
+        ))
     }
 
     /// Replace a session's markers from `{"s", "markers"}`; answers with
@@ -599,6 +617,9 @@ impl Inspector {
             );
         }
         write_markers(&dir, &markers)?;
+        // The listing and its index take them at once (the Studio's
+        // checklist, the Pedia)
+        self.sessions.written(&dir);
         self.markers(name)
     }
 
@@ -636,6 +657,18 @@ impl Inspector {
         Ok(json!(saved))
     }
 
+    /// Start computing the reward a session earned; `{"s"}`. Refused while a
+    /// session records, which nothing should take from
+    pub fn start_reward(&self, body: &Value) -> Result<Value> {
+        let session = body["s"].as_str().context("no session given")?;
+        ensure!(
+            self.recorder.status().state == RecorderState::Idle,
+            "a session is being recorded: compute its reward after Stop"
+        );
+        self.rewards.start(session, &self.session_dir(session)?)?;
+        Ok(json!({ "running": true }))
+    }
+
     /// Answer `GET /api/inspect/<endpoint>?<query>`: the body and its
     /// content type
     pub fn handle(
@@ -658,11 +691,24 @@ impl Inspector {
         };
         let seg = text("seg").filter(|s| !s.is_empty());
         let value = match endpoint {
-            "sessions" => self.sessions()?,
+            "sessions" => match self.sessions()? {
+                Some(sessions) => sessions,
+                None => return Ok(Reply::accepted("the sessions")),
+            },
             "markers" => match text("s").filter(|s| !s.is_empty()) {
                 Some(name) => self.markers(name)?,
-                None => self.all_markers()?,
+                None => match self.all_markers()? {
+                    Some(markers) => markers,
+                    None => return Ok(Reply::accepted("the sessions' markers")),
+                },
             },
+            "reward" => {
+                let name = session()?;
+                match self.rewards.status(name, &self.session_path(name)?) {
+                    Some(reward) => reward,
+                    None => return Ok(Reply::accepted("the reward's files")),
+                }
+            }
             "info" => self.info(session()?, seg)?,
             "frame" => {
                 let jpeg = self.frame(session()?, seg, index("n")?)?;
@@ -889,12 +935,87 @@ fn ranged(bytes: &[u8], range: Option<&str>, content_type: &'static str) -> Repl
         });
     match asked {
         Some((start, end)) => Reply {
+            status: StatusCode::PARTIAL_CONTENT,
             body: bytes[start..=end].to_vec(),
             content_type,
             content_range: Some(format!("bytes {start}-{end}/{total}")),
         },
         None => Reply::whole(bytes.to_vec(), content_type),
     }
+}
+
+/// Header facts of a video from `probes`, read once with ffprobe, and its
+/// frame times if it has no `DURATION` tag or `packets` is asked for
+/// (reads the whole file once)
+fn probe_video(probes: &Probes, video: &Path, packets: bool) -> Result<Arc<Probe>> {
+    if let Some(probe) = probes.lock().unwrap().get(video)
+        && (!packets || probe.pts_ms.is_some())
+    {
+        return Ok(Arc::clone(probe));
+    }
+    let header = ffprobe(
+        video,
+        "stream=width,height,r_frame_rate:stream_tags=DURATION",
+    )?;
+    let stream = &header["streams"][0];
+    let (num, den) = stream["r_frame_rate"]
+        .as_str()
+        .and_then(|rate| rate.split_once('/'))
+        .context("no frame rate")?;
+    let mut probe = Probe {
+        width: stream["width"].as_u64().unwrap_or_default() as u32,
+        height: stream["height"].as_u64().unwrap_or_default() as u32,
+        fps: num.parse::<f64>()? / den.parse::<f64>()?,
+        duration_s: stream["tags"]["DURATION"].as_str().and_then(parse_duration),
+        pts_ms: None,
+    };
+    if packets {
+        let all = ffprobe(video, "packet=pts_time")?;
+        let mut pts: Vec<f64> = all["packets"]
+            .as_array()
+            .context("no packets")?
+            .iter()
+            .filter_map(|p| p["pts_time"].as_str()?.parse::<f64>().ok())
+            .map(|s| s * 1000.0)
+            .collect();
+        pts.sort_by(f64::total_cmp);
+        probe.pts_ms = Some(pts);
+    }
+    let probe = Arc::new(probe);
+    probes
+        .lock()
+        .unwrap()
+        .insert(video.to_path_buf(), Arc::clone(&probe));
+    Ok(probe)
+}
+
+/// What the picker shows about session `name`: an older session, which
+/// does not record its height and fps, has them from its first video's
+/// header, `probed` when it was listed or opened
+fn summary(
+    name: &str,
+    info: &SessionInfo,
+    probed: Option<(u32, f64)>,
+    calibration: Option<&Calibration>,
+) -> Value {
+    let video = &info.video;
+    let height = video.height.or(probed.map(|(height, _)| height));
+    let fps = video.fps.map(f64::from).or(probed.map(|(_, fps)| fps));
+    json!({
+        "name": name,
+        "started_at_unix_ms": info.started_at_unix_ms,
+        "stopped_at_unix_ms": info.stopped_at_unix_ms,
+        "segments": video.segments.iter().map(|s| json!({
+            "file": s.file,
+            "sound": s.has_audio(),
+        })).collect::<Vec<_>>(),
+        "height": height,
+        "fps": fps,
+        "sound": video.segments.iter().any(|s| s.has_audio()),
+        "controller_reports": info.controller.frames,
+        "game_settings": info.game_settings,
+        "calibration": calibration_json(calibration),
+    })
 }
 
 /// Run ffprobe on the first video stream and return its JSON output

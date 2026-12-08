@@ -13,6 +13,7 @@ futures-util = "0.3.31"
 gameplay-data = { version = "0.1.0", path = "../gameplay-data" }
 gameplay-vision = { version = "0.1.0", path = "../gameplay-vision" }
 include_dir = "0.7.4"
+ink-map = { version = "0.1.0", path = "../ink-map" }
 libc = "0.2.175"
 log = "0.4.27"
 num_cpus = "1.17.0"

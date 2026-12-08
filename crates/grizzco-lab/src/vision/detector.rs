@@ -5,14 +5,18 @@
 //! The lab talks to it as Follow talks to the tracker (see
 //! [`crate::inspect::follow`]): `GET /health` says whether it answers, which
 //! checkpoint it serves and how that was trained; `POST /detect` streams one
-//! JSON line per frame ([`Message`]), and closing the connection stops it.
-//! The service runs one request at a time and answers another with 409.
+//! JSON line per frame ([`Message`]), and closing the connection stops it;
+//! `POST /detect/image` answers the boxes of one JPEG at once
+//! ([`Service::detect_image`]: the frames Cuttlefish's scene call looks at,
+//! [`crate::cuttlefish`]). The service runs one request at a time and
+//! answers another with 409.
 //! The page can start it with `[vision] detector_command` in
 //! `detector_dir`; it then ends with the lab.
 //!
 //! A run on the GPU is refused while a session is being recorded (a
-//! `session.json` without `stopped_at_unix_ms` under the sessions' root):
-//! the GPU is the recording's then.
+//! `session.json` without `stopped_at_unix_ms` under the sessions' root,
+//! [`crate::inspect::Inspector::recording_in_progress`]): the GPU is the
+//! recording's then.
 
 use crate::config::VisionConfig;
 use crate::inspect::follow::{agent, port_of};
@@ -152,23 +156,6 @@ pub struct Request<'a> {
     pub device: &'a str,
 }
 
-/// The session being recorded under `root`, if any: its `session.json`
-/// has no `stopped_at_unix_ms` yet (missing or null)
-pub fn recording_in_progress(root: &Path) -> Option<String> {
-    let mut names: Vec<String> = std::fs::read_dir(root)
-        .ok()?
-        .filter_map(|e| e.ok())
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .collect();
-    names.sort();
-    names.into_iter().find(|name| {
-        std::fs::read(root.join(name).join("session.json"))
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-            .is_some_and(|info| info.get("stopped_at_unix_ms").is_none_or(Value::is_null))
-    })
-}
-
 /// The detector service, and the process the lab started for it
 pub struct Service {
     settings: Settings,
@@ -286,6 +273,44 @@ impl Service {
             log::info!("Stopping the detector (pid {})", child.id());
             end_group(&mut child);
         }
+    }
+
+    /// The boxes on one picture (a JPEG the lab holds: a frame Cuttlefish
+    /// looks at), from `POST /detect/image`, scored `min_score` and up and
+    /// always the model's; an error when the service is down or busy (409)
+    pub fn detect_image(&self, jpeg: &[u8], min_score: f32) -> Result<Vec<ObjectBox>> {
+        // The first request may load the model
+        let mut response = agent(Duration::from_secs(60))
+            .post(format!(
+                "{}/detect/image?min_score={min_score}",
+                self.settings.url
+            ))
+            .header("content-type", "image/jpeg")
+            .send(jpeg)
+            .map_err(|e| {
+                anyhow::anyhow!(
+                    "the Salmon Run detector is not running at {} ({e})",
+                    self.settings.url
+                )
+            })?;
+        let status = response.status();
+        let text = response.body_mut().read_to_string()?;
+        let value: Value = serde_json::from_str(&text)
+            .with_context(|| format!("the detector answered {status}: {text}"))?;
+        if status == 409 {
+            bail!("the detector is busy with another request");
+        }
+        ensure!(
+            status == 200,
+            "the detector answered {status}: {}",
+            value["error"].as_str().unwrap_or(&text)
+        );
+        let mut boxes: Vec<ObjectBox> = serde_json::from_value(value["boxes"].clone())
+            .context("the detector's boxes do not read")?;
+        for b in &mut boxes {
+            b.by = Source::Model;
+        }
+        Ok(boxes)
     }
 
     /// Detect on a stretch of a video, handing each line to `on_message`
@@ -433,31 +458,5 @@ detector_dir = "../AgentZero""#,
         assert_eq!(parse_line("  \n").unwrap(), None);
         assert!(parse_line(r#"{"type": "frame"}"#).is_err());
         assert!(parse_line("not json").is_err());
-    }
-
-    #[test]
-    fn recording_is_found() {
-        let root = std::env::temp_dir().join(format!("procon-detector-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let session = |name: &str, text: &str| {
-            std::fs::create_dir_all(root.join(name)).unwrap();
-            std::fs::write(root.join(name).join("session.json"), text).unwrap();
-        };
-        assert_eq!(recording_in_progress(&root), None);
-        session("2026-09-25_11-26-22", r#"{"stopped_at_unix_ms": 1}"#);
-        assert_eq!(recording_in_progress(&root), None);
-        session("2026-09-27_10-00-00", r#"{"started_at_unix_ms": 1}"#);
-        assert_eq!(
-            recording_in_progress(&root).as_deref(),
-            Some("2026-09-27_10-00-00")
-        );
-        // What the lab writes while recording
-        std::fs::remove_dir_all(root.join("2026-09-27_10-00-00")).unwrap();
-        session("2026-09-27_11-00-00", r#"{"stopped_at_unix_ms": null}"#);
-        assert_eq!(
-            recording_in_progress(&root).as_deref(),
-            Some("2026-09-27_11-00-00")
-        );
-        let _ = std::fs::remove_dir_all(&root);
     }
 }

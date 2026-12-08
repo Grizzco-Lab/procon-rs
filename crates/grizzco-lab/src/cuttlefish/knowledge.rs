@@ -133,11 +133,11 @@ use cuttlefish::index::FlatIndex;
 use cuttlefish::ingest::{self, Meta, Web};
 use cuttlefish::llm::{Client, Settings};
 use cuttlefish::notes::{self, Note};
-use cuttlefish::review::{self, ChatReply, ChatRequest, Frame, KeyMoment};
+use cuttlefish::review::{self, ChatReply, ChatRequest, Frame, KeyMoment, VideoContext};
 use cuttlefish::slang::{self, AliasEdit, SuggestOptions, TermEdit, UserGlossary};
 use cuttlefish::store::{self, Store};
 use cuttlefish::tools::{Library, Session};
-use cuttlefish::{deep_eval, inbox, leanny, lock, questions, tables, wiki};
+use cuttlefish::{deep_eval, inbox, leanny, lock, overfishing, questions, tables, usage, wiki};
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -468,6 +468,15 @@ pub enum Source {
         #[serde(default = "yes")]
         weapons: bool,
     },
+    /// The Overfishing Wiki's pages (`cuttlefish::overfishing`): the whole
+    /// wiki the first time (and with `meta.refresh`), then those edited
+    /// since
+    Overfishing {
+        /// Read the page list only and tell what a run would read; store
+        /// nothing
+        #[serde(default)]
+        dry_run: bool,
+    },
 }
 
 fn yes() -> bool {
@@ -616,6 +625,11 @@ impl IngestRequest {
                 "{}Game data (Lean's datamine)",
                 if *dry_run { "Dry run: " } else { "" }
             )),
+            Source::Overfishing { dry_run } => Ok(format!(
+                "{}Overfishing Wiki ({})",
+                if *dry_run { "Dry run: " } else { "" },
+                overfishing::NAME
+            )),
         }
     }
 }
@@ -685,23 +699,41 @@ fn format_of(d: &Document) -> String {
     }
 }
 
-/// Whom the store's game-data cards credit: Lean's datamine, with the
-/// number of cards from it, its address and its terms (empty without any)
+/// Whom the store credits by name: Lean's datamine for the game-data
+/// cards and the Overfishing Wiki for its pages, each with the number of
+/// documents from it (`unit`: `cards` or `pages`), its address and its
+/// terms; a source without documents is left out
 fn credits(docs: &[Document]) -> Vec<Value> {
     let cards = docs
         .iter()
         .filter(|d| d.source == SourceKind::GameData)
         .count();
-    if cards == 0 {
-        return Vec::new();
+    let pages = docs
+        .iter()
+        .filter(|d| d.url.as_deref().is_some_and(overfishing::is_page))
+        .count();
+    let mut out = Vec::new();
+    if cards > 0 {
+        out.push(json!({
+            "name": "Lean (@LeanYoshi)",
+            "what": "Splatoon 3 datamine: Salmon Run data and Eggstra Work scenarios",
+            "url": leanny::SITE,
+            "documents": cards,
+            "unit": "cards",
+            "license": leanny::LICENSE,
+        }));
     }
-    vec![json!({
-        "name": "Lean (@LeanYoshi)",
-        "what": "Splatoon 3 datamine: Salmon Run data and Eggstra Work scenarios",
-        "url": leanny::SITE,
-        "documents": cards,
-        "license": leanny::LICENSE,
-    })]
+    if pages > 0 {
+        out.push(json!({
+            "name": overfishing::NAME,
+            "what": "the Overfishing Wiki, Japanese Salmon Run Next Wave overfishing knowledge by high-level players",
+            "url": format!("{}/", overfishing::SITE),
+            "documents": pages,
+            "unit": "pages",
+            "license": overfishing::LICENSE,
+        }));
+    }
+    out
 }
 
 /// Unix time in ms
@@ -720,9 +752,13 @@ pub struct Knowledge {
     cache: PathBuf,
     /// Model settings for the chat
     settings: Settings,
-    /// Model settings for the translator: the same, with its own model
+    /// Model settings for the translator and the slang suggestions: the
+    /// same at the lighter effort (`llm::LIGHT_EFFORT`), with its own model
     /// when one is configured
     translate: Settings,
+    /// The usage log of this machine (every call of the API, `usage.jsonl`
+    /// in the cache) summed per day, read on as it grows
+    usage: Mutex<usage::Tally>,
     loaded: Mutex<Option<Arc<Loaded>>>,
     jobs: Mutex<Vec<IngestJob>>,
     cancel: AtomicBool,
@@ -744,6 +780,9 @@ pub struct Knowledge {
     library: Library,
     /// The model's answers made on threads, which the page asks for
     answers: Arc<Answers>,
+    /// Where the Overfishing Wiki import reads from (`[cuttlefish]
+    /// overfishing_site`); none, and it is refused
+    overfishing_site: Option<String>,
 }
 
 /// Auto-apply of slang suggestions by default: suggestions the model is at
@@ -783,6 +822,7 @@ impl Knowledge {
     ) -> Self {
         let translate = Settings {
             model: translate_model.or_else(|| settings.model.clone()),
+            effort: String::from(cuttlefish::llm::LIGHT_EFFORT),
             ..settings.clone()
         };
         Self {
@@ -803,6 +843,7 @@ impl Knowledge {
             cache,
             settings,
             translate,
+            usage: Mutex::default(),
             loaded: Mutex::default(),
             jobs: Mutex::default(),
             cancel: AtomicBool::new(false),
@@ -810,6 +851,7 @@ impl Knowledge {
             slang: Mutex::default(),
             eval: Mutex::default(),
             auto_apply: AutoApply::default(),
+            overfishing_site: None,
         }
     }
 
@@ -834,6 +876,15 @@ impl Knowledge {
     /// With this auto-apply of slang suggestions by default
     pub fn with_auto_apply(self, auto_apply: AutoApply) -> Self {
         Self { auto_apply, ..self }
+    }
+
+    /// With the address the Overfishing Wiki import reads from (`[cuttlefish]
+    /// overfishing_site`)
+    pub fn with_overfishing_site(self, site: Option<String>) -> Self {
+        Self {
+            overfishing_site: site.filter(|s| !s.trim().is_empty()),
+            ..self
+        }
     }
 
     /// With the recorded sessions under `sessions` (the Inkspector's root),
@@ -866,6 +917,7 @@ impl Knowledge {
             return Ok(Arc::clone(loaded));
         }
         log::info!("Loading the knowledge store in {}", self.root.display());
+        let started = Instant::now();
         let embedder =
             E5Embedder::load(&store::models_dir()).context("cannot load the embedding model")?;
         let mut store = Store::open(&self.root, &embedder)?;
@@ -894,6 +946,11 @@ impl Knowledge {
             Ok(_) => {}
             Err(e) => log::warn!("Expert notes not synced: {e:#}"),
         }
+        log::info!(
+            "Loaded the knowledge store ({} chunks) in {:.1} s",
+            store.index().entries().len(),
+            started.elapsed().as_secs_f64()
+        );
         let opened = Arc::new(Loaded {
             store: RwLock::new(store),
             embedder,
@@ -940,10 +997,10 @@ impl Knowledge {
         Client::from_env(self.translate.clone()).map_err(|e| Status(StatusCode::NOT_IMPLEMENTED, e))
     }
 
-    /// Answer a chat message with knowledge from the store: on the Claude
-    /// CLI the model looks it up itself ([`review::chat_with_tools`], its
-    /// ids new to the conversation), else the retrieved excerpts go with
-    /// the message ([`review::chat`])
+    /// Answer a chat message with knowledge from the store: the model looks
+    /// it up itself ([`review::chat_with_tools`], its ids new to the
+    /// conversation; on the API the web too), else, on a CLI without the
+    /// relay, the retrieved excerpts go with the message ([`review::chat`])
     pub fn chat(&self, request: &ChatRequest) -> Result<ChatReply, Status> {
         let client = self.client()?;
         let loaded = self
@@ -972,12 +1029,15 @@ impl Knowledge {
 
     /// Answer a chat message about a long range in two passes
     /// ([`review::chat_in_two_passes`]): `detail` gives the frames around
-    /// the key moments the first pass picks; the second pass takes the
-    /// client's path, as [`Knowledge::chat`]
+    /// the key moments the first pass picks, and `hints` adds the scene
+    /// call's hints for them (the detector's boxes); the second pass takes
+    /// the client's path, as [`Knowledge::chat`], its scene call on those
+    /// frames
     pub fn chat_in_two_passes(
         &self,
         request: &ChatRequest,
         detail: &mut dyn FnMut(&[KeyMoment]) -> anyhow::Result<Vec<Frame>>,
+        hints: &mut dyn FnMut(&mut VideoContext),
     ) -> Result<ChatReply, Status> {
         let client = self.client()?;
         let loaded = self
@@ -987,19 +1047,53 @@ impl Knowledge {
             let store = loaded.store.read().unwrap();
             review::system_prompt(store.digest().as_deref(), store.names())
         };
-        let second = review::key_moments(&system, &client, request, detail)
+        let (mut second, scouted) = review::key_moments(&system, &client, request, detail)
             .map_err(|e| Status(StatusCode::BAD_GATEWAY, e))?;
-        self.answer_chat(&client, &loaded, &second)
+        if let Some(video) = second.video.as_mut() {
+            hints(video);
+        }
+        let mut answer = self.answer_chat(&client, &loaded, &second)?;
+        answer.by.add_usage(&scouted);
+        Ok(answer)
     }
 
-    /// The model's name (null for the backend's default) and the backend
-    /// that would answer now (`api`, `claude-cli` or null), without the
-    /// store and without any secret
+    /// The model's name (null for the backend's default), its effort,
+    /// whether the web tools are on and the backend that would answer now
+    /// (`api`, `claude-cli` or null), without the store and without any
+    /// secret
     pub fn model(&self) -> Value {
         json!({
             "model": self.settings.model,
+            "effort": self.settings.effort,
+            "web": self.settings.web,
             "backend": self.settings.detect(),
         })
+    }
+
+    /// Days the Knowledge view's spending panel shows at most
+    const USAGE_DAYS: usize = 30;
+
+    /// What this machine's calls of the API used and cost, per day (the
+    /// last [`Knowledge::USAGE_DAYS`] with calls, newest first) and summed
+    /// over them; the log is local and read on from where it was read last
+    fn usage_days(&self) -> Result<Value> {
+        let file = self.cache.join(usage::FILE);
+        let days = self.usage.lock().unwrap().days(&file, Self::USAGE_DAYS)?;
+        let mut total = usage::Usage::default();
+        let mut cost = 0.0;
+        let mut unpriced = 0;
+        for day in &days {
+            total.add(&day.usage);
+            cost += day.usage.cost_usd.unwrap_or(0.0);
+            unpriced += day.unpriced;
+        }
+        total.cost_usd = Some((cost * 1e6_f64).round() / 1e6);
+        Ok(json!({
+            "file": file,
+            "days": days,
+            "total": total,
+            "unpriced": unpriced,
+        }))
     }
 
     /// The stats panel: `docs` (every stored document) by source, the
@@ -1031,6 +1125,8 @@ impl Knowledge {
             "digest": digest,
             "embedder": chunks.embedder,
             "model": self.settings.model,
+            "effort": self.settings.effort,
+            "web": self.settings.web,
             "backend": self.settings.detect(),
             "discord_token": is_set("DISCORD_BOT_TOKEN"),
         })
@@ -1462,6 +1558,7 @@ impl Knowledge {
         let dry_run = match &request.source {
             Source::Wiki(w) => w.dry_run,
             Source::Site(s) => s.dry_run,
+            Source::Overfishing { dry_run } => *dry_run,
             _ => false,
         };
         self.start_job(what, move |knowledge, id| {
@@ -1583,7 +1680,8 @@ impl Knowledge {
     fn run_import(&self, id: u64, request: &IngestRequest) -> Result<usize> {
         let dry_run = matches!(&request.source, Source::Wiki(w) if w.dry_run)
             || matches!(&request.source, Source::Site(s) if s.dry_run)
-            || matches!(&request.source, Source::Leanny { dry_run: true, .. });
+            || matches!(&request.source, Source::Leanny { dry_run: true, .. })
+            || matches!(&request.source, Source::Overfishing { dry_run: true });
         let _lock = if dry_run {
             None
         } else {
@@ -1648,7 +1746,7 @@ impl Knowledge {
                     refresh: meta.refresh,
                     weapons: *weapons,
                 };
-                let mut fetcher = Fetcher::new(Duration::from_secs_f32(leanny::DEFAULT_DELAY_S));
+                let mut fetcher = Fetcher::new(Duration::from_secs_f32(leanny::DEFAULT_DELAY_S))?;
                 let result = leanny::ingest(&mut sink, &self.root, &mut fetcher, &options, meta);
                 // The name table joins the glossary
                 loaded.store.write().unwrap().reload_glossary()?;
@@ -1656,6 +1754,21 @@ impl Knowledge {
                     self.update(id, |job| job.summary = Some(summary.to_string()));
                     summary.cards
                 })
+            }
+            Source::Overfishing { dry_run } => {
+                let options = overfishing::Options {
+                    dry_run: *dry_run,
+                    refresh: meta.refresh,
+                    site: self.overfishing_site.clone().unwrap_or_default(),
+                };
+                let mut fetcher =
+                    Fetcher::new(Duration::from_secs_f32(overfishing::DEFAULT_DELAY_S))?;
+                overfishing::ingest(&mut sink, &self.root, &mut fetcher, &options, meta).map(
+                    |summary| {
+                        self.update(id, |job| job.summary = Some(summary.to_string()));
+                        summary.stored + summary.rebuilt
+                    },
+                )
             }
         };
         if sink.unsaved > 0 {
@@ -2361,6 +2474,7 @@ impl Knowledge {
         match path {
             "stats" => self.panel("stats"),
             "model" => Ok(self.model()),
+            "usage" => Ok(self.usage_days()?),
             "search" => Ok(self.search(text("q"), k())?),
             "documents" => self.panel("documents"),
             "overview" => self.panel("overview"),
@@ -2636,6 +2750,14 @@ mod tests {
         ));
         let mut lean = request(r#"{"kind": "leanny", "weapons": false}"#).unwrap();
         assert_eq!(lean.check().unwrap(), "Game data (Lean's datamine)");
+        let mut wiki = request(r#"{"kind": "overfishing", "dry_run": true}"#).unwrap();
+        assert_eq!(
+            wiki.check().unwrap(),
+            "Dry run: Overfishing Wiki (サーモンランNW乱獲Wiki)"
+        );
+        assert_eq!(wiki.source, Source::Overfishing { dry_run: true });
+        let wiki = request(r#"{"kind": "overfishing"}"#).unwrap();
+        assert_eq!(wiki.source, Source::Overfishing { dry_run: false });
         assert!(
             request(r#"{"kind": "web", "urls": ["file:///etc/passwd"]}"#)
                 .unwrap()
@@ -3047,5 +3169,77 @@ mod tests {
             LOG_LINES
         );
         assert_eq!(jobs["jobs"][0]["lines"][0], "5");
+    }
+
+    #[test]
+    fn credits_name_lean_and_the_overfishing_wiki() {
+        let doc = |source: SourceKind, url: &str| {
+            let mut d = Document::new(source, url, "x".to_string(), "text".to_string());
+            d.url = Some(url.to_string());
+            d
+        };
+        assert!(credits(&[doc(SourceKind::Wiki, "https://splatoonwiki.org/wiki/X")]).is_empty());
+        let docs = [
+            doc(SourceKind::GameData, "leanny:enemy/x"),
+            doc(SourceKind::Wiki, "https://nw.overfishing.wiki/%E3%83%9B"),
+            doc(SourceKind::Wiki, "https://nw.overfishing.wiki/%E3%83%90"),
+        ];
+        let c = credits(&docs);
+        assert_eq!(c.len(), 2);
+        assert_eq!(
+            (c[0]["unit"].as_str(), c[0]["documents"].as_u64()),
+            (Some("cards"), Some(1))
+        );
+        assert_eq!(c[1]["name"], overfishing::NAME);
+        assert_eq!(
+            (c[1]["unit"].as_str(), c[1]["documents"].as_u64()),
+            (Some("pages"), Some(2))
+        );
+        assert_eq!(c[1]["url"], "https://nw.overfishing.wiki/");
+    }
+
+    #[test]
+    fn spending_is_summed_per_day_from_the_local_log() {
+        let dir = std::env::temp_dir().join(format!("procon-usage-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let cache = dir.join("cache");
+        let knowledge = Arc::new(Knowledge::new(
+            dir.join("knowledge"),
+            cache.clone(),
+            Settings::default(),
+            None,
+        ));
+        // The chat at max effort with the web, the translator lighter
+        let model = knowledge.model();
+        assert_eq!(model["effort"], "max");
+        assert_eq!(model["web"], true);
+        assert_eq!(knowledge.translate.effort, cuttlefish::llm::LIGHT_EFFORT);
+        let none = knowledge.get("usage", &HashMap::new()).unwrap();
+        assert_eq!(none["days"], json!([]));
+        let call = |t_ms: u64, cost: Option<f64>| usage::Line {
+            t_ms,
+            model: String::from("claude-opus-5-5"),
+            effort: Some(String::from("max")),
+            stop: Some(String::from("end_turn")),
+            usage: usage::Usage {
+                input: 100,
+                output: 20,
+                cache_read: 1000,
+                calls: 1,
+                cost_usd: cost,
+                ..usage::Usage::default()
+            },
+        };
+        let file = cache.join(usage::FILE);
+        usage::append(&file, &call(1_790_000_000_000, Some(0.25))).unwrap();
+        usage::append(&file, &call(1_790_000_060_000, None)).unwrap();
+        let days = knowledge.get("usage", &HashMap::new()).unwrap();
+        assert_eq!(days["days"].as_array().unwrap().len(), 1);
+        assert_eq!(days["days"][0]["calls"], 2);
+        assert_eq!(days["days"][0]["unpriced"], 1);
+        assert_eq!(days["total"]["cost_usd"], 0.25);
+        assert_eq!(days["total"]["cache_read"], 2000);
+        assert_eq!(days["unpriced"], 1);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

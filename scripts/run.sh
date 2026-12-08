@@ -40,8 +40,18 @@ else
     load_env .env
 fi
 
+# The lab's own settings, which git ignores: the template is config.example.toml
+if [ ! -f config.toml ]; then
+    echo "No config.toml: copy config.example.toml to config.toml and edit it" >&2
+    exit 1
+fi
+
 # After an update the build takes a while (about 15-45 s for the code, over
 # a minute when dependencies change); the dashboard answers once it is done
 echo "Building Grizzco Lab (cargo build --release -p grizzco-lab)..."
 cargo build --release -p grizzco-lab
+# The Studio's Open window runs it; it links SDL2, so only where it is used
+if grep -q '^window_command' config.toml; then
+    cargo build --release -p frame-viewer
+fi
 exec target/release/grizzco-lab --config config.toml

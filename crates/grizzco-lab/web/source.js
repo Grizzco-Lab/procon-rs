@@ -13,8 +13,12 @@
 // uses the helpers of i18n.js, app.js and player.js (t, escapeHtml,
 // clock). window.cuttlefishSource.lookups(list) is what an answer looked
 // up in the knowledge store (the tools' calls: searches with their
-// filters, ids opened, Pedia entries, conversations, names), folded under
-// it in the chat and the deep questions (cuttlefish.js, knowledge.js).
+// filters, ids opened, Pedia entries, conversations, names) and on the web
+// (searches, pages read), folded under it in the chat and the deep
+// questions (cuttlefish.js, knowledge.js); window.cuttlefishSource.usage(by)
+// is the quiet line beside it with what the answer's calls of the API used
+// and cost, and .tokens and .dollars write such numbers for the Knowledge
+// view's spending.
 "use strict";
 
 (() => {
@@ -239,6 +243,12 @@
       case "names":
         asked = escapeHtml(t("cf.look.names", { text: input.text ?? "" }));
         break;
+      case "web_search":
+        asked = escapeHtml(t("cf.look.web", { query: input.query ?? "" }));
+        break;
+      case "web_fetch":
+        asked = escapeHtml(t("cf.look.fetch", { url: input.url ?? "" }));
+        break;
       default:
         asked = escapeHtml(`${l.tool} ${JSON.stringify(input)}`);
     }
@@ -247,7 +257,7 @@
       shown = `<span class="level-critical">${escapeHtml(t("cf.look.failed", { error: l.error }))}</span>`;
     } else if (!found.length) {
       shown = escapeHtml(t("cf.look.nothing"));
-    } else if (l.tool === "search") {
+    } else if (l.tool === "search" || l.tool === "web_search") {
       shown = escapeHtml(t("cf.look.found", { n: found.length }));
     } else {
       shown = escapeHtml(found.map((f) => f.title).join(" · "));
@@ -263,5 +273,53 @@
     return `<details class="cf-sources cf-lookups"><summary>${escapeHtml(t("cf.look.title", { n: list.length }))}</summary><ol class="k-sources">${list.map(lookupItem).join("")}</ol></details>`;
   }
 
-  window.cuttlefishSource = { open, close, lookups };
+  /** A count of tokens, short: 52.3k, 1.2M, in the form of the page's language */
+  const tokens = (n) =>
+    new Intl.NumberFormat(i18nLocale(), {
+      notation: "compact",
+      maximumFractionDigits: 1,
+    }).format(n ?? 0);
+
+  /** US dollars at list price: cents, or tenths of a cent below a dime */
+  const dollars = (usd) => {
+    const digits = usd < 0.1 ? 3 : 2;
+    return usd.toLocaleString(i18nLocale(), {
+      style: "currency",
+      currency: "USD",
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+  };
+
+  /** What an answer's calls of the API used and cost (`by.usage`, beside
+   * the model and effort that answered), one quiet line under it; the full
+   * counts in its tooltip; nothing for an answer the Claude CLI wrote on
+   * the subscription alone */
+  function usage(by) {
+    const u = by?.usage;
+    if (!u?.calls) return "";
+    const read = u.cache_read ?? 0;
+    const written = u.cache_write ?? 0;
+    const prompt = (u.input ?? 0) + read + written;
+    const parts = [
+      t("cf.use.calls", { n: u.calls }),
+      t("cf.use.in", { n: tokens(prompt), cached: tokens(read) }),
+      t("cf.use.out", { n: tokens(u.output) }),
+    ];
+    if (u.web_searches) parts.push(t("cf.use.searches", { n: u.web_searches }));
+    if (u.web_fetches) parts.push(t("cf.use.fetches", { n: u.web_fetches }));
+    parts.push(u.cost_usd != null ? dollars(u.cost_usd) : t("cf.use.unpriced"));
+    const n = (x) => (x ?? 0).toLocaleString(i18nLocale());
+    const title = t("cf.use.title", {
+      model: by.model ?? "",
+      effort: by.effort ?? "",
+      input: n(u.input),
+      read: n(read),
+      written: n(written),
+      output: n(u.output),
+    });
+    return `<p class="cf-usage panel-note" title="${escapeHtml(title)}">${escapeHtml(parts.join(" · "))}</p>`;
+  }
+
+  window.cuttlefishSource = { open, close, lookups, usage, tokens, dollars };
 })();

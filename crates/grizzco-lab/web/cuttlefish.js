@@ -23,7 +23,9 @@
 // the lab: the POST answers with a job at once and the page asks for its
 // answer until it is made (`modelAnswer`, shared as window.cuttlefishAnswer),
 // so a long answer holds none of the page's connections. An answer shows
-// what Cuttlefish looked up, folded under it (source.js).
+// what Cuttlefish looked up, folded under it (source.js), and, about the
+// video, what he saw before answering (scene.js), which the player can
+// correct and ask again with.
 "use strict";
 
 (() => {
@@ -1175,11 +1177,26 @@
 
   // ----------------------------------------------------- neighbours strip
 
-  // The strip is the player's; the spacing is chosen here
-  $("cf-spacing").value = String(player.spacing);
-  $("cf-spacing").onchange = () => {
-    player.setSpacing(parseFloat($("cf-spacing").value) || 0.5);
-  };
+  // The strip is the player's; the spacing is chosen here, on the page's
+  // own segmented control (no native select: its popup is an X11 window
+  // of the browser's, and one froze the desktop)
+
+  /** Press the button of the spacing the player has */
+  function markSpacing() {
+    for (const button of $("cf-spacing").querySelectorAll("[data-spacing]")) {
+      button.setAttribute(
+        "aria-pressed",
+        String(parseFloat(button.dataset.spacing) === player.spacing),
+      );
+    }
+  }
+  markSpacing();
+  $("cf-spacing").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-spacing]");
+    if (!button) return;
+    player.setSpacing(parseFloat(button.dataset.spacing) || 0.5);
+    markSpacing();
+  });
 
   // ------------------------------------------------------------ comments
 
@@ -1778,9 +1795,11 @@
     if (!cf.review?.video) return html;
     const seekButton = (label, seconds) =>
       `<button type="button" class="cf-tlink num" data-seek="${seconds}" title="${escapeHtml(t("cf.chat.seek", { time: clock(seconds) }))}">${label}</button>`;
-    // 1:23 or 1:23.4, then 83.5 s (or 83.5秒); a bare 5.1 stays as it is
+    // 1:23 or 1:23.4, then 83.5 s (or 83.5秒); a bare 5.1 stays as it is,
+    // and so does a reading of the wave timer ("还剩 44 秒", "44 s left",
+    // "W1 :44"), which is no time of the video
     html = html.replace(
-      /(^|[^\d:.])(\d{1,3}):([0-5]\d)(\.\d+)?(?![\d:])/g,
+      /(^|[^\d:.])(?<!(?:还剩|剩余|剩下|剩|残り)\s?)(\d{1,3}):([0-5]\d)(\.\d+)?(?![\d:])(?!\s*(?:left|remaining|to go))/g,
       (match, before, m, s, frac) =>
         before +
         seekButton(
@@ -1789,7 +1808,7 @@
         ),
     );
     html = html.replace(
-      /(^|[^\d.:])(\d+(?:\.\d+)?) ?(s\b|秒)/g,
+      /(^|[^\d.:])(?<!(?:还剩|剩余|剩下|剩|残り)\s?)(\d+(?:\.\d+)?) ?(s\b|秒)(?!\s*(?:left|remaining|to go))/g,
       (match, before, seconds, unit) =>
         before + seekButton(`${seconds} ${unit}`, parseFloat(seconds)),
     );
@@ -1853,6 +1872,8 @@
           </div>
           <div class="cf-msg-text">${messageHtml(message)}</div>
           ${window.cuttlefishSource?.lookups(message.lookups) ?? ""}
+          ${user ? "" : (window.cuttlefishSource?.usage(message) ?? "")}
+          ${user ? "" : (window.cuttlefishScene?.html(message) ?? "")}
           ${sources ? `<details class="cf-sources"><summary>${escapeHtml(t("cf.chat.sources"))} (${message.sources.length})</summary><ol class="k-sources">${sources}</ol></details>` : ""}
           ${experts ? `<details class="cf-sources"><summary>${escapeHtml(t("cf.chat.experts"))} (${message.experts.length})</summary><ol class="k-sources">${experts}</ol></details>` : ""}
           ${comments}
@@ -1862,6 +1883,47 @@
     );
     list.scrollTop = list.scrollHeight;
   }
+
+  /** "Correct the scene" (scene.js): the correction is kept with the answer
+   * beside Cuttlefish's own scene, and "Ask again with this scene" sends the
+   * question it answered again, at the same moment or range, with the
+   * corrected scene, which skips the scene call; false while he answers */
+  function correctScene(message) {
+    const review = cf.review;
+    window.cuttlefishScene?.edit(message, {
+      onSave: (scene) => {
+        message.scene = {
+          ...message.scene,
+          corrected: scene,
+          corrected_ms: Date.now(),
+        };
+        drawChat();
+        scheduleSave();
+      },
+      onAsk: (scene) => {
+        if (chat.sending || cf.review !== review) return false;
+        const messages = review.messages;
+        const question = messages
+          .slice(0, messages.indexOf(message))
+          .reverse()
+          .find((m) => m.role === "user");
+        if (question?.t_s == null) return false;
+        sendChat(question.text, {
+          context: {
+            t_s: question.t_s,
+            ...(question.t_end_s != null && { t_end_s: question.t_end_s }),
+          },
+          scene,
+        });
+        return true;
+      },
+    });
+  }
+
+  // The Salmonids' names came: the scenes show them
+  window.addEventListener("cuttlefish-scene-names", () => {
+    if (cf.review) drawChat();
+  });
 
   /** "Correct / add to memory": the answer, with the question it answered,
    * in the expert note editor (knowledge.js); the note is indexed at once */
@@ -1897,6 +1959,13 @@
       if (message) correctAnswer(message);
       return;
     }
+    const sceneEdit = event.target.closest("[data-scene-edit]");
+    if (sceneEdit) {
+      const id = sceneEdit.closest(".cf-msg")?.dataset.id;
+      const message = cf.review?.messages.find((m) => m.id === id);
+      if (message) correctScene(message);
+      return;
+    }
     const seekTo = event.target.closest("[data-seek]");
     if (seekTo && cf.review?.video) {
       seek(parseFloat(seekTo.dataset.seek));
@@ -1924,9 +1993,10 @@
     ["cf-chat-height", "aiHeight"],
   ]) {
     const select = $(id);
-    select.value = remembered(key, select.value);
+    const preset = select.value;
+    select.value = remembered(key, preset);
     // A stored value no option has falls back to the default
-    if (!select.value) select.selectedIndex = 1;
+    if (!select.value) select.value = preset;
     select.onchange = () => {
       remember(key, select.value);
       markCost();
@@ -2069,14 +2139,17 @@
 
   /** Send a message in the open review: the user's turn is saved at once,
    * Cuttlefish's when it comes, even if the review was left meanwhile; his
-   * timed comments join the review */
-  async function sendChat(text) {
+   * timed comments join the review, and the scene he was given is kept
+   * with his answer. `again` asks a question again: at its own moment or
+   * range (`context`) with the scene the player corrected (`scene`), which
+   * skips the scene call. */
+  async function sendChat(text, again = null) {
     const review = cf.review;
     text = text.trim();
     if (!review || !text || chat.sending) return;
     let context;
     try {
-      context = videoContext();
+      context = again ? again.context : videoContext();
     } catch (error) {
       return chatNote(error.message, true);
     }
@@ -2108,6 +2181,7 @@
         fps: parseFloat($("cf-chat-fps").value),
         height: parseInt($("cf-chat-height").value, 10),
       }),
+      ...(again?.scene && { scene: again.scene }),
     };
     // The lab answers on a thread; the answer is asked for until made
     let data;
@@ -2158,6 +2232,9 @@
         model: data.model,
         effort: data.effort,
       }),
+      ...(data.usage && { usage: data.usage }),
+      ...(data.scene && { scene: data.scene }),
+      ...(data.scene_error && { scene_error: data.scene_error }),
       created_ms: Date.now(),
     });
     if (cf.review !== review) return putReview(review, id);

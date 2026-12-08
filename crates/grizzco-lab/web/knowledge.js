@@ -3,7 +3,8 @@
 // included), what the store holds, documents, the asset browser and search,
 // the expert notes (the player's corrections, Cuttlefish's memory; the
 // editor dialog is shared with the chat as window.cuttlefishNotes.edit) and
-// the deep questions with their eval runs, through
+// the deep questions with their eval runs, and what the model's calls of
+// the API cost per day (this machine's log), through
 // /api/cuttlefish/knowledge/... (see src/cuttlefish/knowledge.rs). The
 // panels that read many files of the store (stats, documents, overview,
 // inbox) come at once from what the lab keeps in memory, and are asked for
@@ -78,6 +79,8 @@
     again: new Map(),
     /** Lets the assets' thumbnails go (`lazyImages`) */
     thumbs: null,
+    /** What the API's calls cost per day, as last read */
+    usage: null,
   };
 
   function remembered(key, fallback) {
@@ -189,15 +192,67 @@
     $("k-digest").textContent = stats.digest ? t("k.yes") : t("k.no");
     const keyChip = (name, set, what) =>
       `<span class="chip" data-level="${set ? "good" : "off"}" title="${escapeHtml(what)}"><span class="chip-dot"></span><span class="chip-text">${name} ${set ? t("k.key.set") : t("k.key.notSet")}</span></span>`;
-    // The model backend: the API, the Claude Code CLI or none; never a secret
+    // The model backend: the API, the Claude Code CLI or none; never a
+    // secret; the model, its effort and, on the API, the web
     const backend = t(`k.backend.${stats.backend || "none"}`);
-    const model = stats.model ? ` · ${escapeHtml(stats.model)}` : "";
+    const model = [
+      stats.model,
+      stats.effort && t("k.deep.effort", { effort: stats.effort }),
+      stats.backend === "api" && stats.web && t("k.stats.web"),
+    ]
+      .filter(Boolean)
+      .map((x) => ` · ${escapeHtml(x)}`)
+      .join("");
     $("k-keys").innerHTML =
       `<span class="chip" data-level="${stats.backend ? "good" : "off"}" title="${escapeHtml(t("k.backend.note"))}"><span class="chip-dot"></span><span class="chip-text">${escapeHtml(backend)}${model}</span></span>` +
       keyChip("DISCORD_BOT_TOKEN", stats.discord_token, t("k.key.discord"));
     $("k-token-note").textContent = stats.discord_token
       ? ""
       : t("k.key.discordNote");
+  }
+
+  // ------------------------------------------------------------ spending
+
+  /** What the API's calls used and cost per day, from this machine's log */
+  async function loadUsage() {
+    let data;
+    try {
+      data = await api("usage");
+    } catch (error) {
+      if (isAbort(error)) return;
+      return note("k-usage-error", error.message);
+    }
+    k.usage = data;
+    drawUsage();
+  }
+
+  /** The days with calls, newest first, and their sum */
+  function drawUsage() {
+    const data = k.usage;
+    if (!data) return;
+    note("k-usage-error", null);
+    const { tokens, dollars } = window.cuttlefishSource ?? {};
+    if (!tokens) return;
+    const days = data.days ?? [];
+    const prompt = (u) =>
+      (u.input ?? 0) + (u.cache_read ?? 0) + (u.cache_write ?? 0);
+    const cost = (u, unpriced) =>
+      `${escapeHtml(dollars(u.cost_usd ?? 0))}${unpriced ? ` <span title="${escapeHtml(t("k.use.unpriced", { n: unpriced }))}">*</span>` : ""}`;
+    $("k-usage-rows").innerHTML = days
+      .map(
+        (d) =>
+          `<tr><td class="num">${escapeHtml(d.date)}</td><td class="num">${d.calls ?? 0}</td><td class="num">${escapeHtml(tokens(prompt(d)))}</td><td class="num">${escapeHtml(tokens(d.cache_read))}</td><td class="num">${escapeHtml(tokens(d.output))}</td><td class="num">${d.web_searches ?? 0}</td><td class="num">${cost(d, d.unpriced)}</td></tr>`,
+      )
+      .join("");
+    $("k-usage-table").hidden = !days.length;
+    const total = data.total ?? {};
+    $("k-usage-total").textContent = days.length
+      ? t("k.use.total", {
+          days: days.length,
+          cost: dollars(total.cost_usd ?? 0),
+          calls: total.calls ?? 0,
+        })
+      : t("k.use.none");
   }
 
   // -------------------------------------------------------------- search
@@ -245,6 +300,8 @@
     if (k.kind === "wiki" && $("k-dry-run").checked) return t("k.countPages");
     if (k.kind === "leanny" && $("k-leanny-dry").checked)
       return t("k.leanny.check");
+    if (k.kind === "overfishing" && $("k-overfishing-dry").checked)
+      return t("k.overfishing.check");
     return t("k.import");
   }
 
@@ -290,7 +347,7 @@
     showFields();
   });
 
-  for (const id of ["k-dry-run", "k-leanny-dry"]) {
+  for (const id of ["k-dry-run", "k-leanny-dry", "k-overfishing-dry"]) {
     $(id).addEventListener("change", () => {
       $("k-import-go").textContent = goLabel();
     });
@@ -365,6 +422,10 @@
         dry_run: $("k-leanny-dry").checked,
         weapons: $("k-leanny-weapons").checked,
       },
+      overfishing: {
+        kind: "overfishing",
+        dry_run: $("k-overfishing-dry").checked,
+      },
     }[k.kind];
     request.meta = {
       source: $("k-source").value || undefined,
@@ -436,9 +497,11 @@
     if (running && k.shown && !document.hidden) {
       k.pollTimer = setTimeout(pollJobs, POLL_MS);
     }
-    // Finished: what the store holds has changed
+    // Finished: what the store holds has changed, and a deep eval's or the
+    // slang's calls of the API are in the day's spending
     if (k.wasRunning && !running) {
       loadStats();
+      loadUsage();
       loadDocuments();
       loadOverview();
       loadAssets();
@@ -823,11 +886,12 @@
           `<p class="notice is-info">${t("k.ov.movedAside", { path: `<span class="path">${escapeHtml(path)}</span>` })}</p>`,
       )
       .join("");
-    // Whom the game-data cards credit
+    // Whom the store credits: Lean's game-data cards, the Overfishing
+    // Wiki's pages
     const credits = (o.credits ?? [])
       .map(
         (c) =>
-          `<li>${escapeHtml(t("k.ov.credit", { n: c.documents, name: c.name, what: c.what }))} <a href="${escapeHtml(c.url)}" target="_blank" rel="noopener">${escapeHtml(c.url.replace(/^https?:\/\//, ""))} ↗</a><br /><span class="panel-note">${escapeHtml(c.license)}</span></li>`,
+          `<li>${escapeHtml(t(c.unit === "pages" ? "k.ov.creditPages" : "k.ov.credit", { n: c.documents, name: c.name, what: c.what }))} <a href="${escapeHtml(c.url)}" target="_blank" rel="noopener">${escapeHtml(c.url.replace(/^https?:\/\//, "").replace(/\/$/, ""))} ↗</a><br /><span class="panel-note">${escapeHtml(c.license)}</span></li>`,
       )
       .join("");
     $("k-overview").innerHTML = `${aside}
@@ -1528,6 +1592,7 @@
         <div class="k-deep-meta"><b>${escapeHtml(heading)}</b> <span class="panel-note" title="${escapeHtml(a.backend ?? "")}">${escapeHtml(meta)}</span></div>
         ${text}
         ${window.cuttlefishSource?.lookups(a.lookups) ?? ""}
+        ${window.cuttlefishSource?.usage(a) ?? ""}
         ${sourcesList(a.sources)}
         <div class="cf-alias-actions">
           <button type="button" class="mode-toggle" data-verdict="good" ${pressed("good")}>${escapeHtml(t("k.deep.good"))}</button>
@@ -1696,6 +1761,7 @@
 
   function show() {
     loadStats();
+    loadUsage();
     loadDocuments();
     loadOverview();
     loadAssets();
@@ -1724,6 +1790,7 @@
   // What is drawn from JavaScript follows the language
   window.addEventListener("lang-change", () => {
     drawStats();
+    drawUsage();
     if (k.documents.length) drawDocuments();
     $("k-import-go").textContent = goLabel();
     drawNotes();

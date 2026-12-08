@@ -110,6 +110,8 @@
      * also from every `status` message on the socket */
     online: null,
     bot: null,
+    /** How AgentZero follows its plans from its next start (`{choice}`) */
+    plan: null,
     onlineTimer: null,
     /** A Stop bot request under way */
     releasing: false,
@@ -162,6 +164,25 @@
     }
   }
 
+  /** Set an element's property (its `hidden`, `checked`, `value`, text or
+   * HTML; or a `dataset` entry) only when it differs: the renders run with
+   * every poll, socket message and frame, and should touch the page, its
+   * form controls above all (a menu may be open), only where something
+   * changed */
+  function set(el, prop, value) {
+    if (el[prop] !== value) el[prop] = value;
+  }
+
+  /** Give a select these options, `[text, value]` pairs, unless it has
+   * them already, so an open menu stays open (as the Studio's input list) */
+  function setOptions(select, options) {
+    const has = [...select.options].map((o) => [o.text, o.value]);
+    if (JSON.stringify(has) === JSON.stringify(options)) return;
+    select.replaceChildren(
+      ...options.map(([text, value]) => new Option(text, value)),
+    );
+  }
+
   async function api(path, body) {
     const response = await fetch(
       `/api/predictor/${path}`,
@@ -185,9 +206,9 @@
 
   function setChip(text, level = "off") {
     const chip = $("p-chip");
-    chip.hidden = !text;
-    chip.dataset.level = level;
-    chip.querySelector(".chip-text").textContent = text;
+    set(chip, "hidden", !text);
+    set(chip.dataset, "level", level);
+    set(chip.querySelector(".chip-text"), "textContent", text);
   }
 
   // ------------------------------------------------------------ the form
@@ -229,21 +250,17 @@
     const kept =
       (select.dataset.model === pred.model && select.value) ||
       remembered(policy ? "policy" : "ckpt", "");
-    select.dataset.model = pred.model;
-    select.replaceChildren(
-      ...list.map(
-        (c) =>
-          new Option(
+    set(select.dataset, "model", pred.model);
+    setOptions(
+      select,
+      list.length
+        ? list.map((c) => [
             `${c.name} · ${new Date(c.modified_ms).toLocaleString()}`,
             c.name,
-          ),
-      ),
+          ])
+        : [[policy ? t("po.noCheckpoint") : "No checkpoints", ""]],
     );
-    if (!list.length)
-      select.add(
-        new Option(policy ? t("po.noCheckpoint") : "No checkpoints", ""),
-      );
-    if (list.some((c) => c.name === kept)) select.value = kept;
+    if (list.some((c) => c.name === kept)) set(select, "value", kept);
   }
 
   /** GPU memory in use, as the header says it */
@@ -272,11 +289,11 @@
     if (!caps.error && !caps.range)
       notes.push("No --start-s/--end-s yet: the whole video is predicted.");
     const caps_el = $("p-caps");
-    caps_el.textContent = notes.join(" ");
-    caps_el.hidden = !notes.length;
-    for (const id of ["p-start", "p-end"]) $(id).disabled = !caps.range;
-    $("p-cpu-wrap").hidden = !caps.cpu;
-    $("p-gpu").textContent = info.gpu ? gpuText(info.gpu) : "";
+    set(caps_el, "textContent", notes.join(" "));
+    set(caps_el, "hidden", !notes.length);
+    for (const id of ["p-start", "p-end"]) set($(id), "disabled", !caps.range);
+    set($("p-cpu-wrap"), "hidden", !caps.cpu);
+    set($("p-gpu"), "textContent", info.gpu ? gpuText(info.gpu) : "");
     checkForm();
   }
 
@@ -300,11 +317,12 @@
     if ($("p-kind").value === "live" && !info.input)
       notes.push(t("po.noInput"));
     const el = $("p-caps");
-    el.textContent = notes.join(" ");
-    el.hidden = !notes.length;
-    for (const id of ["p-start", "p-end"]) $(id).disabled = false;
-    $("p-cpu-wrap").hidden = false;
-    $("p-gpu").textContent = gpu ? gpuText(gpu) : "";
+    set(el, "textContent", notes.join(" "));
+    set(el, "hidden", !notes.length);
+    for (const id of ["p-start", "p-end"]) set($(id), "disabled", false);
+    set($("p-cpu-wrap"), "hidden", false);
+    set($("p-gpu"), "textContent", gpu ? gpuText(gpu) : "");
+    renderPlan();
     checkForm();
   }
 
@@ -318,16 +336,16 @@
       pred.sessions = data.sessions;
     } catch (error) {
       pred.sessions = [];
-      $("p-session").replaceChildren(
-        new Option(`No sessions: ${error.message}`, ""),
-      );
+      setOptions($("p-session"), [[`No sessions: ${error.message}`, ""]]);
       return;
     }
     const kept = $("p-session").value || remembered("session", "");
-    $("p-session").replaceChildren(
-      ...pred.sessions.map((s) => new Option(s.name, s.name)),
+    setOptions(
+      $("p-session"),
+      pred.sessions.map((s) => [s.name, s.name]),
     );
-    if (pred.sessions.some((s) => s.name === kept)) $("p-session").value = kept;
+    if (pred.sessions.some((s) => s.name === kept))
+      set($("p-session"), "value", kept);
     fillSegments();
   }
 
@@ -335,11 +353,13 @@
     const summary = pred.sessions?.find((s) => s.name === $("p-session").value);
     const select = $("p-segment");
     const kept = select.value;
-    select.replaceChildren(
-      ...(summary?.segments ?? []).map((s) => new Option(s.file, s.file)),
+    setOptions(
+      select,
+      (summary?.segments ?? []).map((s) => [s.file, s.file]),
     );
-    if (summary?.segments.some((s) => s.file === kept)) select.value = kept;
-    select.hidden = (summary?.segments.length ?? 0) < 2;
+    if (summary?.segments.some((s) => s.file === kept))
+      set(select, "value", kept);
+    set(select, "hidden", (summary?.segments.length ?? 0) < 2);
   }
 
   /** A review of a session's recording, which has controller data */
@@ -388,11 +408,12 @@
   function showKind() {
     const kind = $("p-kind").value;
     remember(pred.model === "policy" ? "policyKind" : "kind", kind);
-    $("p-session-row").hidden = kind !== "session";
-    $("p-review").hidden = kind !== "review";
-    $("p-file").hidden = kind !== "file";
+    set($("p-session-row"), "hidden", kind !== "session");
+    set($("p-review"), "hidden", kind !== "review");
+    set($("p-file"), "hidden", kind !== "file");
     // The live capture has no range
-    for (const id of ["p-start", "p-end"]) $(id).hidden = kind === "live";
+    for (const id of ["p-start", "p-end"])
+      set($(id), "hidden", kind === "live");
     let list = null;
     if (kind === "session") list = loadSessions();
     if (kind === "review") list = loadReviews().then(checkForm);
@@ -422,8 +443,8 @@
       const ready = Boolean(
         caps?.json && (caps.shared || !live) && info.checkpoints.length,
       );
-      $("p-run").disabled = !ready || onlineRunning();
-      $("p-run").title = onlineRunning() ? t("po.running") : "";
+      set($("p-run"), "disabled", !ready || onlineRunning());
+      set($("p-run"), "title", onlineRunning() ? t("po.running") : "");
       return;
     }
     const caps = pred.info?.capabilities;
@@ -433,10 +454,12 @@
       (src.kind === "review" &&
         !sessionReview(pred.reviews?.find((r) => r.id === src.id)));
     const blocked = Boolean(caps && !caps.video && needsVideo);
-    $("p-run").disabled = blocked || running(pred.job);
-    $("p-run").title = blocked
-      ? "agentzero-predict has no --video mode yet"
-      : "";
+    set($("p-run"), "disabled", blocked || running(pred.job));
+    set(
+      $("p-run"),
+      "title",
+      blocked ? "agentzero-predict has no --video mode yet" : "",
+    );
   }
 
   // A change of the video or the checkpoint shows it
@@ -453,7 +476,11 @@
   };
   $("p-file").oninput = checkForm;
   $("p-file").onchange = showSelected;
-  $("p-ckpt").onchange = showSelected;
+  $("p-ckpt").onchange = () => {
+    // A policy without plans has nothing to follow
+    renderPlan();
+    showSelected();
+  };
   $("p-cpu").onchange = () => pred.model === "policy" && renderOnlineCaps();
   $("p-recheck").onclick = () =>
     (pred.model === "policy" ? loadOnlineInfo(true) : loadInfo(true)).catch(
@@ -474,15 +501,15 @@
       );
     }
     for (const option of $("p-kind").querySelectorAll("[data-policy-only]")) {
-      option.hidden = !policy;
+      set(option, "hidden", !policy);
     }
     const kind = policy
       ? remembered("policyKind", "live")
       : remembered("kind", "session");
-    $("p-kind").value = !policy && kind === "live" ? "session" : kind;
-    $("po-rec-wrap").hidden = !policy;
-    $("po-setup").hidden = !policy;
-    $("p-run").textContent = policy ? t("po.start") : "Run the IDM";
+    set($("p-kind"), "value", !policy && kind === "live" ? "session" : kind);
+    set($("po-rec-wrap"), "hidden", !policy);
+    set($("po-setup"), "hidden", !policy);
+    set($("p-run"), "textContent", policy ? t("po.start") : "Run the IDM");
     fillCheckpoints();
     renderCaps();
     if (!load) return Promise.resolve();
@@ -535,8 +562,8 @@
 
   function showRunError(message) {
     const el = $("p-error");
-    el.hidden = !message;
-    el.textContent = message ?? "";
+    set(el, "hidden", !message);
+    set(el, "textContent", message ?? "");
   }
 
   // ------------------------------------------------------------- the run
@@ -574,47 +601,66 @@
   function renderJob() {
     const job = pred.job;
     const busy = running(job);
-    $("p-cancel").hidden = !busy;
+    set($("p-cancel"), "hidden", !busy);
     // Told to stop: the run ends within seconds (see `cancel` in
     // src/predictor.rs)
-    $("p-cancel").disabled = Boolean(job?.stopping);
+    set($("p-cancel"), "disabled", Boolean(job?.stopping));
     checkForm();
     renderChip(job);
     const meter = $("p-progress");
-    meter.hidden = !job;
-    $("p-log-wrap").hidden = !job;
+    set(meter, "hidden", !job);
+    set($("p-log-wrap"), "hidden", !job);
     if (!job) return;
-    meter.dataset.level =
+    set(
+      meter.dataset,
+      "level",
       job.state === "failed"
         ? "critical"
         : job.state === "cancelled"
           ? "warning"
-          : "ok";
-    $("p-state").textContent =
-      busy && job.stopping ? "Cancelling…" : (STATES[job.state] ?? job.state);
+          : "ok",
+    );
+    set(
+      $("p-state"),
+      "textContent",
+      busy && job.stopping ? "Cancelling…" : (STATES[job.state] ?? job.state),
+    );
     const share = job.total ? job.done / job.total : busy ? 0 : 1;
-    $("p-count").textContent = job.total
-      ? `${job.done} / ${job.total}`
-      : job.seconds != null
-        ? `${job.seconds} s`
-        : "";
-    meter.querySelector(".meter-fill").style.width = `${100 * share}%`;
+    set(
+      $("p-count"),
+      "textContent",
+      job.total
+        ? `${job.done} / ${job.total}`
+        : job.seconds != null
+          ? `${job.seconds} s`
+          : "",
+    );
+    set(
+      meter.querySelector(".meter-fill").style,
+      "width",
+      `${(100 * share).toFixed(1)}%`,
+    );
     const range =
       job.start_s != null || job.end_s != null
         ? ` · ${job.start_s ?? 0}–${job.end_s ?? "end"} s`
         : "";
-    $("p-job-note").textContent =
-      `${job.title}${range} · ${job.checkpoint}${job.cpu ? " · CPU" : ""}`;
+    set(
+      $("p-job-note"),
+      "textContent",
+      `${job.title}${range} · ${job.checkpoint}${job.cpu ? " · CPU" : ""}`,
+    );
     if (job.error) {
       const el = $("p-error");
-      el.hidden = false;
+      set(el, "hidden", false);
       el.classList.toggle("p-oom", job.out_of_memory);
-      el.textContent = job.out_of_memory
-        ? `GPU out of memory. ${job.error}.`
-        : job.error;
+      set(
+        el,
+        "textContent",
+        job.out_of_memory ? `GPU out of memory. ${job.error}.` : job.error,
+      );
     } else if (busy) showRunError(null);
-    $("p-command").textContent = job.command;
-    $("p-log").textContent = job.log.join("\n");
+    set($("p-command"), "textContent", job.command);
+    set($("p-log"), "textContent", job.log.join("\n"));
   }
 
   function renderChip(job) {
@@ -684,6 +730,7 @@
       pred.online = data.run;
       pred.bot = data.bot;
       pred.record = data.record;
+      pred.plan = data.plan;
     } catch {
       return;
     }
@@ -703,10 +750,10 @@
    * whether plays are recorded and what it may press, before it runs too */
   function renderOnline() {
     const run = pred.online;
-    $("po-run").hidden = !run;
+    set($("po-run"), "hidden", !run);
     checkForm();
-    renderSetup();
-    if (!run) return;
+    // With a run, renderPlay renders the setup: once a poll
+    if (!run) return renderSetup();
     const busy = run.state === "running";
     const state = run.loading
       ? "loading"
@@ -717,8 +764,10 @@
             ? "live"
             : "video"
           : run.state;
-    $("po-state").textContent = t(`po.state.${state}`);
-    $("po-chip").dataset.level =
+    set($("po-state"), "textContent", t(`po.state.${state}`));
+    set(
+      $("po-chip").dataset,
+      "level",
       {
         loading: "warning",
         live: "good",
@@ -727,31 +776,45 @@
         done: "off",
         cancelled: "off",
         failed: "critical",
-      }[state] ?? "off";
+      }[state] ?? "off",
+    );
     const where = run.device ?? (run.cpu ? "cpu" : null);
-    $("po-note").textContent = [
-      run.live ? t("po.kind.live") : run.title,
-      run.checkpoint,
-      where,
-      run.frames ? t("po.actions", { n: run.frames }) : null,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    $("po-stop").hidden = !busy;
-    $("po-stop").disabled = Boolean(run.stopping);
-    $("po-stop").textContent = run.stopping ? t("po.stopping") : t("po.stop");
-    $("po-watch").hidden = !busy || pred.watching;
+    set(
+      $("po-note"),
+      "textContent",
+      [
+        run.live ? t("po.kind.live") : run.title,
+        run.checkpoint,
+        where,
+        run.plan_choice ? t(`po.plan.${run.plan_choice}`) : null,
+        run.frames ? t("po.actions", { n: run.frames }) : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    );
+    set($("po-stop"), "hidden", !busy);
+    set($("po-stop"), "disabled", Boolean(run.stopping));
+    set(
+      $("po-stop"),
+      "textContent",
+      run.stopping ? t("po.stopping") : t("po.stop"),
+    );
+    set($("po-watch"), "hidden", !busy || pred.watching);
     const error = $("po-error");
-    error.hidden = !run.error;
-    error.textContent = run.error ?? "";
+    set(error, "hidden", !run.error);
+    set(error, "textContent", run.error ?? "");
     const stored = $("po-stored");
-    stored.hidden = !run.stored;
+    set(stored, "hidden", !run.stored);
     if (run.stored) {
       const t0 = run.frame_offset / run.fps;
-      stored.innerHTML = `${escapeHtml(t("po.stored"))} <a href="${escapeHtml(runUrl(run.key, run.stored, t0))}">${escapeHtml(t("po.openStored"))}</a>`;
+      set(
+        stored,
+        "innerHTML",
+        `${escapeHtml(t("po.stored"))} <a href="${escapeHtml(runUrl(run.key, run.stored, t0))}">${escapeHtml(t("po.openStored"))}</a>`,
+      );
     }
-    $("po-command").textContent = run.command;
-    $("po-log").textContent = run.log.join("\n");
+    set($("po-command"), "textContent", run.command);
+    set($("po-log"), "textContent", run.log.join("\n"));
     renderPlay();
     renderLoop();
   }
@@ -762,17 +825,21 @@
     const run = pred.online;
     const bot = pred.bot;
     const live = run?.live && run.state === "running" && !run.loading;
-    $("po-play").hidden = !live && !bot?.playing;
+    set($("po-play"), "hidden", !live && !bot?.playing);
     const playing = Boolean(bot?.playing);
+    // A person took over: the bot sends nothing until they let go
+    const yours = playing && Boolean(bot.taking_over);
     $("po-play").classList.toggle("is-playing", playing);
-    $("po-play-label").textContent = playing
-      ? t("po.play.stop")
-      : t("po.play.start");
+    set(
+      $("po-play-label"),
+      "textContent",
+      playing ? t("po.play.stop") : t("po.play.start"),
+    );
     // Its presses would count as the person's
-    $("po-play-btn").disabled = !playing && measuring();
+    set($("po-play-btn"), "disabled", !playing && measuring());
     let note;
     if (playing) {
-      note = t("po.play.left", {
+      note = t(yours ? "po.play.yours" : "po.play.left", {
         left: clockText(Math.max(0, (bot.until_ms - Date.now()) / 1000)),
         sent: bot.sent,
         takeovers: bot.takeovers ?? 0,
@@ -786,46 +853,100 @@
     } else {
       note = t("po.play.off");
     }
-    $("po-play-note").textContent = note;
+    // How it follows its plans, if it has any
+    if (run?.plan_choice)
+      note = t("po.play.withPlan", {
+        note,
+        plan: t(`po.plan.${run.plan_choice}`),
+      });
+    set($("po-play-note"), "textContent", note);
     // An end nobody asked for stands out, however short the play was
     $("po-play-note").classList.toggle(
       "notice",
       !playing && Boolean(bot?.ended) && !["you", "time"].includes(bot.ended),
     );
-    $("po-live").dataset.state = playing ? "playing" : "watching";
-    $("po-badge").textContent = playing
-      ? t("po.badge.playing")
-      : t("po.badge.watching");
+    const state = yours ? "yours" : playing ? "playing" : "watching";
+    set($("po-live").dataset, "state", state);
+    set($("po-badge"), "textContent", t(`po.badge.${state}`));
     renderSetup();
     renderStopBot();
   }
 
-  /** "Record bot runs", what it may press and the measurement of a
-   * person's tapping */
+  /** How it follows its plans, "Record bot runs", what it may press and
+   * the measurement of a person's tapping */
   function renderSetup() {
+    renderPlan();
     renderRecord();
     renderLimits();
     renderMeasure();
+  }
+
+  // ------------------------------------------- how it follows its plans
+
+  /** The ways a policy with plans picks one and keeps to it (PlanChoice
+   * in online.rs) */
+  const planRadios = () =>
+    document.querySelectorAll('#po-plans input[name="po-plan"]');
+
+  /** The lab's choice, while agentzero-play can be told (--select); for a
+   * checkpoint without plans it means nothing, and while AgentZero runs
+   * with another one, a change waits for its next start */
+  function renderPlan() {
+    const info = pred.onlineInfo;
+    const box = $("po-plans");
+    set(box, "hidden", !info?.capabilities.select);
+    if (box.hidden) return;
+    const choice = pred.plan?.choice ?? "commit";
+    for (const radio of planRadios())
+      set(radio, "checked", radio.value === choice);
+    const name = $("p-ckpt").value;
+    const checkpoint = info.checkpoints.find((c) => c.name === name);
+    set(box, "disabled", Boolean(checkpoint && !checkpoint.plans));
+    const run = pred.online;
+    const running = run?.state === "running" ? run.plan_choice : null;
+    const note = box.disabled
+      ? t("po.plan.none", { checkpoint: name })
+      : running && running !== choice
+        ? t("po.plan.next", { plan: t(`po.plan.${running}`) })
+        : "";
+    set($("po-plan-note"), "hidden", !note);
+    set($("po-plan-note"), "textContent", note);
+  }
+
+  for (const radio of planRadios()) {
+    radio.onchange = async () => {
+      try {
+        pred.plan = await api("online/plan", { choice: radio.value });
+      } catch (error) {
+        showRunError(error.message);
+      }
+      renderPlan();
+    };
   }
 
   /** "Record bot runs", and the session recording the run (or the last
    * one), with a link to it in the Inkspector */
   function renderRecord() {
     const record = pred.record;
-    $("po-record").checked = record?.enabled !== false;
+    set($("po-record"), "checked", record?.enabled !== false);
     const note = $("po-record-note");
-    note.hidden = !record?.session;
+    set(note, "hidden", !record?.session);
     if (!record?.session) return;
+    const text = t(record.open ? "po.record.recording" : "po.record.recorded", {
+      session: record.session,
+    });
+    const href = `/inspect/${encodeURIComponent(record.session)}`;
+    const label = t("po.record.open");
+    // The same words and link: nothing to rebuild
+    if (
+      note.textContent === `${text} ${label}` &&
+      note.querySelector("a")?.getAttribute("href") === href
+    )
+      return;
     const link = document.createElement("a");
-    link.href = `/inspect/${encodeURIComponent(record.session)}`;
-    link.textContent = t("po.record.open");
-    note.replaceChildren(
-      t(record.open ? "po.record.recording" : "po.record.recorded", {
-        session: record.session,
-      }),
-      " ",
-      link,
-    );
+    link.href = href;
+    link.textContent = label;
+    note.replaceChildren(text, " ", link);
   }
 
   $("po-record").onchange = async () => {
@@ -846,13 +967,13 @@
   function renderLimits() {
     const limits = pred.bot?.limits;
     if (!limits) return;
-    $("po-block-dpad").checked = limits.block_dpad;
-    $("po-block-special").checked = limits.block_special;
+    set($("po-block-dpad"), "checked", limits.block_dpad);
+    set($("po-block-special"), "checked", limits.block_special);
     for (const [id, value] of [
       ["po-cap", limits.max_hz],
       ["po-hold", limits.min_hold_ms],
     ]) {
-      if (document.activeElement !== $(id)) $(id).value = value;
+      if (document.activeElement !== $(id)) set($(id), "value", String(value));
     }
   }
 
@@ -899,10 +1020,12 @@
     const tapping = pred.bot?.tapping;
     const state = tapping?.state;
     const button = $("po-measure-btn");
-    button.textContent = measuring()
-      ? t("po.measure.cancel")
-      : t("po.measure.start");
-    button.disabled = Boolean(pred.bot?.playing);
+    set(
+      button,
+      "textContent",
+      measuring() ? t("po.measure.cancel") : t("po.measure.start"),
+    );
+    set(button, "disabled", Boolean(pred.bot?.playing));
     const result = state === "done" ? tapping.result : null;
     const note = {
       waiting: () => t("po.measure.waiting"),
@@ -919,10 +1042,11 @@
         }),
       none: () => t("po.measure.none"),
     }[state];
-    $("po-measure-note").textContent = note ? note() : "";
+    set($("po-measure-note"), "textContent", note ? note() : "");
     const use = $("po-measure-use");
-    use.hidden = !result || result.cap_hz === pred.bot.limits.max_hz;
-    if (result) use.textContent = t("po.measure.use", { hz: result.cap_hz });
+    set(use, "hidden", !result || result.cap_hz === pred.bot.limits.max_hz);
+    if (result)
+      set(use, "textContent", t("po.measure.use", { hz: result.cap_hz }));
   }
 
   $("po-measure-btn").onclick = async () => {
@@ -981,16 +1105,21 @@
     renderPlay();
   }
 
-  /** Stop bot over every app, while AgentZero plays, with the time left */
+  /** Stop bot over every app, while AgentZero plays, with the time left
+   * (and while a person has control, that they have) */
   function renderStopBot() {
     const bot = pred.bot;
     const button = $("bot-stop");
-    button.hidden = !bot?.playing;
+    set(button, "hidden", !bot?.playing);
     document.body.classList.toggle("bot-playing", !button.hidden);
     if (button.hidden) return;
-    $("bot-stop-left").textContent = t("bot.left", {
-      left: clockText(Math.max(0, (bot.until_ms - Date.now()) / 1000)),
-    });
+    set(
+      $("bot-stop-left"),
+      "textContent",
+      t(bot.taking_over ? "po.stop.yours" : "bot.left", {
+        left: clockText(Math.max(0, (bot.until_ms - Date.now()) / 1000)),
+      }),
+    );
   }
 
   $("bot-stop").onclick = release;
@@ -1022,7 +1151,7 @@
   function renderLoop() {
     const run = pred.online;
     const panel = $("po-loop-panel");
-    panel.hidden = !pred.watching || !run;
+    set(panel, "hidden", !pred.watching || !run);
     if (panel.hidden) return;
     const timings = run.timings ?? {};
     // The hand-off's parts under it
@@ -1048,30 +1177,40 @@
       wait: "po-part",
       total: "po-total",
     };
-    $("po-loop").innerHTML = rows
-      .map((key) => {
-        const value = timings[key];
-        const label =
-          key === "send" && !sending
-            ? t("po.loop.sendDry")
-            : t(`po.loop.${key}`);
-        const cls = classes[key] ? ` class="${classes[key]}"` : "";
-        return `<tr${cls} title="${escapeHtml(t(`po.loop.${key}Note`))}"><td>${escapeHtml(label)}</td><td class="num">${ms(value?.median)}</td><td class="num">${ms(value?.p99)}</td></tr>`;
-      })
-      .join("");
-    $("po-loop-note").textContent = [
-      timings.rate
-        ? t("po.loop.rate", { rate: timings.rate.toFixed(1) })
-        : null,
-      run.skipped ? t("po.loop.skipped", { n: run.skipped }) : null,
-      run.direct ? t("po.loop.direct") : null,
-      run.device,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    $("po-loop-foot").textContent = run.live
-      ? t("po.loop.footLive")
-      : t("po.loop.footVideo");
+    set(
+      $("po-loop"),
+      "innerHTML",
+      rows
+        .map((key) => {
+          const value = timings[key];
+          const label =
+            key === "send" && !sending
+              ? t("po.loop.sendDry")
+              : t(`po.loop.${key}`);
+          const cls = classes[key] ? ` class="${classes[key]}"` : "";
+          return `<tr${cls} title="${escapeHtml(t(`po.loop.${key}Note`))}"><td>${escapeHtml(label)}</td><td class="num">${ms(value?.median)}</td><td class="num">${ms(value?.p99)}</td></tr>`;
+        })
+        .join(""),
+    );
+    set(
+      $("po-loop-note"),
+      "textContent",
+      [
+        timings.rate
+          ? t("po.loop.rate", { rate: timings.rate.toFixed(1) })
+          : null,
+        run.skipped ? t("po.loop.skipped", { n: run.skipped }) : null,
+        run.direct ? t("po.loop.direct") : null,
+        run.device,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    );
+    set(
+      $("po-loop-foot"),
+      "textContent",
+      run.live ? t("po.loop.footLive") : t("po.loop.footVideo"),
+    );
   }
 
   // ---------------------------------------------------- watching it run
@@ -1143,8 +1282,8 @@
     $("p-empty").hidden = true;
     $("p-viewer-note").textContent =
       `${run.title} · AgentZero ${run.checkpoint} · ${run.fps} fps`;
-    $("p-agree-mode").hidden = true;
-    $("p-agree-mode").value = "view";
+    set($("p-agree-mode"), "hidden", true);
+    set($("p-agree-mode"), "value", "view");
     drawStage(pred.run);
     player.open(
       {
@@ -1209,8 +1348,11 @@
       $("predictor-layout").classList.add("is-live");
       lendScreen($("po-live"));
     }
-    $("p-viewer-note").textContent =
-      `${t("po.kind.live")} · ${run.title} · AgentZero ${run.checkpoint}`;
+    set(
+      $("p-viewer-note"),
+      "textContent",
+      `${t("po.kind.live")} · ${run.title} · AgentZero ${run.checkpoint}`,
+    );
   }
 
   /** The panels about frames of a video, which the live capture has not */
@@ -1264,7 +1406,9 @@
       yaw: (send.gyro?.[2] ?? 0) * GYRO_DPS,
       pitch: (send.gyro?.[1] ?? 0) * GYRO_DPS,
     });
-    const shown = { ...action, ...send };
+    // While a person has control nothing of the bot's goes out (the
+    // neutral line, over the picture); its prediction shows here still
+    const shown = action.takeover ? action : { ...action, ...send };
     drawMini(shown);
     drawProbs(shown, undefined);
   }
@@ -1370,7 +1514,7 @@
     $("p-empty").hidden = true;
     $("p-viewer-note").textContent =
       `${run.title} · ${run.checkpoint} · ${run.fps?.toFixed(2) ?? "?"} fps`;
-    $("p-agree-mode").hidden = !run.session;
+    set($("p-agree-mode"), "hidden", !run.session);
     const n = Math.round(t * (run.fps || 30));
     if (same) {
       if (player.frame !== n) player.go(n);
@@ -1437,7 +1581,7 @@
     // Nothing of another video stays
     pred.chunk = { start: 0, pred: [], truth: null };
     $("p-rows").replaceChildren();
-    $("p-agree-mode").hidden = true;
+    set($("p-agree-mode"), "hidden", true);
     if (!video) {
       player.close();
       pred.run = null;
@@ -1611,15 +1755,19 @@
     const shown = BUTTONS.filter(
       (b) => (probs[b] ?? 0) >= 0.05 || truth.has(b),
     );
-    $("p-probs").innerHTML = shown.length
-      ? shown
-          .map((b) => {
-            const value = probs[b] ?? 0;
-            const on = (p?.buttons ?? []).includes(b);
-            return `<div class="p-prob${on ? " on" : ""}"><span>${b.toUpperCase()}</span><i style="width:${(100 * value).toFixed(0)}%"></i><b class="num">${value.toFixed(2)}</b>${truth.has(b) ? '<em title="pressed in the recording">✓</em>' : ""}</div>`;
-          })
-          .join("")
-      : `<p class="panel-note">${p ? "No button above 5%." : "No prediction for this frame."}</p>`;
+    set(
+      $("p-probs"),
+      "innerHTML",
+      shown.length
+        ? shown
+            .map((b) => {
+              const value = probs[b] ?? 0;
+              const on = (p?.buttons ?? []).includes(b);
+              return `<div class="p-prob${on ? " on" : ""}"><span>${b.toUpperCase()}</span><i style="width:${(100 * value).toFixed(0)}%"></i><b class="num">${value.toFixed(2)}</b>${truth.has(b) ? '<em title="pressed in the recording">✓</em>' : ""}</div>`;
+            })
+            .join("")
+        : `<p class="panel-note">${p ? "No button above 5%." : "No prediction for this frame."}</p>`,
+    );
   }
 
   /** Theme colors for the canvas */
@@ -1845,8 +1993,8 @@
         : pred.run
           ? "No controller recording for this video: predictions only."
           : "Open a prediction.";
-      $("p-agree").innerHTML = `<p class="panel-note">${note}</p>`;
-      $("p-agree-note").textContent = "";
+      set($("p-agree"), "innerHTML", `<p class="panel-note">${note}</p>`);
+      set($("p-agree-note"), "textContent", "");
       return;
     }
     clearTimeout(pred.agreeTimer);
@@ -1882,8 +2030,11 @@
   $("p-agree-mode").onchange = () => loadAgreement();
 
   function renderAgreement(a, start, stop) {
-    $("p-agree-note").textContent =
-      `${a.frames} frames · ${clockText(start / fps())}–${clockText(stop / fps())}`;
+    set(
+      $("p-agree-note"),
+      "textContent",
+      `${a.frames} frames · ${clockText(start / fps())}–${clockText(stop / fps())}`,
+    );
     const value = (v, digits = 2) => (v == null ? "–" : v.toFixed(digits));
     const level = (v) =>
       v == null
@@ -1916,13 +2067,17 @@
           `<tr><td>${escapeHtml(names[s.name] ?? s.name)}</td><td class="num ${level(s.r)}">${value(s.r)}</td><td class="num" colspan="2">${s.n ? `${s.n} frames` : missing(s.name)}</td></tr>`,
       )
       .join("");
-    $("p-agree").innerHTML = `
+    set(
+      $("p-agree"),
+      "innerHTML",
+      `
       <table class="data-table p-agree-table">
         <thead><tr><th>Button</th><th>F1</th><th>Truth</th><th>Predicted</th></tr></thead>
         <tbody>${buttons || '<tr><td colspan="4" class="panel-note">No button pressed here.</td></tr>'}</tbody>
         <thead><tr><th>Signal</th><th>r</th><th colspan="2"></th></tr></thead>
         <tbody>${signals}</tbody>
-      </table>`;
+      </table>`,
+    );
   }
 
   // ---------------------------------------- the form names what is shown
@@ -1982,19 +2137,19 @@
       setModel(model, false);
       loadModelInfo();
     }
-    $("p-kind").value = src.kind;
+    set($("p-kind"), "value", src.kind);
     await showKind();
     if (turn !== pred.turn) return;
     if (src.kind === "session") {
-      $("p-session").value = src.s ?? "";
+      set($("p-session"), "value", src.s ?? "");
       fillSegments();
-      $("p-segment").value = src.seg ?? "";
-    } else if (src.kind === "review") $("p-review").value = src.id ?? "";
-    else if (src.kind === "file") $("p-file").value = src.path ?? "";
+      set($("p-segment"), "value", src.seg ?? "");
+    } else if (src.kind === "review") set($("p-review"), "value", src.id ?? "");
+    else if (src.kind === "file") set($("p-file"), "value", src.path ?? "");
     const select = $("p-ckpt");
     if (select.dataset.model === pred.model) {
       if ([...select.options].some((o) => o.value === ckpt))
-        select.value = ckpt;
+        set(select, "value", ckpt);
     } else if (ckpt)
       remember(pred.model === "policy" ? "policy" : "ckpt", ckpt);
     checkForm();

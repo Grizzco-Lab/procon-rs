@@ -17,8 +17,9 @@
 //! the two clients of the proxy's replay port.
 //!
 //! Settings changed from the dashboard (path prefix, video input, replay file,
-//! techniques added to the list, what the bot may press) are saved to a small
-//! JSON state file so they survive restarts.
+//! techniques added to the list, what the bot may press, how AgentZero
+//! commits to its plans) are saved to a small JSON state file so they
+//! survive restarts.
 //!
 //! While a session is open, the Techniques panel marks spans of it as what
 //! was practised (a technique, a Salmon Run weapon or a special): a span
@@ -33,24 +34,40 @@
 //! the session being recorded, which takes it. Either gets `bot` in
 //! `session.json` ([`BotRecord`]: each play, and where a person took over)
 //! and the policy's actions in `agentzero.jsonl` ([`BOT_LOG_FILE`]).
+//!
+//! Every `session.json` written here (a recording's, its markers, the bot's
+//! record) is told to the Inkspector's sessions listing, which takes it into
+//! the listing and its index at once ([`Sessions::written`]).
 
 pub mod audio;
+pub mod console;
+pub mod frame_socket;
+pub mod game_state;
+pub mod guest_memory;
+pub mod ink_layer;
+pub mod job_setup;
 pub mod keystate;
 pub mod motion;
 pub mod parser;
 pub mod player;
+pub mod stage_pictures;
 pub mod v4l2;
 pub mod video;
 
+use crate::inspect::sessions::Sessions;
 use crate::predictor::online::limits::Limits;
-use crate::predictor::online::{Bot, Ended, Takeover};
+use crate::predictor::online::{Bot, Ended, PlanChoice, Takeover};
+use crate::studio::game_state::GameState;
+use crate::studio::ink_layer::InkLayer;
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use anyhow::{Context, Result, bail, ensure};
+use console::{Programs, WINDOW_MUTE_ENV, desktop_env};
 use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use gameplay_data::session::{
     MARKER_KINDS, MARKER_TECHNIQUE, Marker, SessionInfo, write_atomic, write_markers,
 };
+use job_setup::JobSetup;
 use player::Player;
 use procon_core::dump::unix_ms;
 use procon_core::recorder::{CONTROLLER_FILE, Recorder, RecorderState};
@@ -60,7 +77,7 @@ use serde_json::{Value, json};
 use std::fs::{File, OpenOptions};
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use video::{CaptureCounts, Video};
 
 /// The policy's actions of a bot run, one JSON line each, in the session
@@ -143,6 +160,15 @@ pub struct SavedState {
     pub bot_limits: Option<Limits>,
     /// Record the bot's runs as sessions (on unless turned off)
     pub record_bot_runs: Option<bool>,
+    /// How the Predictor's AgentZero commits to its plans, from its next
+    /// start on
+    pub plan_choice: Option<PlanChoice>,
+    /// The next job's setup, the panel beside New job
+    pub job_setup: Option<JobSetup>,
+    /// A job left Flexlion's Coop line on another stage than a boot does
+    pub job_stage_moved: Option<bool>,
+    /// A job left the game's setting on another hazard than a boot does
+    pub job_hazard_moved: Option<bool>,
 }
 
 /// A play of the Predictor's bot about to start, for its record
@@ -150,6 +176,8 @@ pub struct SavedState {
 pub struct BotStart {
     pub checkpoint: String,
     pub cpu: bool,
+    /// How the policy commits to its plans (see [`Play::plan_choice`])
+    pub plan_choice: Option<PlanChoice>,
     /// Seconds confirmed on the page
     pub seconds: f64,
     pub limits: Limits,
@@ -162,6 +190,10 @@ pub struct Play {
     pub checkpoint: String,
     /// The policy ran on the CPU
     pub cpu: bool,
+    /// How the policy committed to its plans, as `agentzero-play` was told
+    /// when it started; none for a policy without plans (or an
+    /// `agentzero-play` that could not be told)
+    pub plan_choice: Option<PlanChoice>,
     /// What it might press: the masks and the press-rate cap
     pub limits: Limits,
     /// Seconds confirmed on the page
@@ -171,15 +203,16 @@ pub struct Play {
     pub end_ms: Option<u64>,
     /// Why it ended
     pub ended: Option<Ended>,
-    /// Actions sent to the proxy
+    /// The policy's actions sent to the proxy (not the neutral lines in
+    /// their place while a person took over)
     pub sent: u64,
 }
 
 /// The Predictor's bot in a session, `bot` in `session.json`: the frames of
 /// `controller.bin` and the video hold what reached the Switch (the bot's
-/// actions mixed with the person's), [`BOT_LOG_FILE`] what the policy
-/// wanted, action by action, and this what played when and where a person
-/// took over
+/// actions mixed with the person's, theirs alone where they took over),
+/// [`BOT_LOG_FILE`] what the policy wanted, action by action, and this what
+/// played when and where a person took over
 #[derive(Debug, Clone, Serialize)]
 pub struct BotRecord {
     /// The session was started for the bot's run and stops with it; else
@@ -188,7 +221,8 @@ pub struct BotRecord {
     /// The policy's actions, one JSON line each: [`BOT_LOG_FILE`]
     pub log: String,
     pub plays: Vec<Play>,
-    /// Where a person's input showed over the bot's
+    /// Where a person's input showed over the bot's, which sent the
+    /// neutral line meanwhile
     pub takeovers: Vec<Takeover>,
 }
 
@@ -232,6 +266,26 @@ pub enum Command {
     Stop,
     SetPrefix {
         prefix: String,
+    },
+    /// Start the software console (`[video] console_command`)
+    ConsoleStart,
+    /// Stop it
+    ConsoleStop,
+    /// Open the window on the desktop showing its picture (`window_command`)
+    WindowOpen,
+    /// Close it; the emulator goes on
+    WindowClose,
+    /// Stop the window's sound reaching the speakers; recordings keep theirs
+    WindowMute,
+    /// Let it play again
+    WindowUnmute,
+    /// Get the player into a job (`new_job_command`)
+    NewJobStart,
+    /// Stop getting there
+    NewJobStop,
+    /// The next job's setup (the panel beside New job)
+    JobSetup {
+        setup: JobSetup,
     },
     SetVideoInput {
         input: String,
@@ -446,6 +500,19 @@ fn marked(
 pub struct Studio {
     pub recorder: Recorder,
     pub video: Video,
+    /// The software console, its window and New job, which the page starts
+    /// and stops
+    pub programs: Programs,
+    /// What the software console's game holds, frame by frame
+    pub game_state: GameState,
+    /// The Game map's ink, when `[video] texture_socket` names the socket
+    pub ink: Option<Arc<InkLayer>>,
+    /// `[video] rl_live`, the file a running RL job writes its reward to
+    pub rl_live: Option<PathBuf>,
+    /// `[video] bot_live`, the file a playing bot writes its predictions to
+    pub bot_live: Option<PathBuf>,
+    /// `[video] stage_pictures`, the site the Game map's pictures come from
+    pub stage_pictures: Option<String>,
     pub player: Player,
     /// AgentZero's hold on the replay port, when it plays
     pub bot: Bot,
@@ -458,6 +525,15 @@ pub struct Studio {
     techniques: Mutex<Vec<Technique>>,
     /// The bot's runs are recorded
     record_bot_runs: AtomicBool,
+    /// How the Predictor's AgentZero commits to its plans, from its next
+    /// start on (kept here, with the dashboard's other settings)
+    plan_choice: Mutex<PlanChoice>,
+    /// The next job's setup
+    job_setup: Mutex<JobSetup>,
+    /// A job left Flexlion's Coop line elsewhere: from now on New job writes it
+    job_stage_moved: AtomicBool,
+    /// A job left the setting's Difficulty elsewhere: from now on New job writes it
+    job_hazard_moved: AtomicBool,
     /// [`BOT_LOG_FILE`] of the session recording the bot, open from its
     /// first play to the session's end. Behind a lock of its own: the
     /// policy's actions are logged on their way to the Switch, and must not
@@ -465,6 +541,9 @@ pub struct Studio {
     /// on a network mount takes most of a second, longer than the bot may
     /// go quiet, [`crate::predictor::online::STALL`])
     bot_log: Mutex<Option<BufWriter<File>>>,
+    /// The Inkspector's sessions listing, told of every `session.json`
+    /// written here (set once the Inkspector is made)
+    sessions: OnceLock<Arc<Sessions>>,
 }
 
 impl Studio {
@@ -472,6 +551,12 @@ impl Studio {
     pub fn new(
         recorder: Recorder,
         video: Video,
+        programs: Programs,
+        game_state: GameState,
+        ink: Option<Arc<InkLayer>>,
+        rl_live: Option<PathBuf>,
+        bot_live: Option<PathBuf>,
+        stage_pictures: Option<String>,
         player: Player,
         bot: Bot,
         link: Arc<LinkStats>,
@@ -480,10 +565,20 @@ impl Studio {
         game_settings: GameSettings,
         techniques: Vec<Technique>,
         record_bot_runs: bool,
+        plan_choice: PlanChoice,
+        job_setup: JobSetup,
+        job_stage_moved: bool,
+        job_hazard_moved: bool,
     ) -> Self {
         Self {
             recorder,
             video,
+            programs,
+            game_state,
+            ink,
+            rl_live,
+            bot_live,
+            stage_pictures,
             player,
             bot,
             link,
@@ -493,8 +588,35 @@ impl Studio {
             game_settings: Mutex::new(game_settings),
             techniques: Mutex::new(techniques),
             record_bot_runs: AtomicBool::new(record_bot_runs),
+            plan_choice: Mutex::new(plan_choice),
+            job_setup: Mutex::new(job_setup),
+            job_stage_moved: AtomicBool::new(job_stage_moved),
+            job_hazard_moved: AtomicBool::new(job_hazard_moved),
             bot_log: Mutex::new(None),
+            sessions: OnceLock::new(),
         }
+    }
+
+    /// Tell `sessions` (the Inkspector's) of every `session.json` written
+    /// here from now on
+    pub fn set_sessions(&self, sessions: Arc<Sessions>) {
+        let _ = self.sessions.set(sessions);
+    }
+
+    /// The `session.json` of session folder `dir` was written: the
+    /// sessions listing and its index take it at once
+    fn written(&self, dir: &Path) {
+        if let Some(sessions) = self.sessions.get() {
+            sessions.written(dir);
+        }
+    }
+
+    /// Write the session's markers into its `session.json`, keeping every
+    /// other field as it is
+    fn save_markers(&self, session: &Session) -> Result<()> {
+        write_markers(&session.dir, &session.markers)?;
+        self.written(&session.dir);
+        Ok(())
     }
 
     fn lock_session(&self) -> MutexGuard<'_, Option<Session>> {
@@ -514,6 +636,7 @@ impl Studio {
         bot: Option<BotRecord>,
     ) -> Result<()> {
         let dir = self.recorder.start(infix)?;
+        self.game_state.start(&dir);
         // The bot's log of a session that ended without a stop here
         drop(self.lock_bot_log().take());
         let mut new = Session::new(self, dir, bot);
@@ -528,6 +651,7 @@ impl Studio {
     fn stop_session(&self, session: &mut Option<Session>) -> Result<()> {
         let stopped_at = unix_ms();
         self.recorder.stop()?;
+        self.game_state.stop();
         if let Some(current) = session.as_mut() {
             // Stamped before ffmpeg spends a moment finishing the file
             current.stopped_at_ms = Some(stopped_at);
@@ -547,12 +671,80 @@ impl Studio {
 
     /// Apply a dashboard command
     pub fn run(&self, command: Command) -> Result<()> {
+        // Stopping takes seconds and is nothing to the session
+        match command {
+            Command::ConsoleStart => return self.programs.console.start(&[]),
+            Command::ConsoleStop => {
+                self.programs.console.stop();
+                return Ok(());
+            }
+            Command::WindowOpen => {
+                let mut env = desktop_env(self.programs.display.as_deref())?;
+                env.push((
+                    WINDOW_MUTE_ENV.to_string(),
+                    self.programs.window_muted.display().to_string(),
+                ));
+                return self.programs.window.start(&env);
+            }
+            Command::WindowClose => {
+                self.programs.window.stop();
+                return Ok(());
+            }
+            Command::WindowMute => return self.programs.mute_window(true),
+            Command::WindowUnmute => return self.programs.mute_window(false),
+            Command::NewJobStart => {
+                // Its presses would fight whatever else plays to the port
+                ensure!(
+                    !self.bot.status().playing,
+                    "AgentZero is playing; stop the bot first"
+                );
+                ensure!(
+                    !self.player.status().playing,
+                    "the Replay panel is playing to the proxy; stop it first"
+                );
+                let setup = self.job_setup();
+                let stage_moved = self.job_stage_moved.load(Ordering::Relaxed);
+                let hazard_moved = self.job_hazard_moved.load(Ordering::Relaxed);
+                let command =
+                    setup.command(self.programs.new_job.command(), stage_moved, hazard_moved);
+                self.programs.new_job.start_as(&command, &[])?;
+                if (setup.moves_the_stage() && !stage_moved)
+                    || (setup.moves_the_hazard() && !hazard_moved)
+                {
+                    self.job_stage_moved
+                        .store(setup.moves_the_stage() || stage_moved, Ordering::Relaxed);
+                    self.job_hazard_moved
+                        .store(setup.moves_the_hazard() || hazard_moved, Ordering::Relaxed);
+                    self.save_state()?;
+                }
+                return Ok(());
+            }
+            Command::NewJobStop => {
+                self.programs.new_job.stop();
+                return Ok(());
+            }
+            Command::JobSetup { setup } => {
+                *self.job_setup.lock().unwrap() = setup.checked()?;
+                return self.save_state();
+            }
+            _ => {}
+        }
         let mut session = self.lock_session();
         match command {
+            Command::ConsoleStart
+            | Command::ConsoleStop
+            | Command::WindowOpen
+            | Command::WindowClose
+            | Command::WindowMute
+            | Command::WindowUnmute
+            | Command::NewJobStart
+            | Command::NewJobStop
+            | Command::JobSetup { .. } => {}
             Command::Start => self.start_session(&mut session, "", None)?,
             Command::Pause => {
                 let paused_at = unix_ms();
                 self.recorder.pause()?;
+                self.game_state.pause();
                 if let Some(current) = session.as_mut() {
                     // A span ends with the frames
                     current.reload_markers();
@@ -563,6 +755,7 @@ impl Studio {
             }
             Command::Resume => {
                 self.recorder.resume()?;
+                self.game_state.resume();
                 if let Some(current) = session.as_mut() {
                     current.reload_markers();
                     self.start_segment(current);
@@ -586,7 +779,7 @@ impl Studio {
                 current.reload_markers();
                 // Another item ends the one being marked
                 if current.close_span(now) {
-                    write_markers(&current.dir, &current.markers)?;
+                    self.save_markers(current)?;
                 }
                 current.open_span = Some(OpenSpan {
                     what,
@@ -598,7 +791,7 @@ impl Studio {
                 ensure!(current.open_span.is_some(), "no technique is being marked");
                 current.reload_markers();
                 current.close_span(unix_ms());
-                write_markers(&current.dir, &current.markers)?;
+                self.save_markers(current)?;
             }
             Command::MarkLast {
                 label,
@@ -623,7 +816,7 @@ impl Studio {
                     .saturating_sub((seconds * 1000.0) as u64)
                     .max(current.started_at_ms);
                 current.markers.push(what.marker(start, now, now));
-                write_markers(&current.dir, &current.markers)?;
+                self.save_markers(current)?;
             }
             Command::MarkUndo => {
                 let current = session.as_mut().context("no session is open")?;
@@ -640,7 +833,7 @@ impl Studio {
                         bail!("no marker to undo");
                     };
                     current.markers.remove(last);
-                    write_markers(&current.dir, &current.markers)?;
+                    self.save_markers(current)?;
                 }
             }
             Command::SetTechniques { techniques } => {
@@ -695,7 +888,13 @@ impl Studio {
                 self.player.load(&path)?;
                 self.save_state()?;
             }
-            Command::PlayReplay => self.player.play()?,
+            Command::PlayReplay => {
+                ensure!(
+                    !self.programs.new_job.running(),
+                    "New job is pressing buttons; let it finish first"
+                );
+                self.player.play()?
+            }
             Command::PauseReplay => self.player.set_paused(true)?,
             Command::ResumeReplay => self.player.set_paused(false)?,
             Command::StopReplay => self.player.stop(),
@@ -733,6 +932,23 @@ impl Studio {
         self.save_state()
     }
 
+    /// How the Predictor's AgentZero commits to its plans when it starts
+    pub fn job_setup(&self) -> JobSetup {
+        self.job_setup.lock().unwrap().clone()
+    }
+
+    /// How the Predictor's AgentZero commits to its plans
+    pub fn plan_choice(&self) -> PlanChoice {
+        *self.plan_choice.lock().unwrap()
+    }
+
+    /// How AgentZero commits to its plans from its next start on; saved
+    pub fn set_plan_choice(&self, choice: PlanChoice) -> Result<()> {
+        let _session = self.lock_session();
+        *self.plan_choice.lock().unwrap() = choice;
+        self.save_state()
+    }
+
     /// The bot starts to play: record it in the session being recorded, or
     /// in a session of its own (`<prefix>bot-<stamp>/`), and open the log
     /// of its actions; answers with the session's folder
@@ -758,6 +974,7 @@ impl Studio {
         record.plays.push(Play {
             checkpoint: start.checkpoint,
             cpu: start.cpu,
+            plan_choice: start.plan_choice,
             limits: start.limits,
             seconds: start.seconds,
             start_ms: unix_ms(),
@@ -958,7 +1175,8 @@ impl Studio {
         }
     }
 
-    /// Describe the session in `session.json`
+    /// Describe the session in `session.json`, which the sessions listing
+    /// takes at once
     fn write_session(&self, session: &Session) -> Result<()> {
         let recorder = self.recorder.status();
         let (height, fps) = self.video.quality();
@@ -998,7 +1216,9 @@ impl Studio {
         write_atomic(
             &session.dir.join("session.json"),
             &serde_json::to_string_pretty(&description)?,
-        )
+        )?;
+        self.written(&session.dir);
+        Ok(())
     }
 
     /// Save dashboard settings next to the config file
@@ -1017,6 +1237,10 @@ impl Studio {
             techniques: Some(self.techniques.lock().unwrap().clone()),
             bot_limits: Some(self.bot.limits()),
             record_bot_runs: Some(self.record_bot_runs()),
+            plan_choice: Some(self.plan_choice()),
+            job_setup: Some(self.job_setup()),
+            job_stage_moved: Some(self.job_stage_moved.load(Ordering::Relaxed)),
+            job_hazard_moved: Some(self.job_hazard_moved.load(Ordering::Relaxed)),
         };
         // Write then rename, so a crash never leaves a half-written file
         let temp = self.state_path.with_extension("tmp");
@@ -1060,7 +1284,94 @@ fn session_bytes(dir: &Path) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::VideoConfig;
+    use crate::studio::console::Program;
     use gameplay_data::session::MARKER_WEAPON;
+    use std::net::TcpListener;
+
+    /// A Studio whose New job sleeps, and the replay port it and the bot use
+    fn studio_with_new_job() -> (Studio, TcpListener) {
+        let port = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = port.local_addr().unwrap().to_string();
+        let dir = std::env::temp_dir();
+        let video: VideoConfig = toml::from_str(
+            r#"
+            input = ""
+            fps = 60
+            v4l2_args = []
+            record_height = 720
+            record_fps = 30
+            encoder = []
+            extension = "mkv"
+            preview_height = 720
+            preview_fps = 30
+            preview_encoder = []
+            audio_input = ""
+            audio_offset_ms = 0
+            "#,
+        )
+        .unwrap();
+        let none = |name| Program::new(name, Vec::new(), dir.clone());
+        let programs = Programs {
+            console: none("console"),
+            window: none("window"),
+            new_job: Program::new(
+                "New job",
+                ["sleep", "300"].map(String::from).to_vec(),
+                dir.clone(),
+            ),
+            display: None,
+            window_muted: dir.join("window-muted"),
+        };
+        let link = Arc::new(LinkStats::default());
+        let studio = Studio::new(
+            Recorder::new(dir.to_str().unwrap()),
+            Video::new(video, None, false, false),
+            programs,
+            GameState::new(None),
+            None,
+            None,
+            None,
+            None,
+            Player::new(address.clone(), false, None),
+            Bot::new(address.clone(), Limits::default(), Arc::clone(&link)),
+            link,
+            address,
+            dir.join("studio-test-state.json"),
+            GameSettings::default(),
+            Vec::new(),
+            false,
+            PlanChoice::default(),
+            JobSetup::default(),
+            false,
+            false,
+        );
+        (studio, port)
+    }
+
+    #[test]
+    fn new_job_waits_for_the_bot() {
+        let (studio, _port) = studio_with_new_job();
+        studio.bot.play(30.0).unwrap();
+        let error = studio.run(Command::NewJobStart).unwrap_err().to_string();
+        assert!(error.contains("stop the bot"), "{error}");
+        assert!(!studio.programs.new_job.running());
+        // The bot gone, it runs; stopping it ends it
+        studio.bot.release(Ended::You);
+        studio.run(Command::NewJobStart).unwrap();
+        assert!(studio.programs.new_job.running());
+        studio.run(Command::NewJobStop).unwrap();
+        assert!(!studio.programs.new_job.running());
+    }
+
+    #[test]
+    fn the_replay_panel_waits_for_new_job() {
+        let (studio, _port) = studio_with_new_job();
+        studio.run(Command::NewJobStart).unwrap();
+        let error = studio.run(Command::PlayReplay).unwrap_err().to_string();
+        assert!(error.contains("New job"), "{error}");
+        studio.run(Command::NewJobStop).unwrap();
+    }
 
     #[test]
     fn marked_items_are_checked() {
@@ -1086,6 +1397,33 @@ mod tests {
         assert_eq!(roll.item, None);
         assert!(marked(" ", None, None, None).is_err());
         assert!(marked("Steelhead", None, None, Some(String::from("boss"))).is_err());
+    }
+
+    #[test]
+    fn a_play_names_how_the_policy_committed_to_its_plans() {
+        let play = Play {
+            checkpoint: String::from("ev12-motion"),
+            cpu: false,
+            plan_choice: Some(PlanChoice::Smooth),
+            limits: Limits::default(),
+            seconds: 60.0,
+            start_ms: 1,
+            end_ms: None,
+            ended: None,
+            sent: 0,
+        };
+        assert_eq!(json!(play)["plan_choice"], "smooth");
+        // A policy without plans: there, as null
+        let planless = json!(Play {
+            plan_choice: None,
+            ..play
+        });
+        assert!(planless["plan_choice"].is_null());
+        // The state file keeps the choice; an older one has none
+        let saved: SavedState = serde_json::from_str(r#"{"plan_choice": "best"}"#).unwrap();
+        assert_eq!(saved.plan_choice, Some(PlanChoice::Best));
+        let older: SavedState = serde_json::from_str(r#"{"record_bot_runs": false}"#).unwrap();
+        assert_eq!(older.plan_choice, None);
     }
 
     #[test]

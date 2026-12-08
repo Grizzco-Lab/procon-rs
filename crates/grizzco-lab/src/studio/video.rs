@@ -11,7 +11,10 @@
 //!   fragmented MP4, one frame per fragment, which the dashboard plays with a
 //!   `<video>` element. Every frame sent comes out as one fragment, which is
 //!   how its encoding time is measured. Changing the preview restarts only
-//!   this process.
+//!   this process. Its height is what the largest page showing it asks for
+//!   ([`PreviewViewer`], [`PreviewSizer`]), one of [`RECORD_HEIGHTS`] up to
+//!   the configured `preview_height`, its bit rates in step
+//!   ([`scaled_bit_rates`]).
 //! - A recording encoder per video file, fed the same frames from Record on,
 //!   so a file begins with the next frame and pausing never touches the input.
 //!
@@ -51,6 +54,12 @@
 //! Besides the screen and V4L2 devices, the input can be a video file, played
 //! in a loop at its own pace as if it were live (for trying the lab
 //! without a console); its frames are stamped with the time they were read.
+//! And it can be a software console, an emulator sending its frames to a
+//! Unix socket ([`crate::studio::frame_socket`]): read by the same reader as a
+//! capture card, with the times the emulator gave them. Its picture is read
+//! only while someone needs it (a page showing the preview, a recording, the
+//! Predictor's live policy): [`Video::follow_need`] keeps the socket closed, and
+//! the converter and the preview encoder stopped, the rest of the time.
 //!
 //! Frames reach recordings at a constant rate: frame `n` of a file was captured
 //! `n / fps` seconds after its first frame, whose Unix time is kept. That time
@@ -68,6 +77,7 @@
 
 use crate::config::VideoConfig;
 use crate::studio::audio::{self, Audio};
+use crate::studio::frame_socket::{self, FrameSocket};
 use crate::studio::v4l2::{Capture, Dequeued};
 use alloc::collections::VecDeque;
 use alloc::sync::Arc;
@@ -92,11 +102,36 @@ use tokio::sync::broadcast;
 /// How long a new grabber may take to deliver its first frame
 const FIRST_FRAME_TIMEOUT: Duration = Duration::from_millis(1500);
 
+/// How often the need for a software console's picture is looked at, so a
+/// viewer, a recording or a policy that starts waits at most this before the
+/// socket listens again
+const NEED_EVERY: Duration = Duration::from_millis(100);
+
+/// How long a software console's picture stays up after the last need ended,
+/// so a glance at another app does not close and reopen everything
+const RELEASE_AFTER: Duration = Duration::from_secs(15);
+
 /// Frames queued for a recording encoder that is still starting up
 const RECORDING_QUEUE_SECS: u32 = 1;
 
 /// Frames queued for the preview encoder; a busy preview skips frames instead
 const PREVIEW_QUEUE: usize = 4;
+
+/// How long the viewers must keep wanting a larger preview before the encoder
+/// restarts for it: a picture too soft is worth fixing soon
+const PREVIEW_GROW_AFTER: Duration = Duration::from_millis(500);
+
+/// How long they must keep wanting a smaller one: too sharp costs nobody a
+/// look at it, and a window edge being dragged about does not restart the
+/// encoder more often than this
+const PREVIEW_SHRINK_AFTER: Duration = Duration::from_secs(5);
+
+/// A viewer's say when it names no height: the largest there is, so a page
+/// that does not measure its picture keeps what it always had
+const WANTS_THE_CEILING: u32 = u32::MAX;
+
+/// The encoder's options that are bit rates, for [`scaled_bit_rates`]
+const BIT_RATE_OPTIONS: [&str; 4] = ["-b:v", "-minrate", "-maxrate", "-bufsize"];
 
 /// Frames arriving this late after capture mean a queue has built up
 const BACKLOG_MS: f64 = 120.0;
@@ -190,6 +225,32 @@ pub fn list_inputs() -> Vec<VideoInput> {
         .collect();
     devices.sort_by(|a, b| a.id.cmp(&b.id));
     inputs.extend(devices);
+    inputs
+}
+
+/// The inputs the dashboard can pick, with the software console the config
+/// names (`frame_socket`, a path) and the one selected, if another: only
+/// the config and the state file name those
+fn inputs_with(
+    mut inputs: Vec<VideoInput>,
+    configured: Option<&str>,
+    selected: Option<&str>,
+) -> Vec<VideoInput> {
+    let configured = configured.map(frame_socket::input_of);
+    let selected = selected
+        .filter(|input| frame_socket::socket_path(input).is_some())
+        .map(String::from);
+    for input in configured.into_iter().chain(selected) {
+        if !inputs.iter().any(|known| known.id == input) {
+            inputs.push(VideoInput {
+                name: format!(
+                    "Software console ({})",
+                    &input[frame_socket::PREFIX.len()..]
+                ),
+                id: input,
+            });
+        }
+    }
     inputs
 }
 
@@ -451,6 +512,9 @@ struct Worker {
 struct Recording {
     path: PathBuf,
     worker: Worker,
+    /// Which picture each frame of the file shows, from a frame socket's
+    /// numbers; none from other inputs
+    numbers: Option<FileFrames>,
     /// Unix ms of the file's first frame, once it arrived
     first_frame_ms: Option<u64>,
     /// Sound input of the encoder, until the first frame starts the sound
@@ -465,15 +529,58 @@ struct Recording {
     capture_from: CaptureCounts,
 }
 
+/// The frame numbers of a video file's frames, written beside it when it ends
+/// ([`gameplay_data::state::video_frames`]). The encoder's `fps` filter keeps
+/// frames of its raw input at a lower recording rate: of `fps` frames a second
+/// it keeps frame `file * fps / record_fps`, which a test checks with ffmpeg.
+struct FileFrames {
+    numbers: Vec<u32>,
+    /// Frames sent to the encoder
+    sent: u64,
+    fps: u64,
+    record_fps: u64,
+}
+
+impl FileFrames {
+    fn new(fps: u32, record_fps: u32) -> Self {
+        Self {
+            numbers: Vec::new(),
+            sent: 0,
+            fps: u64::from(fps.max(1)),
+            record_fps: u64::from(record_fps.max(1)),
+        }
+    }
+
+    /// A frame went to the encoder
+    fn sent(&mut self, number: u32) {
+        let kept = self.numbers.len() as u64 * self.fps / self.record_fps;
+        if self.sent == kept {
+            self.numbers.push(number);
+        }
+        self.sent += 1;
+    }
+}
+
 struct Inner {
     config: VideoConfig,
     input: Option<String>,
     /// The preview uses the recording size and rate instead of its own
     preview_matches_recording: bool,
+    /// The height the viewers last settled on ([`PreviewSizer`]), which the
+    /// preview has unless it follows the recording
+    preview_step: u32,
     record_audio: bool,
     grabber: Option<Grabber>,
     preview: Option<Worker>,
     error: Option<String>,
+    /// The input is a software console nobody needs now: no socket, no
+    /// converter, no preview encoder (see [`Video::follow_need`])
+    released: bool,
+}
+
+/// Whether the input is a software console's socket
+fn is_frame_socket(input: &str) -> bool {
+    frame_socket::socket_path(input).is_some()
 }
 
 /// What turns the input into the grabber's raw 1080p frames
@@ -527,6 +634,8 @@ pub struct Video {
     /// Capture times (Unix µs) the grabber logged (or our V4L2 reader
     /// wrote) for frames not read yet
     capture_times: Arc<Mutex<VecDeque<u64>>>,
+    /// Each frame's number from a frame socket, in step with `capture_times`
+    frame_numbers: Arc<Mutex<VecDeque<u32>>>,
     /// The same for the policy's frames, on `CLOCK_MONOTONIC` (ns)
     policy_times: Arc<Mutex<VecDeque<u64>>>,
     /// Smoothed time from capture to reading a frame, in µs
@@ -540,6 +649,8 @@ pub struct Video {
     capture: Arc<CaptureCounters>,
     /// The sound source, when one is configured
     audio: Option<Audio>,
+    /// What each page showing the live preview now wants ([`PreviewViewer`])
+    preview_viewers: Arc<Mutex<Vec<u32>>>,
 }
 
 /// When a finished video file starts, and what the capture card lost
@@ -552,6 +663,107 @@ pub struct FileTimes {
     /// The capture card's frames while it was recorded, when our reader
     /// read the card
     pub capture: Option<CaptureCounts>,
+}
+
+/// One page's say in whether the live preview is shown and how large, for as
+/// long as its connection lives
+pub struct PreviewViewer {
+    viewers: Arc<Mutex<Vec<u32>>>,
+    /// The height this page has in `viewers`, while it shows the preview
+    wants: Option<u32>,
+}
+
+impl PreviewViewer {
+    /// The page shows the preview now, or no longer does, `height` device
+    /// pixels tall; a page that names no height wants the largest
+    pub fn set(&mut self, shown: bool, height: Option<u32>) {
+        let wants = shown.then(|| height.unwrap_or(WANTS_THE_CEILING));
+        if wants == self.wants {
+            return;
+        }
+        let mut viewers = lock(&self.viewers);
+        if let Some(index) = self
+            .wants
+            .and_then(|old| viewers.iter().position(|&height| height == old))
+        {
+            viewers.swap_remove(index);
+        }
+        viewers.extend(wants);
+        self.wants = wants;
+    }
+}
+
+impl Drop for PreviewViewer {
+    fn drop(&mut self) {
+        self.set(false, None);
+    }
+}
+
+/// The preview height for viewers wanting `wanted` device pixels: the smallest
+/// step that covers them, so the browser only ever scales down, `ceiling` at
+/// most
+fn preview_step(wanted: u32, ceiling: u32) -> u32 {
+    RECORD_HEIGHTS
+        .iter()
+        .rev()
+        .copied()
+        .find(|&height| height >= wanted)
+        .unwrap_or(ceiling)
+        .min(ceiling)
+}
+
+/// Follows what the viewers want without restarting the encoder for every
+/// change: a new height must hold for [`PREVIEW_GROW_AFTER`] or
+/// [`PREVIEW_SHRINK_AFTER`], and with nobody watching the encoder stays as it
+/// is. The first viewer after nobody gets its height at once, since no
+/// picture is being looked at yet.
+#[derive(Default)]
+struct PreviewSizer {
+    /// Somebody was watching at the last look
+    watched: bool,
+    /// The height being waited for, and since when
+    pending: Option<(u32, Instant)>,
+}
+
+impl PreviewSizer {
+    /// The height to change to now, if any: `wanted` is the largest viewer's,
+    /// `None` with nobody watching
+    fn follow(
+        &mut self,
+        wanted: Option<u32>,
+        current: u32,
+        ceiling: u32,
+        now: Instant,
+    ) -> Option<u32> {
+        let joined = !core::mem::replace(&mut self.watched, wanted.is_some());
+        let Some(step) = wanted
+            .map(|wanted| preview_step(wanted, ceiling))
+            .filter(|&step| step != current)
+        else {
+            self.pending = None;
+            return None;
+        };
+        if self.pending.is_none_or(|(height, _)| height != step) {
+            self.pending = Some((step, now));
+        }
+        let since = self.pending.map_or(now, |(_, since)| since);
+        let wait = if step > current {
+            PREVIEW_GROW_AFTER
+        } else {
+            PREVIEW_SHRINK_AFTER
+        };
+        (joined || now.duration_since(since) >= wait).then(|| {
+            self.pending = None;
+            step
+        })
+    }
+}
+
+/// Whether a software console's picture is released from now on: never while
+/// it is needed; when not, it stays as it is until [`RELEASE_AFTER`] after
+/// the last need
+fn stays_released(released: bool, needed: bool, since_needed: Duration) -> bool {
+    !needed && (released || since_needed >= RELEASE_AFTER)
 }
 
 /// Lock a mutex even if a holder panicked; the data stays usable
@@ -570,15 +782,19 @@ impl Video {
         let audio = Some(config.audio_input.clone())
             .filter(|source| !source.is_empty())
             .map(Audio::start);
+        let released = input.as_deref().is_some_and(is_frame_socket);
+        let preview_step = size_16_9(config.preview_height).1;
         let video = Self {
             inner: Arc::new(Mutex::new(Inner {
                 config,
                 input,
                 preview_matches_recording,
+                preview_step,
                 record_audio,
                 grabber: None,
                 preview: None,
                 error: None,
+                released,
             })),
             preview_feed: Arc::default(),
             policy_sink: Arc::default(),
@@ -593,18 +809,95 @@ impl Video {
             last_frame_ms: Arc::default(),
             last_preview_ms: Arc::default(),
             capture_times: Arc::default(),
+            frame_numbers: Arc::default(),
             policy_times: Arc::default(),
             capture_us: Arc::default(),
             direct_failures: Arc::default(),
             direct: Arc::default(),
             capture: Arc::default(),
             audio,
+            preview_viewers: Arc::default(),
         };
         let mut inner = video.lock();
         video.restart_grabber(&mut inner);
         video.restart_preview(&mut inner);
         drop(inner);
+        let follower = video.clone();
+        thread::spawn(move || follower.follow_need());
         video
+    }
+
+    /// A new page's say in the preview, which it shows only once it says so
+    pub fn preview_viewer(&self) -> PreviewViewer {
+        PreviewViewer {
+            viewers: Arc::clone(&self.preview_viewers),
+            wants: None,
+        }
+    }
+
+    /// Whether anything takes a software console's picture now
+    fn picture_needed(&self) -> bool {
+        !lock(&self.preview_viewers).is_empty()
+            || lock(&self.recording).is_some()
+            || lock(&self.policy_sink).is_some()
+    }
+
+    /// Read a software console only while its picture is needed: released,
+    /// the lab has no listener at the socket's path, so the emulator's sender
+    /// has nowhere to copy to, and no converter or preview encoder. A
+    /// recording that starts meanwhile waits for its first frame as it does
+    /// for a console not connected yet: its file starts at that frame.
+    /// Other inputs are always read. The preview's height follows its viewers
+    /// here too, whatever the input.
+    fn follow_need(&self) {
+        let mut needed_at: Option<Instant> = None;
+        let mut sizer = PreviewSizer::default();
+        loop {
+            thread::sleep(NEED_EVERY);
+            let needed = self.picture_needed();
+            if needed {
+                needed_at = Some(Instant::now());
+            }
+            let since_needed = needed_at.map_or(RELEASE_AFTER, |at| at.elapsed());
+            let wanted = lock(&self.preview_viewers).iter().copied().max();
+            let mut inner = self.lock();
+            self.follow_viewers(&mut inner, &mut sizer, wanted);
+            if !inner.input.as_deref().is_some_and(is_frame_socket) {
+                continue;
+            }
+            let released = stays_released(inner.released, needed, since_needed);
+            if released != inner.released {
+                log::info!(
+                    "A software console's picture: {}",
+                    if released {
+                        "nobody needs it, released"
+                    } else {
+                        "needed, reading it"
+                    }
+                );
+                inner.released = released;
+                self.restart_grabber(&mut inner);
+                self.restart_preview(&mut inner);
+            }
+        }
+    }
+
+    /// Give the preview the height its viewers settled on. Only a change of
+    /// what the encoder makes restarts it, and it still counts as live
+    /// meanwhile: the page keeps the picture up until the new stream's.
+    fn follow_viewers(&self, inner: &mut Inner, sizer: &mut PreviewSizer, wanted: Option<u32>) {
+        let ceiling = size_16_9(inner.config.preview_height).1;
+        let Some(step) = sizer.follow(wanted, inner.preview_step, ceiling, Instant::now()) else {
+            return;
+        };
+        let before = preview_quality(inner);
+        inner.preview_step = step;
+        if inner.preview.is_some() && preview_quality(inner) != before {
+            log::info!("The viewers want the preview at {step}p");
+            let live_at = self.last_preview_ms.load(Ordering::Relaxed);
+            self.restart_preview(inner);
+            self.last_preview_ms.store(live_at, Ordering::Relaxed);
+        }
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -632,6 +925,11 @@ impl Video {
         self.lock().preview_matches_recording
     }
 
+    /// Hear the sound live, when there is a sound input
+    pub fn listen_to_sound(&self) -> Option<broadcast::Receiver<Arc<Vec<u8>>>> {
+        self.audio.as_ref().map(Audio::listen)
+    }
+
     /// Stop the sound capture before exiting
     pub fn stop_audio(&self) {
         if let Some(audio) = &self.audio {
@@ -655,12 +953,13 @@ impl Video {
             "stop recording before changing the video input"
         );
         let mut inner = self.lock();
+        inner.released = input.as_deref().is_some_and(is_frame_socket);
         inner.input = input;
         // Another input gets our own reader again
         self.direct_failures.store(0, Ordering::Relaxed);
         self.restart_grabber(&mut inner);
-        // The preview only runs while there is an input
-        if inner.input.is_none() || inner.preview.is_none() {
+        // The preview only runs while there is an input to read
+        if inner.input.is_none() || inner.released || inner.preview.is_none() {
             self.restart_preview(&mut inner);
         }
         Ok(())
@@ -729,6 +1028,11 @@ impl Video {
         // Sound only when it is arriving: an input that never sends would stall the file
         let with_audio = inner.record_audio && self.audio.as_ref().is_some_and(Audio::live);
         let args = recording_args(&inner.config, path, with_audio);
+        let numbers = inner
+            .input
+            .as_deref()
+            .and_then(frame_socket::socket_path)
+            .map(|_| FileFrames::new(inner.config.fps, inner.config.record_fps));
         // Room for the encoder to start up without losing frames
         let queue = (inner.config.fps * RECORDING_QUEUE_SECS) as usize;
         drop(inner);
@@ -763,6 +1067,7 @@ impl Video {
                 *lock(&self.recording) = Some(Recording {
                     path: path.to_path_buf(),
                     worker,
+                    numbers,
                     first_frame_ms: None,
                     audio_input,
                     audio_writer,
@@ -792,6 +1097,13 @@ impl Video {
             let _ = writer.join();
         }
         finish_worker(recording.worker, Duration::from_secs(10));
+        if let Some(frames) = &recording.numbers {
+            let path = gameplay_data::state::video_frames_path(&recording.path);
+            let bytes = gameplay_data::state::encode_video_frames(&frames.numbers);
+            if let Err(e) = std::fs::write(&path, bytes) {
+                log::warn!("Cannot write {}: {e}", path.display());
+            }
+        }
         if recording.dropped > 0 {
             log::warn!(
                 "{} video frames dropped in {}",
@@ -841,7 +1153,11 @@ impl Video {
         let encode_us = self.preview_encode_us.load(Ordering::Relaxed);
         VideoStatus {
             input: inner.input.clone(),
-            inputs: list_inputs(),
+            inputs: inputs_with(
+                list_inputs(),
+                inner.config.frame_socket.as_deref(),
+                inner.input.as_deref(),
+            ),
             recording,
             live,
             record_height: size_16_9(inner.config.record_height).1,
@@ -875,10 +1191,11 @@ impl Video {
         inner.error = None;
         self.last_frame_ms.store(0, Ordering::Relaxed);
         lock(&self.capture_times).clear();
+        lock(&self.frame_numbers).clear();
         lock(&self.policy_times).clear();
         self.capture_us.store(0, Ordering::Relaxed);
 
-        let Some(input) = inner.input.clone() else {
+        let Some(input) = inner.input.clone().filter(|_| !inner.released) else {
             return;
         };
         match self.spawn_grabber(inner, &input) {
@@ -898,6 +1215,10 @@ impl Video {
     /// Our own V4L2 reader when the input allows it (see the module docs),
     /// else ffmpeg's grabber
     fn spawn_grabber(&self, inner: &Inner, input: &str) -> Result<Grabber> {
+        if let Some(path) = frame_socket::socket_path(input) {
+            let socket = FrameSocket::listen(path)?;
+            return self.spawn_reader(socket, input, inner.config.fps);
+        }
         if let Some(size) = direct_size(&inner.config, input)
             && self.direct_failures.load(Ordering::Relaxed) < DIRECT_TRIES
         {
@@ -921,6 +1242,18 @@ impl Video {
     fn spawn_direct(&self, inner: &Inner, input: &str, size: (u32, u32)) -> Result<Grabber> {
         let fps = inner.config.fps;
         let capture = Capture::open(Path::new(input), size.0, size.1, fps)?;
+        self.spawn_reader(capture, input, fps)
+    }
+
+    /// Read `source` on a thread of its own, into the policy and a converter
+    /// ffmpeg for the rest
+    fn spawn_reader(
+        &self,
+        source: impl FrameSource + Send + 'static,
+        input: &str,
+        fps: u32,
+    ) -> Result<Grabber> {
+        let size = source.size();
         let args = converter_args(size, fps);
         log::info!(
             "Reading {input} ourselves ({}x{} YUYV at {fps} fps); starting ffmpeg {}",
@@ -949,7 +1282,7 @@ impl Video {
         let video = self.clone();
         let reader = thread::Builder::new()
             .name("capture".to_string())
-            .spawn(move || video.read_device(capture, stdin, generation, fps))
+            .spawn(move || video.read_device(source, stdin, generation, fps))
             .context("cannot start a thread")?;
         self.direct.store(true, Ordering::Relaxed);
         Ok(Grabber {
@@ -1013,6 +1346,11 @@ impl Video {
         if inner.input.is_none() {
             return;
         }
+        if inner.released {
+            // The next stream brings its own
+            *lock(&self.preview_init) = None;
+            return;
+        }
 
         let args = preview_args(inner);
         match spawn_worker(&args, PREVIEW_QUEUE, true, None) {
@@ -1045,6 +1383,14 @@ impl Video {
             return;
         }
         let mut inner = self.lock();
+        if frame_socket::socket_path(&input).is_some() {
+            if self.grabber_is_current(generation) {
+                inner.error = Some(format!(
+                    "No frames from {input} yet. Is the emulator running?"
+                ));
+            }
+            return;
+        }
         if self.grabber_is_current(generation) {
             log::warn!(
                 "No frames from {input} in {} ms, reopening it (the Elgato 4K X streams only on \
@@ -1088,6 +1434,7 @@ impl Video {
                 }
             }
             let captured_ms = self.capture_time(now);
+            let number = lock(&self.frame_numbers).pop_front();
             let behind_ms = now.saturating_sub(captured_ms);
             let smoothed = match self.capture_us.load(Ordering::Relaxed) {
                 0 => behind_ms * 1000,
@@ -1147,7 +1494,11 @@ impl Video {
                     }
                 }
                 match recording.worker.frames.try_send(shared) {
-                    Ok(()) => {}
+                    Ok(()) => {
+                        if let (Some(frames), Some(number)) = (&mut recording.numbers, number) {
+                            frames.sent(number);
+                        }
+                    }
                     Err(TrySendError::Full(_)) => recording.dropped += 1,
                     // The encoder is gone; stop_recording reports it
                     Err(TrySendError::Disconnected(_)) => {}
@@ -1196,13 +1547,20 @@ impl Video {
     /// Our own V4L2 reader's thread (see [`pump`]) until the grabber moves
     /// on or the device fails; then the capture closes, and the converter
     /// ends with its input, which restarts the grabber
-    fn read_device(&self, mut capture: Capture, converter: ChildStdin, generation: u64, fps: u32) {
+    fn read_device(
+        &self,
+        mut source: impl FrameSource,
+        converter: ChildStdin,
+        generation: u64,
+        fps: u32,
+    ) {
         let running = || self.grabber_is_current(generation);
         if let Err(e) = pump(
-            &mut capture,
+            &mut source,
             converter,
             fps,
             &self.capture_times,
+            &self.frame_numbers,
             &self.policy_sink,
             &self.capture,
             running,
@@ -1429,8 +1787,18 @@ fn push_time(times: &Mutex<VecDeque<u64>>, time: u64) {
     times.push_back(time);
 }
 
-/// What our V4L2 reader reads: a [`Capture`], or a stand-in in tests
-trait FrameSource {
+/// A frame's number on its way, beside its time: cleared at the same length
+fn push_number(numbers: &Mutex<VecDeque<u32>>, number: u32) {
+    let mut numbers = lock(numbers);
+    if numbers.len() > TIMES_QUEUED {
+        numbers.clear();
+    }
+    numbers.push_back(number);
+}
+
+/// What our reader reads: a [`Capture`], a [`FrameSocket`], or a stand-in in
+/// tests
+pub trait FrameSource {
     /// Width and height of its YUYV frames
     fn size(&self) -> (u32, u32);
     /// Every frame ready, oldest first, after waiting up to `timeout`
@@ -1439,6 +1807,11 @@ trait FrameSource {
     fn frame(&self, index: u32) -> &[u8];
     /// Give a dequeued frame's buffer back
     fn requeue(&mut self, index: u32) -> Result<()>;
+    /// The source began again since the last call, so times and numbers of
+    /// its next frames carry on from nothing before them
+    fn restarted(&mut self) -> bool {
+        false
+    }
 }
 
 impl FrameSource for Capture {
@@ -1464,11 +1837,13 @@ impl FrameSource for Capture {
 /// The frame last written keeps its buffer until the next one, for repeats.
 /// Every frame, and every one skipped or dropped, goes into `counters`
 /// ([`CaptureCounts`]), whose losses the log sums up ([`LossLog`]).
+#[allow(clippy::too_many_arguments)]
 fn pump(
     source: &mut impl FrameSource,
     mut converter: impl Write,
     fps: u32,
     capture_times: &Mutex<VecDeque<u64>>,
+    frame_numbers: &Mutex<VecDeque<u32>>,
     policy_sink: &Mutex<Option<Arc<dyn PolicySink>>>,
     counters: &CaptureCounters,
     running: impl Fn() -> bool,
@@ -1477,7 +1852,7 @@ fn pump(
     let frame_bytes = (size.0 * size.1 * 2) as usize;
     let mut rate = ConstantRate::new(fps);
     // The buffer of the frame last written
-    let mut held: Option<u32> = None;
+    let mut held: Option<(u32, u32)> = None;
     let mut policy_last: Option<u64> = None;
     let policy_gap = policy_gap_ns(fps);
     let mut losses = LossLog::new(counters.get());
@@ -1486,6 +1861,14 @@ fn pump(
     let mut sequence: Option<u32> = None;
     while running() {
         let ready = source.ready(DEVICE_POLL)?;
+        if source.restarted() {
+            rate = ConstantRate::new(fps);
+            policy_last = None;
+            sequence = None;
+            if let Some((before, _)) = held.take() {
+                source.requeue(before)?;
+            }
+        }
         let dequeued = mono_ns();
         let whole = |frame: &Dequeued| !frame.error && frame.bytes as usize == frame_bytes;
         let newest = ready.iter().rev().find(|f| whole(f)).map(|f| f.index);
@@ -1523,16 +1906,18 @@ fn pump(
                 continue;
             }
             // The frame before, again in the slots the source skipped
-            if let Some(before) = held.take() {
+            if let Some((before, number)) = held.take() {
                 for slot in slots.start..slots.end - 1 {
+                    push_number(frame_numbers, number);
                     push_time(capture_times, mono_to_unix_us(rate.slot_time(slot)));
                     converter.write_all(source.frame(before))?;
                 }
                 source.requeue(before)?;
             }
+            push_number(frame_numbers, frame.sequence);
             push_time(capture_times, mono_to_unix_us(captured));
             converter.write_all(source.frame(frame.index))?;
-            held = Some(frame.index);
+            held = Some((frame.index, frame.sequence));
         }
         losses.note(counters.get());
     }
@@ -1688,11 +2073,36 @@ fn preview_quality(inner: &Inner) -> (u32, u32) {
             inner.config.record_fps,
         )
     } else {
-        (
-            size_16_9(inner.config.preview_height).1,
-            inner.config.preview_fps,
-        )
+        (size_16_9(inner.preview_step).1, inner.config.preview_fps)
     }
+}
+
+/// The encoder's options with its bit rates, written for the height at
+/// `share` of the ceiling, scaled by that share. By height and not by area, as
+/// a smaller picture takes more bits per pixel. A share of 1 changes nothing.
+fn scaled_bit_rates(encoder: &[String], share: f64) -> Vec<String> {
+    let mut args = encoder.to_vec();
+    if share < 1.0 {
+        for at in 1..args.len() {
+            if BIT_RATE_OPTIONS.contains(&args[at - 1].as_str())
+                && let Some(bits) = bits_of(&args[at])
+            {
+                args[at] = ((bits * share) as u64).to_string();
+            }
+        }
+    }
+    args
+}
+
+/// A bit rate as ffmpeg's options write it: `6M`, `800k`, `2000000`
+fn bits_of(rate: &str) -> Option<f64> {
+    let (number, unit) = match rate.as_bytes().last()? {
+        b'k' | b'K' => (&rate[..rate.len() - 1], 1e3),
+        b'M' => (&rate[..rate.len() - 1], 1e6),
+        b'G' => (&rate[..rate.len() - 1], 1e9),
+        _ => (rate, 1.0),
+    };
+    Some(number.parse::<f64>().ok()? * unit)
 }
 
 /// Input options for raw frames from the grabber, arriving at `fps`
@@ -1825,7 +2235,13 @@ fn preview_args(inner: &Inner) -> Vec<String> {
     args.push("-vf".to_string());
     args.push(format!("scale={width}:{height}"));
     args.extend(["-fps_mode", "passthrough"].map(String::from));
-    args.extend(config.preview_encoder.iter().cloned());
+    // The configured rates are the ceiling's; a recording's size keeps them
+    let share = if inner.preview_matches_recording {
+        1.0
+    } else {
+        f64::from(height) / f64::from(size_16_9(config.preview_height).1)
+    };
+    args.extend(scaled_bit_rates(&config.preview_encoder, share));
     // A keyframe every second, so a browser can join quickly, and one frame
     // per MP4 fragment for low latency
     args.extend([
@@ -1914,6 +2330,16 @@ mod tests {
     fn config() -> VideoConfig {
         VideoConfig {
             input: String::new(),
+            frame_socket: None,
+            mem_socket: None,
+            texture_socket: None,
+            rl_live: None,
+            bot_live: None,
+            console_command: None,
+            window_command: None,
+            window_display: None,
+            new_job_command: None,
+            stage_pictures: None,
             fps: 60,
             v4l2_args: ["-input_format", "yuyv422", "-video_size", "1920x1080"]
                 .map(String::from)
@@ -1936,6 +2362,196 @@ mod tests {
         let end = args.iter().position(|a| a == output).unwrap();
         let start = args[..end].iter().rposition(|a| a == "-map").unwrap();
         &args[start..end]
+    }
+
+    #[test]
+    fn a_consoles_picture_is_released_only_after_the_last_need() {
+        let soon = RELEASE_AFTER - Duration::from_secs(1);
+        // Needed: up at once, whatever it was
+        assert!(!stays_released(true, true, Duration::ZERO));
+        assert!(!stays_released(false, true, Duration::ZERO));
+        // A glance away keeps it up
+        assert!(!stays_released(false, false, soon));
+        // Long enough: released, and it stays so until needed
+        assert!(stays_released(false, false, RELEASE_AFTER));
+        assert!(stays_released(true, false, soon));
+        assert!(stays_released(true, false, RELEASE_AFTER));
+    }
+
+    #[test]
+    fn viewers_count_while_their_pages_show_the_preview() {
+        let viewers = Arc::new(Mutex::new(Vec::new()));
+        let viewer = || PreviewViewer {
+            viewers: Arc::clone(&viewers),
+            wants: None,
+        };
+        let count = || lock(&viewers).len();
+        let (mut one, mut other) = (viewer(), viewer());
+        assert_eq!(count(), 0);
+        one.set(true, None);
+        one.set(true, None);
+        other.set(true, None);
+        assert_eq!(count(), 2);
+        one.set(false, None);
+        one.set(false, None);
+        assert_eq!(count(), 1);
+        // A connection that ends takes its say with it
+        drop(other);
+        drop(one);
+        assert_eq!(count(), 0);
+    }
+
+    #[test]
+    fn the_largest_viewer_shown_is_what_is_wanted() {
+        let viewers = Arc::new(Mutex::new(Vec::new()));
+        let viewer = || PreviewViewer {
+            viewers: Arc::clone(&viewers),
+            wants: None,
+        };
+        let largest = || lock(&viewers).iter().copied().max();
+        let (mut phone, mut desktop) = (viewer(), viewer());
+        assert_eq!(largest(), None);
+        phone.set(true, Some(604));
+        desktop.set(true, Some(900));
+        assert_eq!(largest(), Some(900));
+        // Told again, smaller: the old say goes
+        desktop.set(true, Some(400));
+        assert_eq!(largest(), Some(604));
+        // Not shown counts for nothing, whatever its size
+        phone.set(false, Some(604));
+        assert_eq!(largest(), Some(400));
+        // Naming no height is wanting everything, so an older page keeps its picture
+        phone.set(true, None);
+        assert_eq!(largest(), Some(WANTS_THE_CEILING));
+        drop(phone);
+        assert_eq!(largest(), Some(400));
+    }
+
+    #[test]
+    fn a_preview_step_covers_the_picture_up_to_the_ceiling() {
+        // A phone upright at 3x, and on its side
+        assert_eq!(preview_step(604, 1080), 720);
+        assert_eq!(preview_step(1170, 1080), 1080);
+        assert_eq!(preview_step(1, 1080), 360);
+        assert_eq!(preview_step(360, 1080), 360);
+        assert_eq!(preview_step(361, 1080), 540);
+        assert_eq!(preview_step(WANTS_THE_CEILING, 1080), 1080);
+        // Never past the configured height
+        assert_eq!(preview_step(WANTS_THE_CEILING, 720), 720);
+        assert_eq!(preview_step(900, 540), 540);
+        assert_eq!(preview_step(200, 540), 360);
+    }
+
+    #[test]
+    fn the_sizer_waits_for_a_height_to_hold() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let mut sizer = PreviewSizer::default();
+        // Nobody watching: nothing moves, whatever the height
+        assert_eq!(sizer.follow(None, 1080, 1080, at(0)), None);
+        // The first viewer gets its height at once
+        assert_eq!(sizer.follow(Some(604), 1080, 1080, at(100)), Some(720));
+        assert_eq!(sizer.follow(Some(604), 720, 1080, at(200)), None);
+        // Growing waits a moment; a change of mind starts over
+        assert_eq!(sizer.follow(Some(800), 720, 1080, at(1000)), None);
+        assert_eq!(sizer.follow(Some(700), 720, 1080, at(1100)), None);
+        assert_eq!(sizer.follow(Some(800), 720, 1080, at(1200)), None);
+        assert_eq!(sizer.follow(Some(800), 720, 1080, at(1600)), None);
+        assert_eq!(sizer.follow(Some(800), 720, 1080, at(1700)), Some(1080));
+        // Shrinking waits longer
+        assert_eq!(sizer.follow(Some(800), 1080, 1080, at(1800)), None);
+        assert_eq!(sizer.follow(Some(400), 1080, 1080, at(2000)), None);
+        assert_eq!(sizer.follow(Some(400), 1080, 1080, at(6900)), None);
+        assert_eq!(sizer.follow(Some(400), 1080, 1080, at(7000)), Some(540));
+        // Nobody watching holds it, and the next viewer is first again
+        assert_eq!(sizer.follow(None, 540, 1080, at(8000)), None);
+        assert_eq!(sizer.follow(Some(1000), 540, 1080, at(8100)), Some(1080));
+    }
+
+    #[test]
+    fn a_window_edge_dragged_about_seldom_restarts_the_encoder() {
+        let start = Instant::now();
+        let mut sizer = PreviewSizer::default();
+        let mut current = 720;
+        assert_eq!(sizer.follow(Some(700), current, 1080, start), None);
+        let mut restarts = 0;
+        // A minute across the step's edge, a change a second, with no rests
+        for second in 0..60u64 {
+            let wanted = if second % 2 == 0 { 730 } else { 710 };
+            for tenth in 0..10u64 {
+                let now = start + Duration::from_millis(second * 1000 + tenth * 100 + 100);
+                if let Some(step) = sizer.follow(Some(wanted), current, 1080, now) {
+                    current = step;
+                    restarts += 1;
+                }
+            }
+        }
+        // Up once, then it stays large: never five seconds wanting less
+        assert_eq!((restarts, current), (1, 1080));
+    }
+
+    #[test]
+    fn bit_rates_scale_with_the_preview_and_nothing_else_does() {
+        let encoder: Vec<String> = [
+            "-c:v",
+            "h264_nvenc",
+            "-preset",
+            "p1",
+            "-b:v",
+            "6M",
+            "-maxrate",
+            "8000k",
+            "-bufsize",
+            "2000000",
+        ]
+        .map(String::from)
+        .to_vec();
+        assert_eq!(scaled_bit_rates(&encoder, 1.0), encoder);
+        let half = scaled_bit_rates(&encoder, 0.5);
+        assert_eq!(
+            half,
+            [
+                "-c:v",
+                "h264_nvenc",
+                "-preset",
+                "p1",
+                "-b:v",
+                "3000000",
+                "-maxrate",
+                "4000000",
+                "-bufsize",
+                "1000000",
+            ]
+        );
+        // An encoder by quality has nothing to scale, nor a rate it cannot read
+        let quality = ["-c:v", "libx264", "-crf", "20", "-b:v", "fast"].map(String::from);
+        assert_eq!(scaled_bit_rates(&quality, 0.5), quality);
+    }
+
+    #[test]
+    fn the_previews_command_follows_the_viewers_step() {
+        let mut config = config();
+        config.preview_encoder = ["-b:v", "6M"].map(String::from).to_vec();
+        let mut inner = Inner {
+            preview_step: 720,
+            preview_matches_recording: false,
+            config,
+            input: None,
+            record_audio: false,
+            grabber: None,
+            preview: None,
+            error: None,
+            released: false,
+        };
+        assert_eq!(preview_quality(&inner), (720, 60));
+        let args = preview_args(&inner);
+        assert!(args.iter().any(|a| a == "scale=1280:720"));
+        assert!(args.windows(2).any(|w| w == ["-b:v", "4000000"]));
+        // Following the recording: its size and rate, the configured bit rate
+        inner.preview_matches_recording = true;
+        assert_eq!(preview_quality(&inner), (720, 30));
+        let args = preview_args(&inner);
+        assert!(args.windows(2).any(|w| w == ["-b:v", "6M"]));
     }
 
     #[test]
@@ -1972,6 +2588,30 @@ mod tests {
             self.0.drain(..n);
             Ok(n)
         }
+    }
+
+    #[test]
+    fn the_dashboard_lists_the_software_console() {
+        let names = |inputs: Vec<VideoInput>| -> Vec<String> {
+            inputs.into_iter().map(|input| input.id).collect()
+        };
+        let screen = || {
+            vec![VideoInput {
+                id: SCREEN.to_string(),
+                name: "Screen".to_string(),
+            }]
+        };
+        assert_eq!(names(inputs_with(screen(), None, None)), ["screen"]);
+        assert_eq!(
+            names(inputs_with(screen(), None, Some("/dev/video0"))),
+            ["screen"]
+        );
+        // Named by the config, whatever is selected, and once when selected
+        let configured = inputs_with(screen(), Some("/run/x.sock"), Some("frames:/run/x.sock"));
+        assert_eq!(names(configured), ["screen", "frames:/run/x.sock"]);
+        // Selected in an earlier run, no longer in the config
+        let earlier = inputs_with(screen(), None, Some("frames:/run/y.sock"));
+        assert_eq!(earlier[1].name, "Software console (/run/y.sock)");
     }
 
     #[test]
@@ -2127,6 +2767,7 @@ mod tests {
             &mut converter,
             60,
             &times,
+            &Mutex::default(),
             &sinks,
             &counters,
             || {
@@ -2169,6 +2810,75 @@ mod tests {
                 dropped: 1
             }
         );
+    }
+
+    /// A [`FakeDevice`] that says it began again before its last batch
+    struct Restarting {
+        device: FakeDevice,
+    }
+
+    impl FrameSource for Restarting {
+        fn size(&self) -> (u32, u32) {
+            self.device.size()
+        }
+        fn ready(&mut self, timeout: Duration) -> Result<Vec<Dequeued>> {
+            self.device.ready(timeout)
+        }
+        fn frame(&self, index: u32) -> &[u8] {
+            self.device.frame(index)
+        }
+        fn requeue(&mut self, index: u32) -> Result<()> {
+            self.device.requeue(index)
+        }
+        fn restarted(&mut self) -> bool {
+            self.device.batches.len() == 1
+        }
+    }
+
+    #[test]
+    fn a_source_that_began_again_is_no_gap_to_fill() {
+        let ms = 1_000_000;
+        let base = mono_ns() - 1_000_000 * ms;
+        let at = |t: u64| base + t * ms;
+        let mut source = Restarting {
+            device: FakeDevice {
+                // Ten minutes between clients, and a number from nothing before
+                batches: VecDeque::from([
+                    vec![(at(0), true, 5)],
+                    vec![(at(17), true, 6)],
+                    vec![],
+                    vec![(at(600_000), true, 0)],
+                ]),
+                buffers: vec![None; 4],
+                next: 0,
+                requeued: Vec::new(),
+            },
+        };
+        let times = Mutex::default();
+        let policy = Arc::new(Policy::default());
+        let sink: Arc<dyn PolicySink> = policy.clone();
+        let sinks = Mutex::new(Some(sink));
+        let mut converter = Vec::new();
+        let waits = core::cell::Cell::new(0);
+        let counters = CaptureCounters::default();
+        pump(
+            &mut source,
+            &mut converter,
+            60,
+            &times,
+            &Mutex::default(),
+            &sinks,
+            &counters,
+            || {
+                waits.set(waits.get() + 1);
+                waits.get() <= 4
+            },
+        )
+        .unwrap();
+        let written: Vec<u8> = converter.chunks(16).map(|f| f[0]).collect();
+        assert_eq!(written, [0, 1, 2]);
+        assert_eq!(counters.get().dropped, 0);
+        assert_eq!(policy.0.lock().unwrap().last(), Some(&(2, at(600_000))));
     }
 
     #[test]

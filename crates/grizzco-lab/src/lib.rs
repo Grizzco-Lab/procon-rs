@@ -16,6 +16,9 @@
 //! [`config`] reads `config.toml`, and [`exit`] names what the lab still
 //! does as it exits.
 
+// warp's filters nest a type per route, and a release build's checks go deeper than the default limit
+#![recursion_limit = "256"]
+
 extern crate alloc;
 
 pub mod config;

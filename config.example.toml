@@ -1,0 +1,156 @@
+# Grizzco Lab's settings: copy this file to config.toml (which git ignores)
+# and change what differs on your machine; scripts/run.sh reads config.toml.
+
+[proxy]
+# The machine running `procon-proxy`: its address and [stream] port
+# (a console and capture card: the Pi, e.g. "raspberrypi.local:7331" and
+# "raspberrypi.local:7332"; a software console: emu_proxy on this machine)
+address = "127.0.0.1:7331"
+# Its [replay] port, where the replay panel plays actions
+replay_address = "127.0.0.1:7332"
+
+[web]
+# Dashboard port
+port = 8090
+# Host names besides localhost and IP addresses the dashboard answers to,
+# e.g. a name that points at this machine; requests for other names, and
+# requests coming from other sites, are refused
+# allowed_hosts = ["studio.example.com"]
+
+[recording]
+# Session folders are <prefix>YYYY-MM-DD_HH-MM-SS/; the dashboard can change it
+prefix = "recordings/"
+
+[video]
+# Input at first launch: "screen", a device like "/dev/video0", a video file
+# (played in a loop as if live, to try the lab without a console),
+# "frames:<path>" (a software console's Unix socket, tools/emulator), or ""
+# for none
+input = "/dev/video0"
+# A software console's socket, offered as an input in the Studio, and what
+# the Studio's Start console runs to bring it up (tools/emulator/README.md)
+# frame_socket = "/run/user/1000/grizzco-frames.sock"
+# Its guest memory, read only: a recording also writes state.bin, and the Studio
+# shows the game's map (the game's tables, a local file: gameplay-data's tables.rs)
+# mem_socket = "/run/user/1000/grizzco-mem.sock"
+# A running RL job's live.json: the Studio draws its reward over the preview
+# rl_live = "../AgentZero/runs/rl/live.json"
+# The emulator's texture socket: the Game map's ink layer
+# texture_socket = "/run/user/1000/grizzco-paint.sock"
+# A playing bot's live file: the Studio draws its predictions under the reward
+# bot_live = "/run/user/1000/grizzco-bot-live.json"
+# console_command = ["tools/emulator/console.sh", "--emulator", "...", "--data", "...", "--home", "...", "--frames", "/run/user/1000/grizzco-frames.sock", "--", "..."]
+# The Studio's Open window: the game in a window on this machine's desktop,
+# straight from a frame socket of its own (add it to the emulator's --frames),
+# so no encoder or browser is in the way
+# window_command = ["target/release/frame-viewer", "/run/user/1000/grizzco-window.sock", "--sound", "grizzco-console.monitor"]
+# Its X display; by default the desktop session's, read when it opens
+# window_display = ":1"
+# The Studio's New job: into a solo job with Flexlion's menu closed, the Splattershot on
+# every wave and a fresh seed each job (needs console.sh --mem-write); it sees the menu
+# close on a frame socket of its own, one of the console's --frames
+# new_job_command = ["tools/emulator/new_job.py", "--mem", "/run/user/1000/grizzco-mem.sock", "--replay", "127.0.0.1:7332", "--frames", "/run/user/1000/grizzco-agent.sock", "--weapon", "20040", "--random-seed"]
+# The stage maps and icons of the Studio's Game map and of Cuttlefish's stage
+# maps: a site laid out as Salmon Learn NW's (salmon-learn-nw.gungee.jp, which
+# allows private use only), its pictures under assets/img/, each fetched once
+# into the local cache; none, and nothing is fetched and the map stays plain
+# stage_pictures = "https://..."
+# Capture frame rate
+fps = 60
+# Elgato 4K X mode, the same one OBS uses: YUYV 1920x1080
+v4l2_args = ["-input_format", "yuyv422", "-video_size", "1920x1080"]
+# The lab reads a YUYV capture card itself (memory-mapped, the kernel's
+# timestamps; the lowest latency for AgentZero); false leaves it to ffmpeg,
+# which also takes over when reading it this way fails
+# v4l2_direct = true
+# Recorded size (1080, 720, 540 or 360; 16:9) and frame rate; the dashboard can change both
+record_height = 720
+record_fps = 30
+# NVENC H.264; use ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"] without an NVIDIA GPU
+encoder = ["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "23", "-bf", "0"]
+extension = "mkv"
+# Live preview in the dashboard: H.264 played by the browser. The dashboard can
+# make it follow the recording size and rate instead. preview_height is its
+# largest: it is encoded as large as the largest page shows it (360, 540, 720
+# or 1080), and preview_encoder's bit rates, written for this height, follow.
+preview_height = 1080
+preview_fps = 60
+# Low latency NVENC; use ["-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-b:v", "6M"] without an NVIDIA GPU
+# Sound track of the recordings: a PulseAudio source (pactl list short sources), "" for none
+# (an Elgato 4K X: alsa_input.usb-Elgato_Elgato_4K_X_<serial>-02.analog-stereo; a software
+# console: grizzco-console.monitor)
+audio_input = ""
+# How much later that sound arrives than the picture, in ms
+audio_offset_ms = 0
+preview_encoder = ["-c:v", "h264_nvenc", "-preset", "p1", "-tune", "ll", "-zerolatency", "1", "-delay", "0", "-b:v", "6M", "-maxrate", "8M", "-bufsize", "2M"]
+
+[inspect]
+# Folder of session folders for the Inkspector; by default the recording prefix's folder
+# root = "/data/procon"
+# AgentZero's per-session video delays, relative to this file (a missing file means none);
+# its sessions.json beside it gives the camera turn fits, the truth's camera turn
+# calibration = "../AgentZero/calibration.json"
+# Object labels drawn in the Inkspector; by default "Annotations" next to the root
+# annotations = "/data/Annotations"
+# Box tracker behind Follow in the labeling mode (AgentZero's agentzero-track-serve)
+# tracker = "http://127.0.0.1:7340"
+# What the page's "Start tracker" runs, and where (relative to this file)
+# tracker_command = ["uv", "run", "agentzero-track-serve", "--port", "7340"]
+# tracker_dir = "../AgentZero"
+
+[vision]
+# The Salmon Run detector in the Vision app (AgentZero's agentzero-detect-serve)
+# detector = "http://127.0.0.1:7341"
+# What the page's "Start detector" runs, and where (relative to this file)
+# detector_command = ["uv", "run", "agentzero-detect-serve", "--port", "7341"]
+# detector_dir = "../AgentZero"
+
+[cuttlefish]
+# Reviews, one folder each (review.json and its video); by default "Reviews"
+# next to the Inkspector's root
+# reviews = "/data/Reviews"
+# Knowledge store of the cuttlefish crate (documents, index, glossary, and the
+# inbox/ folder to drop material into); by default "Knowledge" next to the
+# Inkspector's root. It may be a synced folder; the embedding model stays in
+# ~/.cache/procon-cuttlefish. The chat needs a model backend: ANTHROPIC_API_KEY
+# in the lab's environment (never put it in a file here), or the logged-in
+# Claude Code CLI on your own subscription
+# knowledge = "/data/Knowledge"
+# What answers: "auto" (the API when the key is set, else `claude` on PATH),
+# "api" or "claude-cli"
+# backend = "auto"
+# Models for the chat and the translator; by default claude-opus-5-5 on either
+# backend
+# model = "claude-opus-5-5"
+# translate_model = "claude-sonnet-4-5"
+# Effort of the chat, questions and the deep eval: low, medium, high, xhigh or
+# max (the default); the translator and the slang suggestions run at medium
+# effort = "max"
+# Effort of the first look at a video's frames before an answer about them,
+# which writes down what is on screen ("What Cuttlefish saw"); at max it
+# once thought through its whole output limit (then 64K) and wrote nothing
+# scene_effort = "xhigh"
+# On the API the chat and questions may also search the web and read pages
+# (Anthropic's web search and web fetch), after the knowledge store
+# web_search = true
+# Slang suggestions (Translate view, Slang panel): approve at once what the
+# model is at least slang_threshold sure of (you can undo each in the panel);
+# the rest waits for review
+# slang_auto_apply = true
+# slang_threshold = 0.6
+# The Overfishing Wiki's address, for its import (Knowledge view, "Overfishing
+# Wiki"): none, and that import is refused. The wiki states no licence: its
+# text is for private use, credited
+# overfishing_site = "https://..."
+
+[pipeline]
+# AgentZero's experiment queue, relative to this file; by default
+# runs/queue.json in [predictor] agentzero (../AgentZero)
+# queue = "../AgentZero/runs/queue.json"
+# A Proxmox host whose ZFS pools the Pipeline shows, read over ssh once a
+# minute (its name in your ssh config); none by default
+# storage_host = "pve"
+
+[logging]
+# Log level: error, warn, info, debug, trace
+level = "info"

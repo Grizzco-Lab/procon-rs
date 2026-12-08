@@ -515,12 +515,235 @@
           <button type="button" class="mode-toggle" id="hud-toggle">
             Inputs
           </button>
+          <button
+            type="button"
+            class="mode-toggle"
+            id="rl-toggle"
+            data-i18n="rl.toggle"
+            data-i18n-title="rl.toggleTitle"
+            aria-pressed="true"
+            hidden
+          >
+            Reward
+          </button>
+          <button
+            type="button"
+            class="mode-toggle"
+            id="sound-toggle"
+            data-i18n="sound.toggle"
+            aria-pressed="false"
+            hidden
+          >
+            Sound
+          </button>
           <select
             id="video-input"
             class="select"
             aria-label="Video input"
           ></select>
+          <div class="console-buttons">
+            <button
+              type="button"
+              class="btn btn-small"
+              id="console-start"
+              data-i18n="console.start"
+              hidden
+            >
+              Start console
+            </button>
+            <button
+              type="button"
+              class="btn btn-small"
+              id="console-stop"
+              data-i18n="console.stop"
+              hidden
+            >
+              Stop console
+            </button>
+            <button
+              type="button"
+              class="btn btn-small"
+              id="window-open"
+              data-i18n="window.open"
+              data-i18n-title="window.title"
+              hidden
+            >
+              Open window
+            </button>
+            <button
+              type="button"
+              class="btn btn-small"
+              id="window-close"
+              data-i18n="window.close"
+              hidden
+            >
+              Close window
+            </button>
+            <button
+              type="button"
+              class="btn btn-small"
+              id="window-mute"
+              aria-pressed="false"
+              hidden
+            >
+              Mute
+            </button>
+            <button
+              type="button"
+              class="btn btn-small"
+              id="new-job"
+              data-i18n="newJob.start"
+              hidden
+            >
+              New job
+            </button>
+            <button
+              type="button"
+              class="btn btn-small"
+              id="new-job-stop"
+              data-i18n="newJob.stop"
+              hidden
+            >
+              Stop New job
+            </button>
+          </div>
         </header>
+        <p class="notice" id="console-error" role="alert" hidden></p>
+        <p class="notice is-info" id="console-note" hidden></p>
+        <details class="job-setup" id="job-setup" hidden>
+          <summary>
+            <span data-i18n="job.title">Job setup</span>
+            <span class="job-summary" id="job-summary"></span>
+          </summary>
+          <p class="notice" id="job-error" role="alert" hidden></p>
+          <div class="job-row">
+            <span class="job-label" data-i18n="job.stage">Stage</span>
+            <div class="job-stage" id="job-stage">
+              <button
+                type="button"
+                class="job-stage-button"
+                id="job-stage-button"
+                aria-haspopup="listbox"
+                aria-expanded="false"
+                data-i18n-title="job.stage.how"
+                title="Written into Flexlion's Coop line; read back from the scene"
+              ></button>
+              <div
+                class="job-stage-list"
+                id="job-stage-list"
+                role="listbox"
+                hidden
+              ></div>
+            </div>
+          </div>
+          <div class="job-row">
+            <span class="job-label" data-i18n="job.weapon">Weapon</span>
+            <div class="job-choices">
+              <div class="seg-switch" id="job-weapon-mode" role="group">
+                <button
+                  type="button"
+                  class="mode-toggle"
+                  data-mode="default"
+                  data-i18n="job.weapon.default"
+                >
+                  Splattershot
+                </button>
+                <button
+                  type="button"
+                  class="mode-toggle"
+                  data-mode="game"
+                  data-i18n="job.weapon.game"
+                >
+                  The game's own
+                </button>
+                <button
+                  type="button"
+                  class="mode-toggle"
+                  data-mode="pick"
+                  data-i18n="job.weapon.pick"
+                >
+                  Another
+                </button>
+              </div>
+              <div class="job-weapons" id="job-weapons" hidden></div>
+            </div>
+            <span class="job-how" data-i18n="job.weapon.how"
+              >The same on every wave; read back from the job's table</span
+            >
+          </div>
+          <div class="job-row">
+            <span class="job-label" data-i18n="job.seed">Seed</span>
+            <div class="job-choices">
+              <div class="seg-switch" id="job-seed-mode" role="group">
+                <button
+                  type="button"
+                  class="mode-toggle"
+                  data-mode="random"
+                  data-i18n="job.seed.random"
+                >
+                  Fresh random
+                </button>
+                <button
+                  type="button"
+                  class="mode-toggle"
+                  data-mode="typed"
+                  data-i18n="job.seed.typed"
+                >
+                  This one
+                </button>
+              </div>
+              <input
+                type="text"
+                class="job-seed"
+                id="job-seed"
+                spellcheck="false"
+                placeholder="00000001-00000000-00000000-00000000"
+                hidden
+              />
+            </div>
+            <span class="job-how" data-i18n="job.seed.how"
+              >Read back from the job; a wrong one stops New job</span
+            >
+          </div>
+          <div class="job-row">
+            <span class="job-label" data-i18n="job.tide">Tide</span>
+            <div class="job-choices job-tides" id="job-tides"></div>
+            <span class="job-how" id="job-tide-how" data-i18n="job.tide.how"
+              >The seed decides it: seeds are searched for it, and the job's own
+              table is read back</span
+            >
+          </div>
+          <div class="job-row">
+            <span class="job-label" data-i18n="job.hazard">Hazard</span>
+            <div class="job-choices" id="job-hazards"></div>
+            <span class="job-how" data-i18n="job.hazard.how"
+              >Written into the game's next job; the job's own level and quota
+              are read back</span
+            >
+          </div>
+          <div class="job-row">
+            <span class="job-label" data-i18n="job.event">Event</span>
+            <div class="job-choices" id="job-event" data-i18n="job.event.day">
+              Day
+            </div>
+            <span class="job-how" id="job-event-how" data-i18n="job.event.how"
+              >At the lowest hazard the game gives no event any weight, so there
+              is nothing to choose</span
+            >
+          </div>
+          <div class="job-row">
+            <span class="job-label" data-i18n="job.last">Last job</span>
+            <div class="job-last" id="job-last"></div>
+          </div>
+          <button
+            type="button"
+            class="btn btn-small"
+            id="job-defaults"
+            data-i18n="job.defaults"
+          >
+            Back to the defaults
+          </button>
+        </details>
         <div class="screen">
           <video id="video-player" muted autoplay playsinline hidden></video>
           <!-- Controller inputs over the picture, held back by the preview delay -->
@@ -563,6 +786,29 @@
               />
             </g>
           </svg>
+          <!-- A running RL job's reward, kept clear of the inputs at the corners -->
+          <div class="rl-live" id="rl-live" aria-hidden="true" hidden>
+            <div class="rl-stack">
+              <div class="rl-box" id="rl-box">
+                <div class="rl-top">
+                  <div class="rl-head" id="rl-head"></div>
+                  <div class="rl-reward" id="rl-reward"></div>
+                </div>
+                <div class="rl-meta" id="rl-meta"></div>
+                <div class="rl-meta bot-line" id="bot-line" hidden>
+                  <span
+                    ><span class="bot-percent" id="bot-death"></span>
+                    <span data-i18n="rl.bot.death"></span>
+                    <span id="bot-build"></span
+                  ></span>
+                  <span id="bot-rest"></span>
+                </div>
+                <div class="bot-plan" id="bot-plan" hidden></div>
+                <ul class="rl-events" id="rl-events"></ul>
+                <div class="rl-foot" id="rl-foot"></div>
+              </div>
+            </div>
+          </div>
           <div class="no-signal" id="no-signal">
             <svg viewBox="0 0 48 48" aria-hidden="true">
               <rect x="5" y="9" width="38" height="25" rx="3" />
@@ -1178,6 +1424,36 @@
         </div>
       </section>
 
+      <section class="panel p-game" id="p-game" aria-labelledby="h-game" hidden>
+        <header class="panel-head">
+          <h2 id="h-game" data-i18n="game.title">Game map</h2>
+          <span class="panel-note" id="game-note"></span>
+          <button
+            type="button"
+            class="mode-toggle"
+            id="game-ink-toggle"
+            data-i18n="game.ink"
+            data-i18n-title="game.inkTitle"
+            aria-pressed="true"
+            hidden
+          >
+            Ink
+          </button>
+        </header>
+        <canvas
+          id="game-map"
+          class="game-map"
+          role="img"
+          data-i18n-aria-label="game.title"
+        ></canvas>
+        <p
+          id="game-credit"
+          class="game-credit"
+          data-i18n-html="game.credit"
+          hidden
+        ></p>
+      </section>
+
       <section class="panel p-motion" aria-labelledby="h-motion">
         <header class="panel-head">
           <h2 id="h-motion">Motion</h2>
@@ -1458,6 +1734,29 @@
             <ul class="i-marker-list" id="i-markers"></ul>
           </div>
           <div id="i-stage"></div>
+        </section>
+
+        <!-- What the session earned by the RL loop's table (session-reward.js):
+             shown for a session with a state.bin -->
+        <section
+          class="panel p-reward"
+          id="p-reward"
+          aria-labelledby="h-reward"
+          hidden
+        >
+          <header class="panel-head">
+            <h2 id="h-reward" data-i18n="rw.title">Reward</h2>
+            <span class="panel-note" id="i-reward-note"></span>
+            <div class="controls">
+              <button type="button" class="btn" id="i-reward-run" hidden>
+                Compute
+              </button>
+            </div>
+          </header>
+          <div class="tiles" id="i-reward-tiles"></div>
+          <div class="i-reward-waves" id="i-reward-waves"></div>
+          <div class="i-reward-tip" id="i-reward-tip" hidden></div>
+          <div class="i-reward-tables" id="i-reward-tables"></div>
         </section>
       </main>
     </div>
@@ -2026,19 +2325,36 @@
               </option>
             </select>
           </div>
-          <!-- Neighbours: the player's strip, every half second by default -->
+          <!-- Neighbours: the player's strip, every half second by default.
+               The spacing is the page's own segmented control, not a native
+               select: a select's popup is an X11 window of the browser's,
+               and one froze the user's desktop (the popup blank, the
+               browser spinning, the pointer grabbed); this needs no popup -->
           <div class="cf-strip-head">
             <span class="readout-label" data-i18n="cf.strip">Neighbours</span>
             <span class="panel-note" id="cf-strip-note"></span>
-            <label class="check"
-              ><span data-i18n="cf.strip.every">every</span>
-              <select class="select" id="cf-spacing">
-                <option value="0.25">0.25 s</option>
-                <option value="0.5">0.5 s</option>
-                <option value="1">1 s</option>
-                <option value="2">2 s</option>
-              </select></label
+            <div
+              class="cf-spacing"
+              id="cf-spacing"
+              role="group"
+              aria-labelledby="cf-spacing-label"
             >
+              <span id="cf-spacing-label" data-i18n="cf.strip.every"
+                >every</span
+              >
+              <button type="button" class="mode-toggle" data-spacing="0.25">
+                0.25 s
+              </button>
+              <button type="button" class="mode-toggle" data-spacing="0.5">
+                0.5 s
+              </button>
+              <button type="button" class="mode-toggle" data-spacing="1">
+                1 s
+              </button>
+              <button type="button" class="mode-toggle" data-spacing="2">
+                2 s
+              </button>
+            </div>
           </div>
           <div class="strip" id="cf-strip"></div>
         </section>
@@ -2163,8 +2479,8 @@
                   data-i18n-aria-label="cf.ask.fpsLabel"
                 >
                   <option value="0.5">0.5 fps</option>
-                  <option value="1" selected>1 fps</option>
-                  <option value="2">2 fps</option>
+                  <option value="1">1 fps</option>
+                  <option value="2" selected>2 fps</option>
                   <option value="4">4 fps</option>
                 </select>
                 <select
@@ -2174,8 +2490,8 @@
                   data-i18n-aria-label="cf.ask.heightLabel"
                 >
                   <option value="360">360p</option>
-                  <option value="480" selected>480p</option>
-                  <option value="720">720p</option>
+                  <option value="480">480p</option>
+                  <option value="720" selected>720p</option>
                 </select></span
               >
               <button
@@ -2392,6 +2708,14 @@
                 >
                   Game data (Lean)
                 </button>
+                <button
+                  type="button"
+                  class="mode-toggle"
+                  data-kind="overfishing"
+                  data-i18n="k.kind.overfishing"
+                >
+                  Overfishing Wiki
+                </button>
               </div>
               <p class="panel-note" data-for="leanny">
                 <span data-i18n="k.leanny.note"
@@ -2428,6 +2752,35 @@
                 ><input type="checkbox" id="k-leanny-weapons" checked />
                 <span data-i18n="k.leanny.weapons"
                   >With the weapon parameters</span
+                ></label
+              >
+              <p class="panel-note" data-for="overfishing">
+                <span data-i18n="k.overfishing.note"
+                  >サーモンランNW乱獲Wiki, the Japanese wiki of Salmon Run Next
+                  Wave overfishing by high-level players: how each boss picks
+                  its target and how to lure it, egg flow, the host, every
+                  special event, stage and weapon. Read through the wiki's own
+                  search, one request every 3 s: the whole wiki the first time
+                  (about four requests), then only the pages edited since. The
+                  pages stay in your knowledge folder for private use, credited
+                  by name and link wherever they are cited. Thanks to its
+                  editors.</span
+                >
+                <a
+                  href="https://nw.overfishing.wiki/"
+                  target="_blank"
+                  rel="noopener"
+                  >nw.overfishing.wiki ↗</a
+                >
+              </p>
+              <label
+                class="check"
+                data-for="overfishing"
+                title="Reads the page list only: what is new, gone or edited since the last run; stores nothing"
+                data-i18n-title="k.overfishing.dryRunTitle"
+                ><input type="checkbox" id="k-overfishing-dry" />
+                <span data-i18n="k.overfishing.dryRun"
+                  >Dry run: read the page list first</span
                 ></label
               >
               <div class="k-inbox" data-for="inbox">
@@ -2587,7 +2940,7 @@
                   class="select"
                   id="k-site-start"
                   type="url"
-                  placeholder="https://salmon-learn-nw.gungee.jp/"
+                  placeholder="https://wiki.example.org/"
                 />
               </label>
               <label class="field" data-for="wiki" data-topic="site">
@@ -2918,6 +3271,37 @@
               <span class="panel-note" id="k-deep-file-note"></span>
             </div>
             <ol class="k-deep-entries" id="k-deep-entries"></ol>
+          </section>
+
+          <!-- What Cuttlefish's calls of the API cost: this machine's log -->
+          <section class="panel p-k-usage" aria-labelledby="h-k-usage">
+            <header class="panel-head">
+              <h2 id="h-k-usage" data-i18n="k.use.title">Model spending</h2>
+              <span class="panel-note" id="k-usage-total"></span>
+            </header>
+            <p class="panel-note" data-i18n="k.use.note">
+              What Cuttlefish's calls of the Anthropic API used each day, at
+              list price, from this machine's log (usage.jsonl in the local
+              cache). Answers of the Claude CLI are on your subscription and not
+              counted.
+            </p>
+            <div class="table-wrap" id="k-usage-table" hidden>
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="k.use.day">Day</th>
+                    <th data-i18n="k.use.calls">Calls</th>
+                    <th data-i18n="k.use.in">Input</th>
+                    <th data-i18n="k.use.cached">Cached</th>
+                    <th data-i18n="k.use.out">Output</th>
+                    <th data-i18n="k.use.searches">Web searches</th>
+                    <th data-i18n="k.use.cost">Cost</th>
+                  </tr>
+                </thead>
+                <tbody id="k-usage-rows"></tbody>
+              </table>
+            </div>
+            <p class="notice" id="k-usage-error" hidden></p>
           </section>
         </div>
 
@@ -3251,6 +3635,101 @@
               Discard draft
             </button>
             <span class="panel-note" id="cf-note-status" role="status"></span>
+          </div>
+        </form>
+      </dialog>
+      <!-- What Cuttlefish saw, corrected (scene.js) -->
+      <dialog class="cf-dialog" id="cf-scene-dialog">
+        <form class="cf-note-form cf-scene-form" id="cf-scene-form">
+          <header class="panel-head">
+            <h2 data-i18n="cf.scene.editTitle">Correct what Cuttlefish saw</h2>
+            <span class="panel-note" data-i18n="cf.scene.editHint"
+              >fix what he got wrong; asked again, he answers from your scene
+              instead of writing down his own</span
+            >
+          </header>
+          <fieldset class="cf-scene-hud">
+            <legend data-i18n="cf.scene.hud">HUD</legend>
+            <label class="cf-alias-field"
+              ><span data-i18n="cf.scene.waveLabel">Wave</span>
+              <input
+                class="select"
+                id="cf-scene-wave"
+                type="number"
+                min="1"
+                max="5"
+            /></label>
+            <label class="cf-scene-check"
+              ><input type="checkbox" id="cf-scene-extra" />
+              <span data-i18n="cf.scene.extraLabel">XTRAWAVE</span></label
+            >
+            <label class="cf-alias-field"
+              ><span data-i18n="cf.scene.timerLabel">Seconds left</span>
+              <input
+                class="select"
+                id="cf-scene-timer"
+                type="number"
+                min="0"
+                max="120"
+            /></label>
+            <label class="cf-alias-field"
+              ><span data-i18n="cf.scene.eggsLabel">Golden Eggs</span>
+              <input class="select" id="cf-scene-eggs" type="number" min="0"
+            /></label>
+            <label class="cf-alias-field"
+              ><span data-i18n="cf.scene.quotaLabel">Quota</span>
+              <input class="select" id="cf-scene-quota" type="number" min="1"
+            /></label>
+          </fieldset>
+          <div class="cf-scene-rows-head">
+            <h3 data-i18n="cf.scene.salmonids">Salmonids</h3>
+            <button
+              type="button"
+              class="mode-toggle cf-mini"
+              id="cf-scene-add"
+              data-i18n="cf.scene.add"
+            >
+              Add a Salmonid
+            </button>
+          </div>
+          <ol class="cf-scene-rows" id="cf-scene-rows"></ol>
+          <details class="cf-scene-raw">
+            <summary data-i18n="cf.scene.json">
+              The whole scene, as JSON
+            </summary>
+            <textarea
+              class="select cf-note-body"
+              id="cf-scene-json"
+              rows="10"
+              spellcheck="false"
+            ></textarea>
+          </details>
+          <div class="cf-alias-actions">
+            <button
+              type="submit"
+              class="btn"
+              id="cf-scene-ask"
+              data-i18n="cf.scene.ask"
+            >
+              Ask again with this scene
+            </button>
+            <button
+              type="button"
+              class="mode-toggle"
+              id="cf-scene-save"
+              data-i18n="cf.scene.save"
+            >
+              Save the correction
+            </button>
+            <button
+              type="button"
+              class="mode-toggle"
+              id="cf-scene-cancel"
+              data-i18n="cf.cancel"
+            >
+              Cancel
+            </button>
+            <span class="panel-note" id="cf-scene-status" role="status"></span>
           </div>
         </form>
       </dialog>
@@ -3832,15 +4311,62 @@
               </details>
             </div>
 
-            <!-- Before AgentZero starts too: whether its plays are recorded,
-                 and what it may press -->
+            <!-- Before AgentZero starts too: how it commits to its plans,
+                 whether its plays are recorded, and what it may press -->
             <div class="po-setup" id="po-setup" hidden>
+              <!-- How a policy with plans picks and commits to one, passed
+                   to agentzero-play when it starts (online.rs, PlanChoice);
+                   shown while its help lists --select -->
+              <fieldset class="po-plans" id="po-plans" hidden>
+                <legend
+                  title="A policy with plans (ev11 on) weighs a few plans of its stick and camera for the next two seconds at every step; this is how it picks one and keeps to it, from AgentZero's next start."
+                  data-i18n-title="po.plan.titleNote"
+                  data-i18n="po.plan.title"
+                >
+                  How AgentZero follows its plans
+                </legend>
+                <div class="po-plan-choices">
+                  <label
+                    class="check"
+                    title="Bidirectional Decoding: each step, the plan that best carries on the one it committed to (offline, two thirds less wavering at the same score)."
+                    data-i18n-title="po.plan.commitNote"
+                    ><input
+                      type="radio"
+                      name="po-plan"
+                      value="commit"
+                      checked
+                    />
+                    <span data-i18n="po.plan.commit"
+                      >Commit to a plan</span
+                    ></label
+                  >
+                  <label
+                    class="check"
+                    title="The best scored plan, blended in from the last one over 30 frames by real-time chunking's soft mask (the best score offline, but it lags)."
+                    data-i18n-title="po.plan.smoothNote"
+                    ><input type="radio" name="po-plan" value="smooth" />
+                    <span data-i18n="po.plan.smooth"
+                      >Smooth between plans</span
+                    ></label
+                  >
+                  <label
+                    class="check"
+                    title="The best scored plan, picked afresh at every step, as AgentZero played before."
+                    data-i18n-title="po.plan.bestNote"
+                    ><input type="radio" name="po-plan" value="best" />
+                    <span data-i18n="po.plan.best"
+                      >Best plan each step (as before)</span
+                    ></label
+                  >
+                </div>
+                <p class="po-play-note" id="po-plan-note" hidden></p>
+              </fieldset>
               <!-- Each play recorded as a session (studio.rs, BotRecord):
                    the video, what reached the Switch, the policy's own
                    actions and every takeover -->
               <label
                 class="check"
-                title="Each time AgentZero plays, a session is recorded as the Studio's Record does, bot-<time> beside your own: the video with sound, what reached the Switch in controller.bin, the policy's own actions in agentzero.jsonl, and in session.json the checkpoint, the limits and every moment you took over. A session being recorded takes the run instead."
+                title="Each time AgentZero plays, a session is recorded as the Studio's Record does, bot-<time> beside your own: the video with sound, what reached the Switch in controller.bin, the policy's own actions in agentzero.jsonl, and in session.json the checkpoint, how it followed its plans, the limits and every moment you took over. A session being recorded takes the run instead."
                 data-i18n-title="po.recordNote"
                 ><input type="checkbox" id="po-record" checked />
                 <span data-i18n="po.record">Record bot runs</span></label
@@ -4130,8 +4656,10 @@
          last hours, side by side, with its machine's CPU and what ran on it
          when; what waits in the order it runs (drag by the handle to
          reorder, written back as priorities), what came out and the
-         history. pipeline.js draws it all from /api/pipeline
-         (src/pipeline.rs). -->
+         history. Pause on a running card (save, then stop; asked first)
+         and Start on a waiting entry (on its machine, from its save) go
+         through AgentZero's queue helper. pipeline.js draws it all from
+         /api/pipeline (src/pipeline.rs). -->
     <div data-app-section="pipeline" hidden>
       <!-- The Proxmox pool running low -->
       <p class="notice pl-storage" id="pl-storage" role="alert" hidden></p>
@@ -4281,6 +4809,42 @@
           </div>
         </section>
       </main>
+
+      <!-- Asked before a Pause, since it ends a long run's session: what
+           it would do, as AgentZero's queue helper's dry run tells -->
+      <dialog class="cf-dialog po-dialog" id="pl-confirm">
+        <form class="po-confirm" method="dialog">
+          <header class="panel-head">
+            <h2 id="pl-confirm-title">Pause this run?</h2>
+          </header>
+          <p class="pl-confirm-what" id="pl-confirm-what"></p>
+          <p class="pl-confirm-how" id="pl-confirm-how"></p>
+          <p class="notice" data-i18n="pl.confirm.note">
+            This ends the run's session: it waits in the Queue, paused, until
+            you press Start.
+          </p>
+          <footer class="po-dialog-foot">
+            <button
+              type="submit"
+              class="btn"
+              value="cancel"
+              autofocus
+              data-i18n="pl.confirm.keep"
+            >
+              Keep it running
+            </button>
+            <button
+              type="submit"
+              class="btn po-danger"
+              value="pause"
+              id="pl-confirm-go"
+              data-i18n="pl.confirm.pause"
+            >
+              Pause
+            </button>
+          </footer>
+        </form>
+      </dialog>
     </div>
 
     <!-- AgentZero playing the Switch: Stop bot over every app, as long as
@@ -4307,16 +4871,22 @@
     <script src="/sketch.js"></script>
     <script src="/player.js"></script>
     <script src="/techniques.js"></script>
+    <script src="/sound.js"></script>
     <script src="/stages.js"></script>
     <script src="/inspect.js"></script>
     <script src="/label.js"></script>
+    <script src="/session-reward.js"></script>
     <script src="/cuttlefish.js"></script>
     <script src="/knowledge.js"></script>
     <script src="/translate.js"></script>
     <script src="/source.js"></script>
+    <script src="/scene.js"></script>
     <script src="/pedia.js"></script>
     <script src="/vision.js"></script>
     <script src="/predictor.js"></script>
     <script src="/pipeline.js"></script>
+    <script src="/game-map.js"></script>
+    <script src="/job-setup.js"></script>
+    <script src="/rl-live.js"></script>
   </body>
 </html>

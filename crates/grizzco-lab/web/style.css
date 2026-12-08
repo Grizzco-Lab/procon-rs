@@ -226,6 +226,35 @@ body[data-rec="recording"] .topbar {
 .p-motion {
   grid-area: motion;
 }
+/* Only with a software console's memory read: each layout then has a template
+ * of its own (`.layout:has(.p-game:not([hidden]))`), which puts it beside the
+ * video, or right after it in one column, so a hidden map leaves no empty row */
+.p-game {
+  grid-area: game;
+}
+.p-game[hidden] {
+  display: none;
+}
+/* Fills what its row leaves: the video's height sets the row, not the map */
+.game-map {
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  height: 220px;
+}
+.game-credit {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.game-credit[hidden] {
+  display: none;
+}
+.game-credit a {
+  color: inherit;
+  text-decoration: underline;
+}
 .p-techniques {
   grid-area: techniques;
 }
@@ -626,6 +655,22 @@ body[data-rec="recording"] .topbar {
 
 /* ------------------------------------------------------------- video */
 
+/* The software console's buttons stay together when the head wraps */
+.p-video .panel-head {
+  flex-wrap: wrap;
+}
+
+.console-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.console-buttons:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
 .screen {
   display: grid;
   flex: 1;
@@ -680,6 +725,199 @@ body[data-rec="recording"] .topbar {
 
 .hud-bar {
   fill: rgb(255 255 255 / 0.85);
+}
+
+/* A running RL job's reward, at the corner the inputs leave free and above
+   the right stick's; fixed colours on its own scrim, as the inputs have, since
+   it is over the picture in every theme */
+.rl-live {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  pointer-events: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+.rl-live[hidden],
+.rl-box [hidden] {
+  display: none;
+}
+
+/* The right stick of the inputs starts at 77% of the height */
+.rl-stack {
+  position: absolute;
+  top: 2cqh;
+  right: 1.5cqw;
+  bottom: 24cqh;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+/* As wide as what it says, up to what the picture can spare; the events give way first */
+.rl-box {
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: clamp(150px, 46cqw, 380px);
+  min-height: 0;
+  padding: 0.4em 0.6em;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.7);
+  color: #ffffff;
+  font: 600 clamp(10px, 1.8cqw, 15px) / 1.3 var(--font-mono, monospace);
+  overflow: hidden;
+}
+
+.rl-reward {
+  flex: none;
+  font-size: 2.4em;
+  line-height: 1.1;
+}
+
+.rl-top {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+}
+
+/* A small picture: the number and the head on one row, no foot, the newest two events */
+@container (max-width: 500px) {
+  .rl-box {
+    max-width: clamp(156px, 46cqw, 380px);
+  }
+
+  .rl-top {
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    align-items: baseline;
+    gap: 0.5em;
+  }
+
+  .rl-top .rl-head {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .rl-reward {
+    font-size: 1.3em;
+  }
+
+  .rl-foot {
+    display: none;
+  }
+
+  .rl-events li:nth-child(n + 3) {
+    display: none;
+  }
+}
+
+/* So short that two events would pass half its height */
+@container (max-width: 500px) and (max-height: 180px) {
+  .rl-events li:nth-child(n + 2) {
+    display: none;
+  }
+}
+
+/* A part of the line never breaks: on a small picture it goes to the next line whole */
+.bot-line {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.8em;
+}
+
+.bot-line > span {
+  white-space: nowrap;
+}
+
+.bot-percent.is-low {
+  color: #7ee787;
+}
+
+.bot-percent.is-mid {
+  color: #f5c542;
+}
+
+.bot-percent.is-high {
+  color: #ff6b6b;
+}
+
+/* Never widens the box: it takes what the other rows made */
+.bot-plan {
+  flex: none;
+  width: 0;
+  min-width: 100%;
+  overflow: hidden;
+  font-size: 0.8em;
+  font-weight: 400;
+  opacity: 0.85;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container (max-height: 260px) {
+  .bot-plan {
+    display: none;
+  }
+}
+
+.rl-foot:empty,
+.rl-meta:empty,
+.rl-events:empty {
+  display: none;
+}
+
+.rl-head,
+.rl-meta,
+.rl-foot {
+  flex: none;
+}
+
+.rl-meta,
+.rl-foot {
+  color: rgb(255 255 255 / 0.75);
+}
+
+.rl-foot {
+  font-size: 0.85em;
+}
+
+/* Newest first, so a short screen loses the oldest */
+.rl-events {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0.2em 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+}
+
+.rl-events li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6em;
+}
+
+.rl-events span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rl-events b {
+  flex: none;
+  font-weight: inherit;
+}
+
+.rl-live .is-gain {
+  color: #6ee87a;
+}
+
+.rl-live .is-cost {
+  color: #ff7a70;
 }
 
 #video-player {
@@ -1589,6 +1827,13 @@ input:focus-visible {
     "recorder recorder techniques techniques motion motion motion motion";
 }
 
+[data-theme="studio"] .layout:has(.p-game:not([hidden])) {
+  grid-template-areas:
+    "video video video video controller controller game game"
+    "recorder recorder techniques techniques replay replay stats stats"
+    "recorder recorder techniques techniques motion motion motion motion";
+}
+
 /* Both monitors keep 16:9; the controller is fitted inside its screen */
 [data-theme="studio"] .p-controller .stage {
   display: flex;
@@ -1672,6 +1917,17 @@ input:focus-visible {
     "controller replay"
     "controller stats"
     "video motion";
+}
+
+/* The picture comes up from under the controller, the map beside it */
+[data-theme="joy"] .layout:has(.p-game:not([hidden])) {
+  grid-template-areas:
+    "video game"
+    "controller recorder"
+    "controller techniques"
+    "controller replay"
+    "controller stats"
+    "motion motion";
 }
 
 [data-theme="joy"] .topbar {
@@ -1871,6 +2127,13 @@ input:focus-visible {
     "controller controller controller controller controller video video video video recorder recorder recorder"
     "motion motion motion motion motion techniques techniques techniques techniques replay replay replay"
     "motion motion motion motion motion techniques techniques techniques techniques stats stats stats";
+}
+
+[data-theme="telemetry"] .layout:has(.p-game:not([hidden])) {
+  grid-template-areas:
+    "controller controller controller controller video video video video game game game game"
+    "motion motion motion motion techniques techniques techniques techniques recorder recorder recorder recorder"
+    "motion motion motion motion techniques techniques techniques techniques replay replay stats stats";
 }
 
 [data-theme="telemetry"] .topbar {
@@ -2146,6 +2409,15 @@ input:focus-visible {
       "replay stats"
       "motion motion";
   }
+
+  :root[data-theme] .layout:has(.p-game:not([hidden])) {
+    grid-template-areas:
+      "video game"
+      "controller recorder"
+      "techniques replay"
+      "stats stats"
+      "motion motion";
+  }
 }
 
 /* Phone layout: chosen from the View menu, or automatic on narrow screens */
@@ -2156,6 +2428,15 @@ input:focus-visible {
   grid-template-areas: "recorder" "techniques" "controller" "video" "replay" "stats" "motion";
 }
 
+:root[data-layout="phone"] .layout:has(.p-game:not([hidden])) {
+  grid-template-areas: "video" "game" "recorder" "techniques" "controller" "replay" "stats" "motion";
+}
+
+/* One column: nothing beside it to take its height from */
+:root[data-layout="phone"] .game-map {
+  height: clamp(260px, min(50vh, 92vw), 480px);
+}
+
 :root[data-layout="phone"] .p-motion {
   display: flex;
 }
@@ -2164,6 +2445,14 @@ input:focus-visible {
   :root[data-theme] .layout {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "recorder" "techniques" "controller" "video" "replay" "stats" "motion";
+  }
+
+  :root[data-theme] .layout:has(.p-game:not([hidden])) {
+    grid-template-areas: "video" "game" "recorder" "techniques" "controller" "replay" "stats" "motion";
+  }
+
+  .game-map {
+    height: clamp(260px, min(50vh, 92vw), 480px);
   }
 
   :root[data-theme] .p-motion {
@@ -2882,16 +3171,20 @@ input:focus-visible {
 .p-session {
   grid-area: session;
 }
+.p-reward {
+  grid-area: reward;
+}
 
 /* The frame and its neighbours left, labels then session right; the last
  * row takes what the frame leaves, so the session card follows the labels */
 #inspect-viewer {
   align-items: start;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto 1fr auto;
   grid-template-areas:
     "frame labels"
-    "frame session";
+    "frame session"
+    "reward reward";
 }
 
 /* Joy: a large frame */
@@ -2909,7 +3202,7 @@ input:focus-visible {
     max-width: 900px;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
-    grid-template-areas: "frame" "labels" "session";
+    grid-template-areas: "frame" "labels" "session" "reward";
   }
 }
 
@@ -2918,7 +3211,7 @@ input:focus-visible {
   max-width: 480px;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: none;
-  grid-template-areas: "frame" "labels" "session";
+  grid-template-areas: "frame" "labels" "session" "reward";
 }
 
 :root[data-layout="phone"] #inspect-picker {
@@ -4648,6 +4941,8 @@ body {
   --mark-ai: var(--s3);
   --mark-community: var(--warning);
   --mark-technique: var(--rec);
+  --mark-reward-gain: var(--good);
+  --mark-reward-cost: var(--critical);
   position: absolute;
   inset: 0;
   width: 100%;
@@ -4712,6 +5007,73 @@ body {
 }
 
 /* The Session panel's list of markers */
+/* The Inkspector's Reward panel: a chart per wave on one scale, then the tables */
+.p-reward .tiles {
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+.p-reward .is-error {
+  color: var(--critical);
+}
+
+.i-reward-waves {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.i-reward-wave-label {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.i-reward-plot {
+  position: relative;
+  cursor: pointer;
+}
+
+.i-reward-plot canvas {
+  display: block;
+  width: 100%;
+}
+
+.i-reward-head {
+  position: absolute;
+  top: 8px;
+  bottom: 16px;
+  width: 1px;
+  background: var(--text);
+  pointer-events: none;
+}
+
+.i-reward-tip {
+  position: fixed;
+  z-index: 40;
+  padding: 4px 8px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-sm);
+  background: var(--inset);
+  color: var(--text);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.i-reward-tables {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: start;
+  margin-top: 12px;
+}
+
+@media (max-width: 800px) {
+  .i-reward-tables {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .i-markers h3 {
   margin: 0;
   font-size: 13px;
@@ -5563,6 +5925,143 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* What an answer's calls of the API used and cost: one quiet line, the
+   full counts in its tooltip */
+.cf-usage {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+/* What Cuttlefish saw (scene.js): the scene an answer was given, folded
+   under it as a short list of what was on screen */
+.cf-scene-body {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.cf-scene-summary {
+  margin: 0;
+  font-size: 13px;
+}
+
+.cf-scene-list {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 3px 10px;
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.cf-scene-list dt {
+  color: var(--text-2);
+}
+
+.cf-scene-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.cf-scene-list ul {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.cf-threat[data-threat="high"] {
+  color: var(--critical);
+  font-weight: 600;
+}
+
+.cf-threat[data-threat="medium"] {
+  color: var(--warning);
+}
+
+/* The scene editor: the HUD's values in a row, a row per Salmonid */
+#cf-scene-dialog {
+  --dialog-width: 1000px;
+}
+
+.cf-scene-hud {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  align-items: end;
+  gap: 8px 10px;
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--inset-border);
+  border-radius: var(--radius-sm);
+}
+
+.cf-scene-hud legend {
+  padding: 0 4px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.cf-scene-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 6px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.cf-scene-rows-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cf-scene-rows-head h3 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.cf-scene-rows {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cf-scene-row {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.4fr) 64px repeat(3, minmax(0, 1fr)) minmax(0, 1.2fr)
+    auto;
+  align-items: end;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--inset-border);
+}
+
+/* What it does, on a line of its own under the rest */
+.cf-scene-row .cf-scene-doing {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 760px) {
+  .cf-scene-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.cf-scene-raw summary {
+  color: var(--text-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cf-scene-raw textarea {
+  margin-top: 6px;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+}
+
 .cf-msg-comments {
   display: flex;
   flex-wrap: wrap;
@@ -6342,6 +6841,20 @@ body {
 .cf-strip-head .panel-note {
   flex: 1;
   min-width: 0;
+}
+
+/* The spacing of the strip's thumbnails: a segmented control, as the
+ * Techniques panel's, with "every" before its buttons */
+.cf-spacing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.cf-spacing .mode-toggle {
+  padding: 0 8px;
 }
 
 /* Notes on the whole video */
@@ -7692,7 +8205,9 @@ body {
   font-size: 12.5px;
 }
 
-/* What AgentZero may press: masks, the press-rate cap, measuring a person */
+/* How AgentZero follows its plans; what it may press: masks, the
+   press-rate cap, measuring a person */
+.po-plans,
 .po-limits {
   display: grid;
   gap: 6px;
@@ -7703,11 +8218,24 @@ body {
   border-radius: var(--radius-sm);
 }
 
+.po-plans legend,
 .po-limits legend {
   padding: 0 4px;
   color: var(--text-2);
   font-size: 12.5px;
   font-weight: 600;
+}
+
+/* The three ways, in a row while they fit */
+.po-plan-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+/* A policy without plans: the choice stands, but means nothing for it */
+.po-plans:disabled .po-plan-choices {
+  opacity: 0.55;
 }
 
 .po-cap {
@@ -7844,7 +8372,9 @@ body.bot-playing {
   display: none !important;
 }
 
-.po-live[data-state="playing"] > .screen {
+/* Still playing while a person has control: it plays on when they let go */
+.po-live[data-state="playing"] > .screen,
+.po-live[data-state="yours"] > .screen {
   outline: 3px solid var(--critical);
   outline-offset: -3px;
 }
@@ -7879,8 +8409,13 @@ body.bot-playing {
   background: var(--critical);
 }
 
+.po-live[data-state="yours"] .po-badge {
+  background: var(--good);
+}
+
+/* A confirmation: narrower than the editors (.cf-dialog reads it) */
 .po-dialog {
-  width: min(520px, calc(100vw - 32px));
+  --dialog-width: 520px;
 }
 
 .po-confirm {
@@ -7939,9 +8474,11 @@ body.bot-playing {
   color: var(--text);
 }
 
-/* The note editor */
+/* The note editor, and every dialog of its look: each kind sets its width
+   as --dialog-width (a confirmation's .po-dialog, the scene editor), which
+   this rule reads wherever theirs stands */
 .cf-dialog {
-  width: min(760px, calc(100vw - 32px));
+  width: min(var(--dialog-width, 760px), calc(100vw - 32px));
   max-height: calc(100vh - 32px);
   padding: 16px 18px;
   border: 1px solid var(--panel-border);
@@ -9441,21 +9978,47 @@ button.cf-cite {
   max-width: 1760px;
   margin: 0 auto;
   align-items: start;
+  /* Not the Studio's areas of .layout: theirs (8 columns, 12 in
+   * Telemetry) would add columns of no width whose gaps the full-width
+   * panels span and the results do not, so the results would end short
+   * of the page's edge and the queue's split would miss the machines' */
+  grid-template-areas: none;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* What changes with the layout's width asks the layout, so a phone's
+     layout chosen on a wide window gets a phone's rows too */
+  container: pipeline / inline-size;
+}
+
+/* Dim text reads at 4.5:1 or more here (WCAG AA) on the panels, the tiles
+   and the tinted cards on them: each theme's --text-3 a step toward its
+   --text-2 where it falls short (the Salmon Run theme's reads already) */
+[data-theme="studio"] #pipeline-layout {
+  --text-3: #898d96;
+}
+
+[data-theme="joy"] #pipeline-layout {
+  --text-3: #656972;
+}
+
+[data-theme="telemetry"] #pipeline-layout {
+  --text-3: #788693;
 }
 
 /* In the page's order, each across the page but the queue and the
-   results, side by side (a line on what is wrong goes first) */
+   results, side by side (a line on what is wrong goes first) and as tall
+   as each other, so their edges line up like the machines' above */
 #pipeline-layout > * {
   grid-column: 1 / -1;
 }
 
 #pipeline-layout > .p-pl-queue {
   grid-column: 1;
+  align-self: stretch;
 }
 
 #pipeline-layout > .p-pl-results {
   grid-column: 2;
+  align-self: stretch;
 }
 
 /* The Proxmox pool running low: a banner over the layout, as wide */
@@ -9483,6 +10046,26 @@ button.cf-cite {
   --pl-c8: #e34948;
   --pl-other: color-mix(in oklab, var(--text-3) 34%, transparent);
   max-width: 1360px;
+}
+
+/* Telemetry's marks and bars are square, as its chips' dots and its
+   meters are */
+[data-theme="telemetry"]
+  #pipeline-layout
+  :is(
+    .pl-light i,
+    .pl-state i::before,
+    .pl-r-icon,
+    .pl-bar,
+    .pl-meter,
+    .pl-proc-bar,
+    .pl-proc-bar i
+  ) {
+  border-radius: 1px;
+}
+
+[data-theme="telemetry"] #pipeline-layout .pl-next {
+  border-radius: var(--radius-sm);
 }
 
 [data-theme="telemetry"] #pl-m-local {
@@ -9515,6 +10098,20 @@ button.cf-cite {
   font-family: var(--font-num);
 }
 
+/*
+ * One type scale on this page, each step with its role:
+ *   11px     chart text, chips (monospace, in a plot or a box of their own)
+ *   11.5px   labels: capitals with a little tracking, tile and stat labels,
+ *            ids
+ *   12.5px   notes, meta lines, legends, the log's lines of a card
+ *   13px     body: a line's title, a result, an empty list's word
+ *   14px     an item's title (the page's own size)
+ *   16px     a card's title, a score
+ *   20px     figures
+ * and its weights: 400 text, 600 labels, titles and what stands out, 700
+ * figures.
+ */
+
 .pl-dim {
   color: var(--text-3);
 }
@@ -9522,7 +10119,15 @@ button.cf-cite {
 .pl-empty {
   padding: 18px 12px;
   color: var(--text-3);
+  font-size: 13px;
   text-align: center;
+}
+
+/* The history's: a cell across its columns */
+td.pl-empty {
+  padding: 18px 12px;
+  white-space: normal;
+  font-family: var(--font-ui);
 }
 
 .pl-sub {
@@ -9543,9 +10148,10 @@ button.cf-cite {
   align-items: center;
   gap: 6px;
   color: var(--text-2);
+  font-family: var(--font-ui);
   font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -9679,21 +10285,27 @@ button.cf-cite {
   }
 }
 
-/* An experiment: its name beside its colour's mark */
-.pl-group {
+/* Chips (an experiment, the machine an entry runs on, the step a job
+   runs, a process's entry): one shape, its corners the theme's */
+:is(.pl-group, .pl-where, .pl-step, .pl-proc-entry) {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: 5px;
   height: 20px;
-  padding: 0 7px 0 6px;
-  border-radius: 6px;
-  background: color-mix(in oklab, var(--g) 16%, transparent);
-  color: var(--text);
+  padding: 0 7px;
+  border-radius: min(6px, var(--radius-sm));
   font:
-    700 11px/1 var(--font-num),
+    600 11px/1 var(--font-num),
     var(--font-cjk);
   white-space: nowrap;
+}
+
+/* An experiment: its name beside its colour's mark */
+.pl-group {
+  padding-left: 6px;
+  background: color-mix(in oklab, var(--g) 16%, transparent);
+  color: var(--text);
 }
 
 .pl-group::before {
@@ -9704,9 +10316,11 @@ button.cf-cite {
   background: var(--g);
 }
 
+/* An entry's id: never broken at its hyphens */
 .pl-id {
   color: var(--text-3);
   font-size: 11.5px;
+  white-space: nowrap;
 }
 
 /* The question an entry answers */
@@ -9735,7 +10349,10 @@ button.cf-cite {
   gap: 12px var(--gap);
 }
 
-.pl-machines[data-count="1"] {
+/* One machine across the page: while the VM is not there, and before the
+   first state, when this host's panel waits alone */
+.pl-machines[data-count="1"],
+.pl-machines:has(> #pl-m-remote[hidden]) {
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -9782,7 +10399,7 @@ button.cf-cite {
 
 .pl-m-next-label {
   color: var(--text-3);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -9801,7 +10418,6 @@ button.cf-cite {
   gap: 7px;
   color: var(--text-2);
   font-size: 12.5px;
-  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -9829,8 +10445,11 @@ button.cf-cite {
   color: var(--text);
 }
 
+/* Worth knowing, nothing wrong (on hold, busy with other work): the first
+   series colour, a blue or the Salmon Run teal, never a theme's accent,
+   which is red or amber in some and would read as an alarm */
 .pl-light[data-level="note"] {
-  --lt: var(--accent);
+  --lt: var(--s1);
 }
 
 .pl-light[data-level="off"] i {
@@ -9902,19 +10521,25 @@ button.cf-cite {
   margin: 2px 0 0 4px;
 }
 
+/* The state's badge and the words wrap as wholes, so the words never
+   squeeze into a column of their own beside the badge */
 .pl-line-label {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 2px 8px;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
-.pl-line-label .pl-state {
-  font-size: 10.5px;
+/* Its details as written: a date, a duration, the ids it waits for */
+.pl-line-detail {
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .pl-line-title {
@@ -9923,6 +10548,10 @@ button.cf-cite {
   font-size: 13px;
   line-height: 1.4;
   overflow-wrap: anywhere;
+}
+
+.pl-line-title b {
+  font-weight: 600;
 }
 
 .pl-line-title .pl-group {
@@ -9957,16 +10586,24 @@ button.cf-cite {
 
 /* Its run folder's curve, then its scores; side by side where the card is
    wide, the scores two a row without their notes (the best is in each
-   one's course) */
+   one's course). It, the curve and the curve's plot may be narrower than
+   the chart drawn for a wider card: the chart is drawn at its box's width
+   again when that changes, which a box held at the chart's never would */
 .pl-run-data {
   display: grid;
   gap: 10px;
+  min-width: 0;
 }
 
 @container pl-run (min-width: 720px) {
   .pl-run-data {
     grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
     align-items: start;
+  }
+
+  /* Without scores the curve takes the card's width */
+  .pl-run-data:has(> .pl-scores[hidden]) {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .pl-run-data .pl-scores {
@@ -10015,29 +10652,19 @@ button.cf-cite {
 
 .pl-run-head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: 6px 10px;
 }
 
 .pl-meta {
   color: var(--text-3);
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
 /* The machine and GPU an entry runs on */
 .pl-where {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 1px 7px;
-  border-radius: 6px;
   background: color-mix(in oklab, var(--text) 7%, transparent);
   color: var(--text-2);
-  font:
-    600 11px/1.5 var(--font-num),
-    var(--font-cjk);
-  white-space: nowrap;
 }
 
 /* A chip's outline: the card the GPU sits on */
@@ -10054,7 +10681,7 @@ button.cf-cite {
   margin-left: auto;
   color: var(--text-2);
   font:
-    500 13px var(--font-num),
+    13px var(--font-num),
     var(--font-cjk);
   font-variant-numeric: tabular-nums;
 }
@@ -10062,9 +10689,10 @@ button.cf-cite {
 .pl-run-title {
   margin: 0;
   font-size: 16px;
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.35;
   letter-spacing: -0.005em;
+  overflow-wrap: anywhere;
 }
 
 .pl-run-warn {
@@ -10147,13 +10775,9 @@ button.cf-cite {
 
 /* The step a job runs, as its script or its process names it */
 .pl-step {
-  margin-right: 2px;
-  padding: 1px 6px;
-  border-radius: 5px;
+  margin-right: 6px;
   background: color-mix(in oklab, var(--text) 8%, transparent);
   color: var(--text);
-  font-size: 12px;
-  font-weight: 600;
 }
 
 @keyframes pl-sheen {
@@ -10183,8 +10807,8 @@ button.cf-cite {
 
 .pl-pct {
   color: var(--text);
-  font-size: 19px;
-  font-weight: 650;
+  font-size: 20px;
+  font-weight: 700;
   letter-spacing: -0.01em;
 }
 
@@ -10237,7 +10861,7 @@ button.cf-cite {
   min-width: 0;
   overflow: hidden;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: 11.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -10288,7 +10912,7 @@ button.cf-cite {
   gap: 2px 14px;
   margin: 8px 0 0;
   font:
-    12px/1.45 var(--font-num),
+    11.5px/1.45 var(--font-num),
     var(--font-cjk);
 }
 
@@ -10313,6 +10937,12 @@ button.cf-cite {
 .pl-notes li {
   display: flex;
   gap: 10px;
+}
+
+/* A note's long paths and links wrap inside the card */
+.pl-notes li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .pl-notes time {
@@ -10341,7 +10971,7 @@ button.cf-cite {
 .pl-svg .tick {
   fill: var(--text-3);
   font:
-    10.5px var(--font-num),
+    11px var(--font-num),
     var(--font-cjk);
   text-anchor: end;
   dominant-baseline: middle;
@@ -10444,6 +11074,7 @@ button.cf-cite {
 .pl-curve {
   display: grid;
   gap: 6px;
+  min-width: 0;
   margin: 0;
 }
 
@@ -10452,7 +11083,7 @@ button.cf-cite {
   flex-wrap: wrap;
   gap: 4px 16px;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
 .pl-legend-row .key b {
@@ -10461,6 +11092,7 @@ button.cf-cite {
 
 .pl-curve-plot {
   position: relative;
+  min-width: 0;
   min-height: 150px;
 }
 
@@ -10480,41 +11112,49 @@ button.cf-cite {
   fill: color-mix(in oklab, var(--text) 3.5%, transparent);
 }
 
-/* The latest validation scores, each with its course */
+/* The latest validation scores, each with its course: four a row (the
+   scores, then the copycat ones, come four at most), two where four
+   would not fit, so no row holds a tile or two in its corner */
 .pl-scores {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
+@container pl-run (max-width: 559px) {
+  .pl-scores {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* A score's tile in the vitals' grammar: its label, the value, its course
+   and its best, one under the other, so a long label never meets the
+   value */
 .pl-score {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 0 8px;
+  align-content: start;
+  gap: 2px;
   padding: 8px 10px 6px;
   border-radius: var(--radius-sm);
   background: color-mix(in oklab, var(--text) 4%, transparent);
 }
 
+/* Broken between words, Chinese ones too */
 .pl-score-label {
   color: var(--text-3);
   font-size: 11.5px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .pl-score-value {
-  font-size: 15px;
-  font-weight: 650;
-}
-
-.pl-score .pl-spark {
-  grid-column: 1 / -1;
+  font-size: 16px;
+  font-weight: 700;
 }
 
 .pl-score-note {
-  grid-column: 1 / -1;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: 11.5px;
 }
 
 /* The copycat scores under their own heading, which explains them */
@@ -10526,7 +11166,7 @@ button.cf-cite {
   grid-column: 1 / -1;
   margin: 4px 0 -2px;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   cursor: help;
 }
@@ -10609,10 +11249,14 @@ button.cf-cite {
   gap: 8px;
 }
 
+/* Its label, its value, a band its course or meter takes (a meter in its
+   middle), then its note: each part where the other tiles of its row
+   have theirs */
 .pl-tile {
   container-type: inline-size;
   display: grid;
   grid-column: span 3;
+  grid-template-rows: auto auto 26px;
   align-content: start;
   gap: 4px;
   min-width: 0;
@@ -10657,27 +11301,35 @@ button.cf-cite {
   height: 26px;
 }
 
-/* The Proxmox host both machines run on: a strip under them, its head
-   beside its pools (a tile each, in one row) where there is room */
-.pl-host {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 24px;
+.pl-tile > .pl-meter {
+  align-self: center;
+  margin: 0;
 }
 
-.pl-host > .pl-m-head {
-  flex: 0 1 auto;
+/* The Proxmox host both machines run on: a strip under them, its head in
+   the first machine's column and its pools (a tile each, in one row)
+   filling the second's, edge to edge with that machine's tiles above (the
+   gap between the columns takes both panels' padding and border too) */
+.pl-host {
+  --pl-edge: 1px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 10px calc(var(--gap) + 2 * (var(--pad) + var(--pl-edge)));
+}
+
+/* Its cards' thicker sides */
+[data-theme="salmon"] .pl-host {
+  --pl-edge: 3px;
 }
 
 .pl-host-read {
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
 .pl-host-pools {
   display: grid;
-  flex: 0 1 auto;
-  grid-auto-columns: minmax(180px, 250px);
+  grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
   gap: 8px;
 }
@@ -10686,9 +11338,13 @@ button.cf-cite {
   grid-column: auto;
 }
 
-@container page (max-width: 560px) {
+/* Under its head where the layout is a phone's, two pools a row */
+@container pipeline (max-width: 540px) {
+  .pl-host {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .pl-host-pools {
-    flex-basis: 100%;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-auto-flow: row;
   }
@@ -10710,15 +11366,18 @@ button.cf-cite {
 /* As large as the tile lets "11.9 GiB" be */
 .pl-tile-value {
   font-size: min(20px, 21cqi);
-  font-weight: 650;
+  font-weight: 700;
   letter-spacing: -0.01em;
   white-space: nowrap;
 }
 
+/* Short notes: Chinese words whole too, a break at a space or a dot */
 .pl-tile-note {
   color: var(--text-3);
   font-size: 11.5px;
   line-height: 1.35;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 /* A meter of parts, a hairline of surface between them */
@@ -10809,11 +11468,8 @@ button.cf-cite {
 }
 
 .pl-proc-entry {
-  padding: 1px 6px;
-  border-radius: 5px;
   background: color-mix(in oklab, var(--pl-jobs) 16%, transparent);
-  font-size: 11.5px;
-  white-space: nowrap;
+  color: var(--text);
 }
 
 .pl-proc-detail {
@@ -10829,6 +11485,22 @@ button.cf-cite {
   flex-wrap: wrap;
   gap: 4px 14px;
   margin-inline-end: auto;
+}
+
+/* The hours shown keep the head's end when it wraps under the legend; on
+   a phone they take its width, their buttons alike */
+#pl-range {
+  margin-inline-start: auto;
+}
+
+@container pipeline (max-width: 540px) {
+  #pl-range {
+    flex: 1 0 100%;
+  }
+
+  #pl-range .mode-toggle {
+    flex: 1;
+  }
 }
 
 .key.pl-k-jobs i,
@@ -10848,10 +11520,14 @@ button.cf-cite {
   background: var(--pl-cpu);
 }
 
+/* No reading: the faint shade of the charts, its key a little stronger
+   and outlined in the legend's own text colour, so it shows in the dark
+   themes too */
 .key.pl-k-none i {
   height: 8px;
-  background: var(--pl-none);
-  box-shadow: inset 0 0 0 1px var(--grid);
+  background: color-mix(in oklab, var(--text) 12%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--text-2) 80%, transparent);
 }
 
 /* A GPU's name over its rows, in the tooltip too */
@@ -10867,7 +11543,7 @@ button.cf-cite {
 .pl-tip .tip-head {
   margin-top: 4px;
   color: var(--text-2);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -10879,13 +11555,19 @@ button.cf-cite {
   gap: 10px var(--gap);
 }
 
-.pl-charts[data-count="1"] {
+/* One chart across, likewise; a chart not drawn yet keeps no blank box */
+.pl-charts[data-count="1"],
+.pl-charts:has(> .pl-chart[data-key="remote"][hidden]) {
   grid-template-columns: minmax(0, 1fr);
 }
 
 .pl-chart {
   position: relative;
   min-height: 140px;
+}
+
+.pl-chart:empty {
+  min-height: 0;
 }
 
 .pl-svg .pl-area.s1 {
@@ -10923,10 +11605,6 @@ button.cf-cite {
 /* No reading: before the lab sampled, or while a GPU was not read */
 .pl-svg .pl-nodata {
   fill: var(--pl-none);
-}
-
-.pl-svg .pl-row-label {
-  font-size: 10px;
 }
 
 /* A row's latest value, at its end */
@@ -10967,15 +11645,23 @@ button.cf-cite {
 .pl-lane-label {
   fill: var(--text);
   font:
-    600 10.5px var(--font-num),
+    600 11px var(--font-num),
     var(--font-cjk);
   dominant-baseline: middle;
   pointer-events: none;
 }
 
+/* On a running bar, in the panel's colour: dark on the dark themes' blue
+   and teal, white on Joy's blue, a shade deeper there so it reads */
 .pl-lane[data-state="running"] .pl-lane-label,
 .pl-lane[data-state="detected"] .pl-lane-label {
-  fill: #ffffff;
+  fill: var(--panel);
+}
+
+[data-theme="joy"]
+  .pl-lane:is([data-state="running"], [data-state="detected"])
+  rect {
+  fill: color-mix(in oklab, var(--s1) 85%, #000000);
 }
 
 .pl-svg .pl-lanes-empty {
@@ -10984,19 +11670,32 @@ button.cf-cite {
 
 /* ---------------------------------------------------------------- queue */
 
+/* Each list's items share its columns (a subgrid), so every title starts
+   and ends where the others do, whatever their badge, their Start or
+   their times: the queue's handle, rank, words, badge and Start */
 .pl-queue,
 .pl-results {
   display: grid;
-  gap: 6px;
+  gap: 6px 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.pl-queue {
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+}
+
+.pl-queue > .pl-empty,
+.pl-results > .pl-empty {
+  grid-column: 1 / -1;
+}
+
 .pl-q {
   position: relative;
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: start;
   gap: 4px 8px;
   padding: 8px 12px 9px 4px;
@@ -11061,7 +11760,7 @@ button.cf-cite {
   height: 32px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: min(6px, var(--radius-sm));
   background: none;
   color: var(--text-3);
   cursor: grab;
@@ -11093,7 +11792,7 @@ button.cf-cite {
   min-width: 1.5em;
   padding-top: 7px;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   text-align: right;
 }
@@ -11109,6 +11808,7 @@ button.cf-cite {
 .pl-q-head,
 .pl-r-head {
   display: block;
+  overflow-wrap: anywhere;
 }
 
 .pl-q-head .pl-group,
@@ -11125,9 +11825,10 @@ button.cf-cite {
 .pl-q-meta {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   gap: 2px 12px;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
 .pl-q .pl-why {
@@ -11139,20 +11840,40 @@ button.cf-cite {
   color: var(--text-2);
 }
 
+/* The entry a runner takes next: its word in capitals like a state's, on
+   a wash of the accent with its edge (the text the page's own, so it
+   reads in every theme, whatever the accent) */
 .pl-next {
   align-self: center;
   padding: 3px 9px;
   border-radius: 999px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--accent) 70%, transparent);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 14px;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
+/* Its badge at the item's end, in the column the list's badges share */
+.pl-q > :is(.pl-state, .pl-next) {
+  justify-self: end;
+}
+
+/* Paused, beside NEXT, in the same pill: a wash of its colour with its
+   edge, its mark inside, so the column's badges are one family */
 .pl-q > .pl-state {
   align-self: center;
+  gap: 4px;
+  padding: 3px 9px 3px 5px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--st) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--st) 70%, transparent);
+  line-height: 14px;
 }
 
 .pl-hint {
@@ -11161,7 +11882,15 @@ button.cf-cite {
 
 /* -------------------------------------------------------------- results */
 
+.pl-results {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: 12px;
+}
+
 .pl-r {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   border: 1px solid var(--inset-border);
   border-radius: var(--radius-sm);
   background: var(--inset);
@@ -11169,7 +11898,8 @@ button.cf-cite {
 
 .pl-r-toggle {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   gap: 4px 12px;
   width: 100%;
   padding: 10px 12px;
@@ -11260,8 +11990,12 @@ button.cf-cite {
   overflow-wrap: anywhere;
 }
 
+/* Its label in the accent, a step toward the text so it reads on light
+   tiles too, with the gap a space would leave (no colon meets the text
+   in Chinese) */
 .pl-r-next b {
-  color: var(--accent);
+  margin-right: 0.4em;
+  color: color-mix(in oklab, var(--accent) 82%, var(--text));
   font-weight: 600;
 }
 
@@ -11271,7 +12005,7 @@ button.cf-cite {
   align-content: start;
   gap: 2px;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: 12.5px;
   white-space: nowrap;
 }
 
@@ -11280,10 +12014,13 @@ button.cf-cite {
   font-family: var(--font-num);
 }
 
+/* An opened result: its run's curve and scores, sized as a card's */
 .pl-r-detail {
   display: grid;
+  grid-column: 1 / -1;
   gap: 10px;
   padding: 0 12px 12px 46px;
+  container: pl-run / inline-size;
 }
 
 /* -------------------------------------------------------------- history */
@@ -11296,24 +12033,127 @@ button.cf-cite {
   vertical-align: middle;
 }
 
-.pl-h-entry {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 640px;
+/* The entry's column takes what the others leave (they keep their
+   content's width), its line cut short with an ellipsis at the column's
+   end, the title giving way before the id, so every row's rule runs the
+   table's width */
+.pl-history-table td.pl-h-entry {
+  width: 100%;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pl-h-entry > :is(.pl-group, .pl-id) {
+  margin-right: 8px;
 }
 
 .pl-h-title {
-  overflow: hidden;
   color: var(--text-2);
   font-family: var(--font-ui);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
+/* When it ended: the date with its time, on a phone the date alone */
+.pl-h-short {
+  display: none;
+}
+
+/* The button that shows them all closes the table, no rule under it */
 .pl-more-row td {
   padding-top: 10px;
+  border-bottom: 0;
   text-align: center;
+}
+
+/* -------------------------------------------------------- pause, start */
+
+/* A running card's head drawn again on every state, beside its Pause,
+   which stays (a click on it is never cut short): its words wrap in a box
+   of their own, so Pause keeps the head's end, on the line of its first
+   words at every width */
+.pl-run-info {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.pl-run-head > .pl-act {
+  flex: none;
+}
+
+/* Pause at a card's head, Start at a waiting entry's end (the queue's
+   last column, which every row shares) */
+.pl-act {
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12.5px;
+}
+
+.pl-q > .pl-act {
+  grid-column: -2;
+  align-self: center;
+}
+
+/* An entry without a command of its own: why there is no Start, quietly,
+   in its place */
+.pl-q > .pl-act-none {
+  grid-column: -2;
+  align-self: center;
+  justify-self: end;
+  color: var(--text-3);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: help;
+}
+
+/* What the page's last pause or start of an entry came to: the page's
+   words, then the queue helper's own */
+.pl-act-note {
+  margin: 0;
+  padding: 5px 9px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--text) 6%, transparent);
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.pl-act-note b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.pl-act-note[data-level="warning"] {
+  background: color-mix(in oklab, var(--warning) 14%, transparent);
+}
+
+.pl-q .pl-act-note {
+  margin-top: 4px;
+}
+
+/* The confirmation: the entry, then how it would stop. Its column as wide
+   as the dialog, the paths in its words broken where they must, so on a
+   phone neither its words nor its buttons run past the dialog's edge */
+#pl-confirm .po-confirm {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#pl-confirm :is(.pl-confirm-what, .pl-confirm-how) {
+  overflow-wrap: anywhere;
+}
+
+.pl-confirm-what {
+  font-weight: 600;
+}
+
+.pl-confirm-how[data-level="warning"] {
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--warning) 14%, transparent);
 }
 
 /* ------------------------------------------------------ narrower windows */
@@ -11343,14 +12183,14 @@ button.cf-cite {
   }
 }
 
+/* One column below the machines too where the page is narrower than two
+   charts side by side need: the charts, and the queue and the results
+   (before the timeline then), so both halves split alike or not at all */
 @container page (max-width: 900px) {
   .pl-charts {
     grid-template-columns: minmax(0, 1fr);
   }
-}
 
-/* One column: the queue and the results before the timeline */
-@media (max-width: 860px) {
   :root[data-theme] #pipeline-layout {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -11371,6 +12211,11 @@ button.cf-cite {
 :root[data-layout="phone"][data-theme] #pipeline-layout {
   max-width: 480px;
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* The banner over it as wide as it */
+:root[data-layout="phone"] .pl-storage {
+  margin-inline: max(var(--gap), (100% - 480px) / 2 + var(--gap));
 }
 
 :root[data-layout="phone"][data-theme] #pipeline-layout > * {
@@ -11406,7 +12251,9 @@ button.cf-cite {
   order: 3;
 }
 
-@container page (max-width: 560px) {
+/* A phone's width: the layout's own, so a phone's layout on a wide window
+   counts too */
+@container pipeline (max-width: 540px) {
   .pl-proc {
     grid-template-columns: 44px 58px minmax(0, 1fr) auto;
   }
@@ -11415,7 +12262,26 @@ button.cf-cite {
     display: none;
   }
 
-  .pl-r-toggle {
+  /* A waiting entry's badge and Start under its words, which keep the
+     width: the badge at that line's start, Start at its end */
+  .pl-queue {
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+
+  .pl-q > :is(.pl-state, .pl-next, .pl-act, .pl-act-none) {
+    grid-row: 2;
+    grid-column: 3;
+  }
+
+  .pl-q > :is(.pl-state, .pl-next) {
+    justify-self: start;
+  }
+
+  .pl-q > :is(.pl-act, .pl-act-none) {
+    justify-self: end;
+  }
+
+  .pl-results {
     grid-template-columns: auto minmax(0, 1fr);
   }
 
@@ -11435,20 +12301,27 @@ button.cf-cite {
     margin-left: 0;
   }
 
-  .pl-h-entry {
-    max-width: 260px;
-  }
-
-  /* The history's states as their icons alone, entries by their ids, and
-     no owner column, so a row fits */
-  .pl-history-table .pl-state {
+  /* The history's states as their icons alone, entries by their ids after
+     their experiment's mark (an id cut short at its column's end), and no
+     owner column, so a row fits; the row of Show all keeps its button */
+  .pl-history-table :is(.pl-state, .pl-group) {
     gap: 0;
     font-size: 0;
   }
 
-  .pl-history-table :is(th, td):last-child,
-  .pl-h-title {
+  .pl-history-table .pl-group {
+    padding: 0;
+    background: none;
+  }
+
+  .pl-history-table :is(th, td):nth-child(5),
+  .pl-h-title,
+  .pl-h-long {
     display: none;
+  }
+
+  .pl-h-short {
+    display: inline;
   }
 
   .pl-history-table :is(th, td) {
@@ -11469,4 +12342,230 @@ button.cf-cite {
   .pl-queue.is-sorting .pl-q {
     transition: none;
   }
+}
+
+/* The next job's setup, under the Studio's console head */
+.job-setup {
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+}
+
+.job-setup summary {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  cursor: pointer;
+}
+
+.job-setup summary > span:first-child {
+  flex: none;
+}
+
+.job-summary {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.job-row {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  gap: 2px 10px;
+  align-items: start;
+  margin: 8px 0;
+}
+
+.job-label {
+  color: var(--text-2);
+}
+
+.job-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.job-setup .seg-switch {
+  flex-wrap: wrap;
+}
+
+.job-setup .mode-toggle {
+  white-space: nowrap;
+}
+
+.job-stage {
+  position: relative;
+  max-width: 340px;
+}
+
+.job-stage-button {
+  width: 100%;
+  min-height: 32px;
+  position: relative;
+  padding: 4px 28px 4px 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-sm);
+  background: var(--inset);
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.job-stage-button::after {
+  content: "\25BE";
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  color: var(--text-2);
+  transform: translateY(-50%);
+}
+
+.job-stage-list {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 100%;
+  max-height: min(60vh, 420px);
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+}
+
+.job-stage-group {
+  padding: 8px 8px 2px;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.job-stage-option {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.job-stage-option:hover,
+.job-stage-option:focus-visible {
+  background: var(--btn-hover);
+}
+
+.job-stage-option[aria-selected="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.job-how {
+  grid-column: 2;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.job-tides {
+  display: grid;
+  gap: 4px;
+}
+
+.job-tide {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.job-tide > span {
+  width: 52px;
+  color: var(--text-2);
+}
+
+/* A phone: labels over their choices, so a tide's four pills fit the width */
+@container page (max-width: 560px) {
+  .job-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .job-how {
+    grid-column: 1;
+  }
+
+  .job-stage {
+    max-width: none;
+  }
+
+  .job-tide .seg-switch {
+    flex: 1;
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  .job-tide > span {
+    width: auto;
+    white-space: nowrap;
+  }
+
+  .job-tide .mode-toggle {
+    flex: 1 1 auto;
+    padding: 0 4px;
+  }
+}
+
+.job-weapons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 4px;
+  width: 100%;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.job-weapon {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  padding: 2px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-sm);
+  background: var(--icon-tile, var(--inset));
+  color: var(--text);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.job-weapon[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.job-weapon img {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.job-seed {
+  width: 100%;
+  max-width: 340px;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+}
+
+.job-last {
+  overflow-wrap: anywhere;
 }

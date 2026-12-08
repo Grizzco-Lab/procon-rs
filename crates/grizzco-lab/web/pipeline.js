@@ -28,6 +28,16 @@
 //   and which runner takes it next, reordered by dragging the handle (or
 //   ↑ ↓ on it), written back as priorities (POST order), which agents
 //   follow (`agentzero-queue next`);
+// - Pause on a running card and Start on a waiting entry with a command
+//   (AgentZero's agentzero-queue stop and launch, through the lab: POST
+//   pause, POST start): Pause asks first (#pl-confirm, with what the
+//   helper's dry run says it would do, GET pause), then saves the run's
+//   state and stops it, and the entry waits paused in the Queue (a run
+//   paused part way waits there, not among the results); Start runs it on
+//   its machine from its save, refused while the Studio records, storage
+//   holds, it runs, waits for another, or has nothing to resume from. Each
+//   entry's action (state's `action`) shows on its card or row with its
+//   reason, and the state is asked every 2 s while one is under way;
 // - Results and History: what came out, newest first, and entries whose run
 //   folder reached its last step (or stopped early) before the queue said
 //   so;
@@ -50,6 +60,8 @@
 (() => {
   /** How often the state is asked for, in ms */
   const POLL_MS = 5000;
+  /** How often while a pause or start is under way, in ms */
+  const ACT_POLL_MS = 2000;
   /** How often a running entry's curve is read again, in ms */
   const CURVE_MS = 30000;
   /** How often the whole timeline window is read again, in ms */
@@ -126,8 +138,10 @@
   const pl = {
     /** Whether the app is shown */
     shown: false,
-    /** The last state (GET state) */
+    /** The last state (GET state), and when it came */
     state: null,
+    stateAt: null,
+    /** The last poll's failure: {message, offline} */
     error: null,
     timer: null,
     /** A poll under way */
@@ -202,16 +216,23 @@
   }
 
   async function api(path, body) {
-    const response = await fetch(
-      `/api/pipeline/${path}`,
-      body === undefined
-        ? {}
-        : {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(body),
-          },
-    );
+    let response;
+    try {
+      response = await fetch(
+        `/api/pipeline/${path}`,
+        body === undefined
+          ? {}
+          : {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify(body),
+            },
+      );
+    } catch (error) {
+      // No answer at all: the lab is down or out of reach
+      if (!isAbort(error)) error.offline = true;
+      throw error;
+    }
     const data = await response.json();
     if (!response.ok) throw new Error(data.error ?? response.statusText);
     return data;
@@ -271,11 +292,28 @@
     });
   }
 
+  /** A number and its unit, never split across lines */
+  const NBSP = "\u00a0";
+
   /** MiB as GiB with one decimal */
-  const gib = (mib) => `${num(mib / 1024, 1)} GiB`;
+  const gib = (mib) => `${num(mib / 1024, 1)}${NBSP}GiB`;
 
   /** Bytes as GiB with one decimal */
   const gibBytes = (bytes) => gib(bytes / 2 ** 20);
+
+  /** Bytes in decimal units ("1.9 TB", formatBytes in app.js) */
+  const bytes = (n) => formatBytes(n).replace(" ", NBSP);
+
+  /** MiB on a chart's edge, short: "1.2G", "11.4G"; a size, `whole`, as
+   * "16G" from 10 GiB */
+  const gibShort = (mib, whole = false) => {
+    const g = mib / 1024;
+    return `${num(g, whole && g >= 9.95 ? 0 : 1)}G`;
+  };
+
+  /** Sentences in a row: Chinese ones follow each other without a space */
+  const sentences = (...parts) =>
+    parts.filter(Boolean).join(i18nLang() === "zh" ? "" : " ");
 
   /** 13:05 (the day too when not today) */
   function clock(ms, withDay = false) {
@@ -295,6 +333,17 @@
     return `${day} ${time}`;
   }
 
+  /** 13:05 today, else the date alone, 10/25 */
+  function shortClock(ms) {
+    if (ms == null) return "–";
+    const date = new Date(ms);
+    if (new Date().toDateString() === date.toDateString()) return clock(ms);
+    return date.toLocaleDateString(locale(), {
+      month: "numeric",
+      day: "numeric",
+    });
+  }
+
   /** A time axis's label: 13:05, or the date where a day starts */
   function tickLabel(ms) {
     const date = new Date(ms);
@@ -310,35 +359,56 @@
     });
   }
 
-  /** A duration: "1 h 12 min", "12 min", "45 s" */
+  /** A duration: "45 s", "12 min", "1 h 12 min", "3 h", from two days
+   * "13 d 12 h" (a part of zero left out) */
   function duration(ms) {
     if (ms == null || !Number.isFinite(ms)) return "–";
     const s = Math.max(0, Math.round(ms / 1000));
     if (s < 60) return t("pl.dur.s", { s });
     const m = Math.round(s / 60);
     if (m < 60) return t("pl.dur.m", { m });
-    return t("pl.dur.h", { h: Math.floor(m / 60), m: m % 60 });
+    const h = Math.floor(m / 60);
+    if (h < 48)
+      return m % 60
+        ? t("pl.dur.h", { h, m: m % 60 })
+        : t("pl.dur.hOnly", { h });
+    const d = Math.floor(h / 24);
+    return h % 24 ? t("pl.dur.d", { d, h: h % 24 }) : t("pl.dur.dOnly", { d });
   }
 
-  /** A duration as a ticking clock: 1:02:05 or 2:05 */
+  /** A duration as a ticking clock: 2:05, 1:02:05, from a day on with its
+   * days ("3 d 1:02:05", not "73:02:05") */
   function stopwatch(ms) {
     const s = Math.max(0, Math.floor(ms / 1000));
     const pad = (n) => String(n).padStart(2, "0");
     const h = Math.floor(s / 3600);
     const m = Math.floor(s / 60) % 60;
+    if (h >= 24)
+      return t("pl.clock.days", {
+        d: Math.floor(h / 24),
+        time: `${h % 24}:${pad(m)}:${pad(s % 60)}`,
+      });
     return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
   }
 
-  /** "5 min ago", "in 2 h" */
+  /** "just now", "5 min ago", "yesterday", "3 days ago"; in Chinese a
+   * number stands a space apart from the character after it, as in the
+   * page's own strings (Intl writes them together) */
   function ago(ms) {
     if (ms == null) return "–";
     const seconds = (ms - Date.now()) / 1000;
-    const rtf = new Intl.RelativeTimeFormat(locale(), { numeric: "auto" });
     const abs = Math.abs(seconds);
-    if (abs < 45) return rtf.format(Math.round(seconds), "second");
-    if (abs < 3600) return rtf.format(Math.round(seconds / 60), "minute");
-    if (abs < 86400 * 2) return rtf.format(Math.round(seconds / 3600), "hour");
-    return rtf.format(Math.round(seconds / 86400), "day");
+    if (abs < 45) return t("pl.ago.now");
+    const rtf = new Intl.RelativeTimeFormat(locale(), { numeric: "auto" });
+    const text =
+      abs < 3600
+        ? rtf.format(Math.round(seconds / 60), "minute")
+        : abs < 86400 * 2
+          ? rtf.format(Math.round(seconds / 3600), "hour")
+          : rtf.format(Math.round(seconds / 86400), "day");
+    return i18nLang() === "zh"
+      ? text.replace(/(\d)(?=[\u4e00-\u9fff])/g, "$1 ")
+      : text;
   }
 
   /** Round a range up to 1, 2 or 5 times a power of ten */
@@ -411,6 +481,9 @@
       if (complete) return { place: "finished", state: ended };
       return { place: "running", state: alive === null ? "unknown" : "gone" };
     }
+    // Paused part way (a Pause, say): it waits to go on from its save
+    if (status === "paused" && progress && !complete)
+      return { place: "waiting", state: "paused" };
     // Waiting, yet its run folder has rows and nothing of it runs: it ran
     // (to the end, stopped early, or broke off) before the queue was told
     if ((status === "queued" || status === "paused") && progress)
@@ -589,6 +662,7 @@
       );
       pl.error = null;
       pl.state = state;
+      pl.stateAt = Date.now();
       if (state.remote?.gpu?.name) pl.remoteName = state.remote.gpu.name;
       addSamples(state.samples ?? []);
       pl.samplingSince = state.sampling_since_ms ?? pl.samplingSince;
@@ -598,13 +672,21 @@
     } catch (error) {
       // Aborted: the app was left, and polls again when shown
       if (!isAbort(error)) {
-        pl.error = error.message;
+        pl.error = { message: error.message, offline: Boolean(error.offline) };
         renderError();
       }
     }
     pl.polling = false;
     clearTimeout(pl.timer);
-    if (pl.shown && !document.hidden) pl.timer = setTimeout(poll, POLL_MS);
+    // Sooner while a pause or start is under way, so its end shows soon
+    const acting = pl.state?.queue.entries.some(
+      (e) => e.action?.state === "running" || e.stopping_ms != null,
+    );
+    if (pl.shown && !document.hidden)
+      pl.timer = setTimeout(
+        poll,
+        acting || pl.state?.start_request ? ACT_POLL_MS : POLL_MS,
+      );
   }
 
   /** The whole timeline window, averaged down by the lab */
@@ -753,13 +835,13 @@
     if (banner.hidden) return;
     const pool = storage.pools.find((p) => p.name === storage.watched);
     banner.dataset.level = level === "critical" ? "critical" : "warning";
-    banner.textContent = [
+    banner.textContent = sentences(
       pool
         ? t(`pl.storage.banner.${level}`, {
             pool: pool.name,
             host: storage.host,
-            free: formatBytes(pool.free),
-            size: formatBytes(pool.size),
+            free: bytes(pool.free),
+            size: bytes(pool.size),
             cap: Math.round(pool.cap),
           })
         : t("pl.storage.banner.unknown", {
@@ -768,14 +850,22 @@
             error: storage.error ?? t("pl.storage.noAnswer"),
           }),
       t("pl.storage.banner.why"),
-      // Chinese sentences follow one another without a space
-    ].join(i18nLang() === "zh" ? "" : " ");
+    );
     banner.title = storageLines(storage).join("\n");
   }
 
+  /** What failed: the lab out of reach (since when, if a state came
+   * before: what the page shows is from then; the browser's own words in
+   * the tooltip), or its answer, an error of its own */
   function renderError() {
     const alert = $("pl-alert");
-    alert.textContent = t("pl.offline", { error: pl.error });
+    const { message, offline } = pl.error;
+    alert.textContent = !offline
+      ? t("pl.failed", { error: message })
+      : pl.stateAt
+        ? t("pl.offline", { clock: clock(pl.stateAt) })
+        : t("pl.offlineFirst");
+    alert.title = offline ? message : "";
     alert.hidden = false;
   }
 
@@ -825,12 +915,19 @@
   /** A card's frame: parts filled on every state, the chart and log kept */
   function runCard(id) {
     const card = el("article", { class: "pl-run", "data-id": id });
-    // Its parts, kept apart from the element's own properties (title...)
+    // Its parts, kept apart from the element's own properties (title...);
+    // Pause stays in its head as the rest of the head is drawn again, so a
+    // click on it is never cut short
+    const info = el("span", { class: "pl-run-info" });
+    const pause = actButton("pause", id);
     card.parts = {
-      head: el("header", { class: "pl-run-head" }),
+      head: el("header", { class: "pl-run-head" }, info, pause),
+      info,
+      pause,
       title: el("h3", { class: "pl-run-title" }),
       why: el("p", { class: "pl-why" }),
       warn: el("p", { class: "pl-run-warn" }),
+      act: el("p", { class: "pl-act-note", hidden: true }),
       progress: el("div", { class: "pl-progress" }),
       lastLine: el("p", { class: "pl-last-line" }),
       chart: curveBox(id),
@@ -846,6 +943,7 @@
       part.title,
       part.why,
       part.warn,
+      part.act,
       part.progress,
       part.lastLine,
       part.data,
@@ -867,7 +965,7 @@
     });
     clockSpan.textContent = since ? stopwatch(Date.now() - since) : "";
     fill(
-      part.head,
+      part.info,
       stateBadge(
         state,
         state === "detected"
@@ -893,10 +991,17 @@
     part.warn.textContent = warningOf(entry, state);
     part.warn.hidden = !part.warn.textContent;
     // A quiet runner that still runs is busy (copying a job's data over);
-    // one that stopped is worth a warning
+    // one that stopped is worth a warning; a pause under way is neither
     const runnerDown = state === "unknown" && !pl.state?.remote?.runner;
-    part.warn.dataset.level =
-      state === "gone" || runnerDown ? "warning" : "note";
+    part.warn.dataset.level = pausingOf(entry)
+      ? "note"
+      : state === "gone" || runnerDown
+        ? "warning"
+        : "note";
+    // Pause: what the file says runs (a job running unmarked is the
+    // owner's to mark first)
+    fillActButton(part.pause, "pause", entry, entry.status === "running");
+    fillActNote(part.act, entry);
     const phase = phaseOf(entry, state);
     fillProgress(part.progress, entry, state, phase);
     fillLastLine(part.lastLine, entry, phase);
@@ -911,6 +1016,14 @@
   function warningOf(entry, state) {
     const host = entry.remote?.host;
     const file = pl.state?.remote?.host === host ? pl.state.remote : null;
+    // A pause under way: its job saves, ends, and (on another machine) its
+    // runner pulls its run folder back, nothing of it left meanwhile
+    const pausing = pausingOf(entry);
+    if (pausing)
+      return t(host ? "pl.act.pausingRemote" : "pl.act.pausingCard", {
+        clock: clock(pausing),
+        host,
+      });
     if (state === "gone" && host)
       return file?.job
         ? t("pl.state.goneRemoteJob", { host, job: file.job })
@@ -929,7 +1042,7 @@
           })
         : t("pl.state.unknownNever", { host });
       return file && !file.runner
-        ? `${said} ${t("pl.state.runnerStopped")}`
+        ? sentences(said, t("pl.state.runnerStopped"))
         : said;
     }
     if (state === "detected")
@@ -1214,7 +1327,10 @@
           num(live.pids.length),
           [
             live.main ? t("pl.proc.main", { name: live.main }) : null,
-            `${t("pl.proc.found", { how: t(`pl.found.${live.found_by}`) })}: ${live.pids.join(", ")}`,
+            t("pl.proc.found", {
+              how: t(`pl.found.${live.found_by}`),
+              pids: live.pids.join(", "),
+            }),
           ]
             .filter(Boolean)
             .join("\n"),
@@ -1646,7 +1762,7 @@
           el("div", {
             class: "tip-note",
             text: [
-              `${t("pl.curve.step")} ${num(nearest[0])}`,
+              t("pl.curve.step", { step: num(nearest[0]) }),
               lr != null ? `lr ${lr.toExponential(1)}` : null,
             ]
               .filter(Boolean)
@@ -2070,12 +2186,14 @@
     const next = nextFor(m, entries);
     if (!next) return null;
     return entryLine(
-      next.waits.length
-        ? t("pl.m.nextWaits", { ids: next.waits.join(", ") })
-        : t("pl.m.nextHere"),
+      t("pl.m.nextHere"),
       next.entry,
       slots,
       next.entry.why,
+      null,
+      next.waits.length
+        ? t("pl.queue.after", { ids: next.waits.join(", ") })
+        : null,
     );
   }
 
@@ -2122,22 +2240,25 @@
       nextLine(m, entries, slots),
       last
         ? entryLine(
-            t("pl.m.lastHere", {
-              clock: clock(endedAt(last)),
-              took: tookOf(last) ?? "–",
-            }),
+            t("pl.m.lastHere"),
             last,
             slots,
             last.result_summary,
             view(last).state,
+            t("pl.m.lastWhen", {
+              clock: clock(endedAt(last)),
+              took: tookOf(last) ?? "–",
+            }),
           )
         : null,
     );
   }
 
-  /** An entry in a line: what it is to the machine, its group, title and
-   * id, and a line under it (its question, or its result) */
-  function entryLine(label, entry, slots, sub, state) {
+  /** An entry in a line: what it is to the machine (a label, in capitals
+   * where the theme has them, then its details as written: when, what it
+   * waits for), its group, title and id, and a line under it (its
+   * question, or its result) */
+  function entryLine(label, entry, slots, sub, state, detail) {
     return el(
       "div",
       {
@@ -2150,7 +2271,8 @@
         "span",
         { class: "pl-line-label" },
         state ? stateBadge(state) : null,
-        label,
+        el("span", { text: label }),
+        detail ? el("span", { class: "pl-line-detail", text: detail }) : null,
       ),
       el(
         "span",
@@ -2368,13 +2490,13 @@
     // the VM's `C:`; both are volumes on the Proxmox host's pool, below)
     if (m.disk)
       tiles.push(
-        tile("host", t("pl.tile.disk"), formatBytes(m.disk.free), {
+        tile("host", t("pl.tile.disk"), bytes(m.disk.free), {
           meter: stackedMeter(
             [{ value: m.disk.total - m.disk.free, cls: "pl-m-disk" }],
             m.disk.total,
           ),
           note: t("pl.tile.diskNote", {
-            total: formatBytes(m.disk.total),
+            total: bytes(m.disk.total),
             path: m.disk.path,
           }),
           level:
@@ -2521,7 +2643,7 @@
       : watched
         ? t(level === "ok" ? "pl.host.ok" : `pl.storage.chip.${level}`, {
             pool: watched.name,
-            free: formatBytes(watched.free),
+            free: bytes(watched.free),
           })
         : t("pl.storage.chip.unknown", { pool: storage.watched });
     fill(
@@ -2548,9 +2670,9 @@
     );
     const edge = level === "critical" ? "critical" : "warning";
     const limits = t("pl.storage.limits", {
-      low: formatBytes(storage.low_free),
+      low: bytes(storage.low_free),
       cap: storage.low_cap,
-      critical: formatBytes(storage.critical_free),
+      critical: bytes(storage.critical_free),
     });
     const pools = [...storage.pools].sort(
       (a, b) =>
@@ -2563,14 +2685,14 @@
         return pulseTile(
           "host",
           isWatched ? t("pl.host.watched", { pool: pool.name }) : pool.name,
-          formatBytes(pool.free),
+          bytes(pool.free),
           {
             meter: stackedMeter(
               [{ value: pool.alloc, cls: "pl-m-disk" }],
               pool.size,
             ),
             note: t("pl.host.poolNote", {
-              size: formatBytes(pool.size),
+              size: bytes(pool.size),
               cap: Math.round(pool.cap),
             }),
             level: isWatched && level !== "ok" ? edge : null,
@@ -2720,7 +2842,7 @@
       ),
     );
     const since = pl.samplingSince;
-    $("pl-timeline-note").textContent = [
+    $("pl-timeline-note").textContent = sentences(
       since != null
         ? t("pl.timeline.since", {
             s: num((pl.state.sample_ms ?? 5000) / 1000),
@@ -2728,9 +2850,7 @@
           })
         : t("pl.timeline.empty"),
       stripped ? t("pl.timeline.strip", { cores: num(coreScale, 1) }) : null,
-    ]
-      .filter(Boolean)
-      .join(" ");
+    );
   }
 
   /**
@@ -2907,7 +3027,7 @@
         y1: yMem(0),
         y2: yMem(0),
       }),
-      rowLabel(gib(memTotal).replace(" GiB", "G"), yMem(memTotal) + 5),
+      rowLabel(gibShort(memTotal, true), yMem(memTotal) + 5),
     );
     for (const tick of gridTimes)
       root.append(
@@ -2980,9 +3100,7 @@
         root.append(endLabel(yBusy(last[s.cpu]), `${num(last[s.cpu])}%`));
     }
     if (fresh && last[s.mem] != null)
-      root.append(
-        endLabel(yMem(last[s.mem]) + 1, gib(last[s.mem]).replace(" GiB", "G")),
-      );
+      root.append(endLabel(yMem(last[s.mem]) + 1, gibShort(last[s.mem])));
     // Lanes: what ran when, each bar with its job's CPU inside
     let stripped = false;
     s.bars.forEach((bar, bi) => {
@@ -3022,7 +3140,8 @@
         stripped = true;
       }
       const label = bar.entry.id;
-      if (bw > label.length * 6 + 10)
+      // 11 px monospace: about 6.6 px a character
+      if (bw > label.length * 6.6 + 10)
         group.append(
           svg(
             "text",
@@ -3178,7 +3297,7 @@
         renderTimeline();
       } catch (error) {
         if (isAbort(error)) return;
-        pl.error = error.message;
+        pl.error = { message: error.message, offline: Boolean(error.offline) };
         renderError();
       }
     });
@@ -3211,7 +3330,9 @@
     const list = waiting(entries);
     const problems = state.queue.problems ?? [];
     const error = $("pl-queue-error");
-    if (state.queue.error && !entries.length) {
+    // No queue file: its notice says what to do, the empty list need not
+    const missing = Boolean(state.queue.error && !entries.length);
+    if (missing) {
       error.hidden = false;
       error.textContent = t("pl.queue.missing", { path: state.queue.path });
     } else if (state.queue.error || problems.length) {
@@ -3248,11 +3369,18 @@
       e.waits,
       twoGpus,
       slots.get(e.group),
+      Boolean(e.command?.trim()),
+      e.progress?.step,
+      e.action,
+      state.start_request?.id === e.id ? state.start_request : null,
     ]);
-    if (!changed(box, content)) return;
+    if (!changed(box, [content, missing])) return;
     if (!list.length) {
-      box.replaceChildren(
-        el("li", { class: "pl-empty", text: t("pl.queue.empty") }),
+      fill(
+        box,
+        missing
+          ? null
+          : el("li", { class: "pl-empty", text: t("pl.queue.empty") }),
       );
       return;
     }
@@ -3348,12 +3476,31 @@
                   title: t("pl.queue.afterNote"),
                 })
               : null,
+            // A run paused part way: where Start goes on from
+            entry.status === "paused" && entry.progress?.total
+              ? el("span", {
+                  text: t("pl.queue.pausedAt", {
+                    step: num(entry.progress.step),
+                    total: num(entry.progress.total),
+                  }),
+                })
+              : null,
           ),
           entry.why && !sameWhy
             ? el("p", { class: "pl-why", text: entry.why })
             : null,
+          fillActNote(el("p", { class: "pl-act-note" }), entry),
         ),
         entry.status === "paused" ? stateBadge("paused") : nextBadge(entry),
+        // Start: an entry with a command of its own; the others are run by
+        // their owner's job files, which Start's place says
+        entry.command?.trim()
+          ? fillActButton(actButton("start", entry.id), "start", entry, true)
+          : el("span", {
+              class: "pl-act-none",
+              text: t("pl.act.noCommand"),
+              title: t("pl.act.noCommandNote"),
+            }),
       );
     });
     box.replaceChildren(...items);
@@ -3384,6 +3531,7 @@
     try {
       const state = await api("order", { order });
       pl.state = state;
+      pl.stateAt = Date.now();
       pl.orderNote = t("pl.queue.saved");
       setTimeout(() => {
         pl.orderNote = "";
@@ -3394,7 +3542,10 @@
           );
       }, 2500);
     } catch (error) {
-      pl.orderNote = t("pl.queue.failed", { error: error.message });
+      // The browser's words for a lost connection say less than ours
+      pl.orderNote = t("pl.queue.failed", {
+        error: error.offline ? t("pl.offlineFirst") : error.message,
+      });
     }
     pl.saving = false;
     // A move made meanwhile is saved next
@@ -3504,6 +3655,216 @@
       renderQueue(pl.state.queue.entries, groupSlots(pl.state.queue.entries));
   }
 
+  // ------------------------------------------------------------ pause, start
+
+  /** The page's last pause or start of an entry, of the act given */
+  const actionOf = (entry, act) =>
+    entry.action?.act === act ? entry.action : null;
+
+  /** Since when a pause of an entry is under way (asked here or of the
+   * helper by anyone: its `stopping`), or null */
+  const pausingOf = (entry) =>
+    actionOf(entry, "pause")?.state === "running"
+      ? entry.action.since_ms
+      : (entry.stopping_ms ?? null);
+
+  /** Whether a start of an entry is under way, or asked of its runner */
+  const startingOf = (entry) =>
+    actionOf(entry, "start")?.state === "running" ||
+    pl.state?.start_request?.id === entry.id;
+
+  /** A Pause or Start button for the entry `id`; its click asks what the
+   * entry is then (a pause first asks for confirmation) */
+  function actButton(act, id) {
+    return el("button", {
+      type: "button",
+      class: "btn btn-small pl-act",
+      "data-act": act,
+      onclick: () => {
+        const entry = pl.state?.queue.entries.find((e) => e.id === id);
+        if (!entry) return;
+        if (act === "pause") confirmPause(entry);
+        else ask("start", entry);
+      },
+    });
+  }
+
+  /** A Pause or Start button as the entry is now: its word, whether it
+   * can be pressed (not while one of them runs), its note; hidden unless
+   * `shown` */
+  function fillActButton(button, act, entry, shown) {
+    const busy = act === "pause" ? pausingOf(entry) != null : startingOf(entry);
+    button.hidden = !shown;
+    button.disabled =
+      busy ||
+      actionOf(entry, act === "pause" ? "start" : "pause")?.state === "running";
+    button.textContent = t(busy ? `pl.act.${act}Busy` : `pl.act.${act}`);
+    const host = entry.remote?.host;
+    button.title =
+      act === "pause"
+        ? t("pl.act.pauseNote")
+        : host
+          ? t("pl.act.startRemoteNote", { host })
+          : t("pl.act.startNote");
+    return button;
+  }
+
+  /** Why the helper (or the lab) said no, in the page's words */
+  function refusalWord(kind) {
+    const key = `pl.act.why.${kind}`;
+    const word = t(key);
+    return word === key ? t("pl.act.why.unknown") : word;
+  }
+
+  /** What the page's last pause or start of an entry came to, or a start
+   * its runner has yet to take, as a line in `box` (hidden without one);
+   * the helper's own words in its title */
+  function fillActNote(box, entry) {
+    const action = entry.action;
+    const request =
+      pl.state?.start_request?.id === entry.id ? pl.state.start_request : null;
+    const host = entry.remote?.host ?? "win11";
+    let lead = null;
+    let detail = null;
+    let level = "note";
+    if (action?.state === "refused") {
+      lead = t(
+        action.act === "pause" ? "pl.act.notPaused" : "pl.act.notStarted",
+        {
+          why: refusalWord(action.refused),
+        },
+      );
+      detail = action.text;
+      level = "warning";
+    } else if (action?.state === "failed") {
+      lead = t(
+        action.act === "pause" ? "pl.act.pauseFailed" : "pl.act.startFailed",
+      );
+      detail = action.text;
+      level = "warning";
+    } else if (request) {
+      lead = t("pl.act.requested", { host, clock: clock(request.at_ms) });
+    } else if (action?.state === "running" && action.act === "start") {
+      lead = t("pl.act.startBusy");
+    } else if (action?.state === "done") {
+      const result = action.result ?? {};
+      const at = clock(action.ended_ms);
+      if (action.act === "start")
+        lead =
+          result.done === "requested"
+            ? t("pl.act.asked", { host, clock: clock(action.since_ms) })
+            : result.resume != null
+              ? t("pl.act.startedFrom", {
+                  clock: at,
+                  unit: result.unit,
+                  step: num(result.resume),
+                })
+              : t("pl.act.started", { clock: at, unit: result.unit });
+      else if (result.done === "stopping")
+        lead = t("pl.act.stopping", { clock: at });
+      else if (result.how === "mark")
+        lead = t("pl.act.pausedNothing", { clock: at });
+      else if (result.step != null)
+        lead = t("pl.act.pausedSaved", { clock: at, step: num(result.step) });
+      else if (String(result.how ?? "").startsWith("STOP, then"))
+        lead = t("pl.act.pausedLate", { clock: at });
+      else if (String(result.how ?? "").startsWith("cancel"))
+        lead = t("pl.act.pausedCancelled", { clock: at });
+      else lead = t("pl.act.paused", { clock: at });
+    }
+    box.hidden = !lead;
+    box.dataset.level = level;
+    box.title = action?.text ?? "";
+    fill(
+      box,
+      lead ? el("b", { text: lead }) : null,
+      // The helper's own words (English), after the page's
+      detail ? ` ${detail.replace(/\s+/g, " ")}` : null,
+    );
+    return box;
+  }
+
+  /** Ask the lab to pause or start an entry; the answer shows at once, and
+   * the state carries it on */
+  async function ask(act, entry) {
+    let action;
+    try {
+      action = await api(act, { id: entry.id });
+    } catch (error) {
+      const now = Date.now();
+      action = {
+        act,
+        state: "failed",
+        since_ms: now,
+        ended_ms: now,
+        text: error.message,
+      };
+    }
+    const known = pl.state?.queue.entries.find((e) => e.id === entry.id);
+    if (known) known.action = action;
+    render();
+    poll();
+  }
+
+  /** The entry the confirmation asks about, while it is open */
+  let confirming = null;
+
+  /** Pause asks first, since it ends a long run's session: what it would
+   * do, as the helper's dry run tells */
+  async function confirmPause(entry) {
+    confirming = entry.id;
+    const dialog = $("pl-confirm");
+    $("pl-confirm-title").textContent = t("pl.confirm.title", { id: entry.id });
+    $("pl-confirm-what").textContent = entry.title || entry.id;
+    const how = $("pl-confirm-how");
+    how.textContent = t("pl.confirm.asking");
+    how.dataset.level = "";
+    how.title = "";
+    $("pl-confirm-go").disabled = false;
+    dialog.showModal();
+    let check;
+    try {
+      check = await api(`pause?id=${encodeURIComponent(entry.id)}`);
+    } catch (error) {
+      if (isAbort(error) || confirming !== entry.id) return;
+      how.textContent = t("pl.confirm.unknown", { error: error.message });
+      return;
+    }
+    if (confirming !== entry.id) return;
+    const result = check.result ?? {};
+    const host = entry.remote?.host;
+    if (check.state === "refused") {
+      how.textContent = t("pl.confirm.refused", {
+        why: refusalWord(check.refused),
+      });
+      how.title = check.text ?? "";
+      how.dataset.level = "warning";
+      $("pl-confirm-go").disabled = true;
+      return;
+    }
+    if (check.state !== "done") {
+      how.textContent = t("pl.confirm.unknown", { error: check.text ?? "" });
+      return;
+    }
+    const lines = [];
+    if (result.how === "STOP") {
+      lines.push(t("pl.confirm.stop", { file: result.stop_file }));
+      if (result.frozen) lines.push(t("pl.confirm.frozen"));
+      if (host) lines.push(t("pl.confirm.remote", { host }));
+    } else if (result.how === "mark") lines.push(t("pl.confirm.mark"));
+    else lines.push(t("pl.confirm.cancel"));
+    how.textContent = lines.join(i18nLang() === "zh" ? "" : " ");
+    how.title = check.text ?? "";
+  }
+
+  $("pl-confirm").addEventListener("close", () => {
+    const id = confirming;
+    confirming = null;
+    if ($("pl-confirm").returnValue !== "pause" || !id) return;
+    const entry = pl.state?.queue.entries.find((e) => e.id === id);
+    if (entry) ask("pause", entry);
+  });
+
   // ------------------------------------------------------------ results
 
   function finished(entries) {
@@ -3599,12 +3960,13 @@
                       )
                     : t("pl.results.noSummary")),
             ),
+            // Its label, then the step as its owner wrote it (the gap is
+            // the label's, so no punctuation meets the text in Chinese)
             entry.next_step
               ? el(
                   "span",
                   { class: "pl-r-next" },
                   el("b", { text: t("pl.results.next") }),
-                  " ",
                   entry.next_step,
                 )
               : null,
@@ -3675,7 +4037,7 @@
           {},
           el("td", {
             colspan: "5",
-            class: "pl-dim",
+            class: "pl-empty",
             text: t("pl.history.empty"),
           }),
         ),
@@ -3689,14 +4051,26 @@
       return el(
         "tr",
         { title: entry.result_summary ?? entry.why ?? null },
-        el("td", { class: "num", text: clock(ended) }),
+        // On a phone the date alone (or today's time), so the id keeps
+        // its room
+        el(
+          "td",
+          { class: "num" },
+          el("span", { class: "pl-h-long", text: clock(ended) }),
+          el("span", { class: "pl-h-short", text: shortClock(ended) }),
+        ),
         el("td", {}, stateBadge(state)),
         el(
           "td",
           { class: "pl-h-entry" },
           groupChip(entry, slots),
           el("code", { class: "pl-id", text: entry.id }),
-          el("span", { class: "pl-h-title", text: entry.title }),
+          // Cut to the column: the whole title in its tooltip
+          el("span", {
+            class: "pl-h-title",
+            text: entry.title,
+            title: entry.title,
+          }),
         ),
         el("td", { class: "num", text: took ?? "–" }),
         el("td", { text: entry.owner ?? "" }),
@@ -3750,7 +4124,27 @@
 
   window.addEventListener("lang-change", () => {
     if (pl.state) render();
+    else renderLoading();
+    if (pl.error) renderError();
     for (const box of document.querySelectorAll("[data-curve], [data-scores]"))
       box.redraw?.();
   });
+
+  /** Until the first state comes, each part says it is being read */
+  function renderLoading() {
+    const reading = t("pl.loading");
+    fill($("pl-m-local").querySelector(".pl-m-state"), light("off", reading));
+    $("pl-timeline-note").textContent = reading;
+    for (const id of ["pl-queue", "pl-results"])
+      fill($(id), el("li", { class: "pl-empty", text: reading }));
+    fill(
+      $("pl-history"),
+      el(
+        "tr",
+        {},
+        el("td", { colspan: "5", class: "pl-empty", text: reading }),
+      ),
+    );
+  }
+  renderLoading();
 })();

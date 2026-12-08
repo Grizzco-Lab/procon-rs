@@ -8,9 +8,10 @@
 //! and kept until the corpus file or the names of the terms in scope
 //! change ([`Wild`]). The knowledge and reviews folders may be a network
 //! mount that other work loads heavily, so nothing a request answers with
-//! reads many files from them: the fact cards of game data (every stored
-//! document) are read on a thread when the store's index file changed,
-//! and the entry says `cards_pending` until they are there ([`Cards`]);
+//! reads many files from them: the fact cards of game data and the
+//! Overfishing Wiki's pages (every stored document, `pedia::shelf`) are
+//! read on a thread when the store's index file changed, and the entry
+//! says `cards_pending` until they are there ([`Cards`]);
 //! the reviews of #vod-review VODs are listed once a minute
 //! ([`REVIEWED_FOR`]), not looked up per quoted comment.
 //!
@@ -24,8 +25,10 @@
 //! - `GET pedia/<term id>?quotes=`: one entry: the term (official names,
 //!   aliases with their note, source and, for those of the user file, the
 //!   alias's id), the user file's own record of a new term, the relations
-//!   both ways, a stat.ink icon from the asset catalogue, fact cards
-//!   (`cards_pending` while a thread still reads them: ask again), the
+//!   both ways, a stat.ink icon from the asset catalogue, fact cards and
+//!   the Overfishing Wiki's page under its Japanese name (`wiki`: title,
+//!   link, lead, sections, last edit, credit; `cards_pending` while a
+//!   thread still reads them: ask again), the
 //!   top `quotes` comments that mention it (default [`QUOTES`], each with
 //!   reviewer, date, era, the Discord link and, when the VOD is a review
 //!   here with the moment placed, the review to open at `t_s`), the
@@ -51,7 +54,7 @@ use cuttlefish::expert::{self, ExpertComment};
 use cuttlefish::glossary::{AliasStatus, Glossary, RelationKind, Term};
 use cuttlefish::index::FlatIndex;
 use cuttlefish::notes;
-use cuttlefish::pedia::{self, FactCard, Section};
+use cuttlefish::pedia::{self, FactCard, Section, Shelf, WikiPage};
 use cuttlefish::questions::Bank;
 use cuttlefish::slang::{self, UserGlossary};
 use cuttlefish::store::Store;
@@ -83,13 +86,13 @@ pub struct Wild {
     mentions: BTreeMap<String, Vec<usize>>,
 }
 
-/// The fact cards as read, with the knowledge folder and the size and
-/// time of the store's index file they were read for (a file: every
-/// import rewrites it, while a folder's time may never change on a
-/// network mount)
+/// The fact cards and the wiki's pages as read, with the knowledge folder
+/// and the size and time of the store's index file they were read for (a
+/// file: every import rewrites it, while a folder's time may never change
+/// on a network mount)
 struct Cards {
     stamp: (PathBuf, u64, Option<SystemTime>),
-    cards: Arc<Vec<FactCard>>,
+    shelf: Arc<Shelf>,
 }
 
 /// The fact cards between requests: the ones read last, and whether a
@@ -370,18 +373,18 @@ impl Pedia {
         Ok(wild)
     }
 
-    /// The fact cards of game data as read last (none before the first
-    /// read is done), and whether a thread is reading them now: one starts
-    /// when the store's index file changed since, so no request waits for
-    /// every stored document to be read
-    fn cards(&self, root: &Path, loaded: &Arc<Loaded>) -> (Arc<Vec<FactCard>>, bool) {
+    /// The fact cards of game data and the wiki's pages as read last (none
+    /// before the first read is done), and whether a thread is reading them
+    /// now: one starts when the store's index file changed since, so no
+    /// request waits for every stored document to be read
+    fn cards(&self, root: &Path, loaded: &Arc<Loaded>) -> (Arc<Shelf>, bool) {
         let (len, time) = stamp_of(&FlatIndex::entries_file(&root.join("index")));
         let stamp = (root.to_path_buf(), len, time);
         let mut state = self.cards.lock().unwrap();
         let have = state
             .read
             .as_ref()
-            .map(|c| Arc::clone(&c.cards))
+            .map(|c| Arc::clone(&c.shelf))
             .unwrap_or_default();
         if state.read.as_ref().is_some_and(|c| c.stamp == stamp) {
             return (have, false);
@@ -393,16 +396,17 @@ impl Pedia {
             let root = root.to_path_buf();
             std::thread::spawn(move || {
                 let started = Instant::now();
-                let cards = pedia::fact_cards(&root, &loaded.glossary);
+                let shelf = pedia::shelf(&root, &loaded.glossary);
                 log::info!(
-                    "Pedia: {} fact cards read in {:.1} s",
-                    cards.len(),
+                    "Pedia: {} fact cards and {} wiki pages read in {:.1} s",
+                    shelf.cards.len(),
+                    shelf.wiki.len(),
                     started.elapsed().as_secs_f32()
                 );
                 let mut state = state.lock().unwrap();
                 state.read = Some(Cards {
                     stamp,
-                    cards: Arc::new(cards),
+                    shelf: Arc::new(shelf),
                 });
                 state.reading = false;
             });
@@ -539,8 +543,9 @@ impl Pedia {
             .max_by_key(|a| (a.format == "svg", a.width.unwrap_or(0)))
             .map(|a| a.id.clone());
 
-        let (all_cards, cards_pending) = self.cards(root, &loaded);
-        let cards: Vec<&FactCard> = all_cards.iter().filter(|c| c.term == t.id).collect();
+        let (shelf, cards_pending) = self.cards(root, &loaded);
+        let cards: Vec<&FactCard> = shelf.cards.iter().filter(|c| c.term == t.id).collect();
+        let wiki: Vec<&WikiPage> = shelf.wiki.iter().filter(|w| w.term == t.id).collect();
         // Expert notes about it, and the deep questions that name it (with
         // the note answering each, if one does)
         let all_notes = notes::list(root)?;
@@ -614,6 +619,7 @@ impl Pedia {
             "related": { "out": outgoing, "in": incoming },
             "icon": icon,
             "cards": cards,
+            "wiki": wiki,
             "cards_pending": cards_pending,
             "notes": notes,
             "questions": questions,

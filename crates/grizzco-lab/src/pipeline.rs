@@ -30,7 +30,24 @@
 //! writes their priorities into the file, holding the lock the helper takes
 //! (`<queue>.lock`, an exclusive `flock`) and writing atomically, with
 //! every other field kept as it was ([`write_order`]). Nothing else here
-//! writes.
+//! writes the file.
+//!
+//! The page also pauses and starts entries ([`Act`]), through AgentZero's
+//! helper, where that logic lives: `uv run agentzero-queue stop|launch
+//! <id> --by "from the Pipeline page" --json` in the AgentZero folder, no
+//! colours asked of it, in a session of its own, on a thread of its own
+//! named for the exit ([`Action`]). Pause saves a running entry's state
+//! and stops it (its trainer's `STOP` file, else it is cancelled), here or
+//! through the win11 runner, and leaves it paused; Start starts a paused
+//! or waiting entry on its machine from its save (here as a systemd user
+//! unit, on win11 as a start request its runner takes even while held,
+//! `win11/START` beside the queue, [`REQUEST_FILE`]). A start is refused
+//! at once while the Studio records (`Inspector::recording_in_progress`,
+//! as the Vision run asks); the helper refuses the rest with a reason
+//! (exit 3, 75 while the storage guard holds), which the page shows. A
+//! pause can take minutes (a trainer saves at its next check), so the
+//! request answers at once and the state carries each entry's action until
+//! [`ACTION_KEPT`] after it ended.
 //!
 //! A sampler samples the machine every [`SAMPLE_EVERY`], read-only
 //! ([`Sample`]): this host's GPU through `nvidia-smi` (utilization,
@@ -52,9 +69,9 @@
 //! and the log's last line.
 //!
 //! The sampler also watches the disks the work lands on ([`Storage`]): the
-//! Proxmox host's ZFS pools (`[pipeline] storage_host`, `pve`: every VM's
-//! disk is a thin zvol on its `rpool`, and a full pool hangs the host and
-//! both VMs), read once a minute over ssh without waiting for the answer
+//! Proxmox host's ZFS pools (`[pipeline] storage_host`, none by default:
+//! every VM's disk is a thin zvol on its `rpool`, and a full pool hangs the
+//! host and both VMs), read once a minute over ssh without waiting for the answer
 //! ([`PoolProbe`]), this host's `/`, and the win11 VM's `C:` from its
 //! runner's file (`disk`). The watched pool's level ([`pool_level`], the
 //! thresholds of AgentZero's storage guard) goes to the page, which shows
@@ -97,10 +114,16 @@
 //! - `GET log?id=<entry>`: the last lines of an entry's log
 //! - `POST order` with `{"order": [ids]}`: the waiting entries in that
 //!   order, top first (see [`write_order`]); answers with `state`
+//! - `GET pause?id=<entry>`: how a pause of it would go, for the page's
+//!   confirmation (the helper's dry run: its `STOP` file, or cancelled);
+//!   `202` while the helper is asked, then kept for [`CHECK_FRESH`]
+//! - `POST pause` and `POST start` with `{"id": "<entry>"}`: pause or start
+//!   it; answers at once with its [`Action`], which `state` then carries
 //!
 //! Only files the queue names are read for `run` and `log`. Errors are
 //! `{"error": "..."}` with status 400 (404 for an unknown endpoint or
-//! entry, 409 when the queue file stays locked).
+//! entry, 409 when the queue file stays locked or a pause or start of the
+//! entry is under way).
 
 use crate::inspect::objects::write_atomic;
 use alloc::collections::{BTreeMap, VecDeque};
@@ -237,10 +260,6 @@ const SPAN_GAP_MS: u64 = 4 * 5000;
 /// How long `POST order` waits for the queue's lock
 const LOCK_WAIT: Duration = Duration::from_secs(5);
 
-/// The Proxmox host whose pools are read, by default (`[pipeline]
-/// storage_host`)
-pub const STORAGE_HOST: &str = "pve";
-
 /// What runs there, by default (`[pipeline] storage_command`)
 pub const STORAGE_COMMAND: &str = "zpool list -Hp -o name,size,alloc,free,cap,frag";
 
@@ -261,24 +280,54 @@ const STORAGE_STALE: Duration = Duration::from_secs(5 * 60);
 pub const GB: u64 = 1_000_000_000;
 
 /// The watched pool is low under this much free, or at [`LOW_CAP`] % used
-/// and more: AgentZero's runners then start nothing new
-pub const LOW_FREE: u64 = 300 * GB;
+/// and more: AgentZero's runners then start nothing new (its
+/// `runs/space.json`, `hold_free_gb` and `hold_percent`). Free as `zpool
+/// list` counts it: ZFS keeps about 134 GB of it back (slop space and
+/// reservations), so 235 GB free is about 100 GB usable
+pub const LOW_FREE: u64 = 235 * GB;
 
 /// See [`LOW_FREE`]
-pub const LOW_CAP: f64 = 85.0;
+pub const LOW_CAP: f64 = 95.0;
 
-/// The watched pool is critical under this much free: AgentZero's guard
-/// then stops the running jobs
-pub const CRITICAL_FREE: u64 = 150 * GB;
+/// The watched pool is critical under this much free (`zpool list`'s, as
+/// [`LOW_FREE`]): AgentZero's guard then stops the running jobs
+/// (`critical_free_gb`)
+pub const CRITICAL_FREE: u64 = 185 * GB;
 
 /// Largest request body
 const BODY_LIMIT: u64 = 64 << 10;
+
+/// The queue helper the page's Pause and Start run, in the AgentZero folder
+pub const QUEUE_TOOL: [&str; 3] = ["uv", "run", "agentzero-queue"];
+
+/// Who asks the helper, as its notes on the entries say it
+pub const BY: &str = "from the Pipeline page";
+
+/// The helper's exit code of a refusal, and of one while the storage guard
+/// holds
+const REFUSED: i32 = 3;
+const HELD: i32 = 75;
+
+/// The win11 runner's start request, beside its gpu.json (and its `HOLD`):
+/// the entry a Start asked it to take, which it takes at its next look
+/// even while held (AgentZero's `win11.REQUEST`)
+pub const REQUEST_FILE: &str = "START";
+
+/// How long a pause's or start's end is kept for the page
+pub const ACTION_KEPT: Duration = Duration::from_secs(600);
+
+/// How long a dry run of a pause answers the page's confirmation
+pub const CHECK_FRESH: Duration = Duration::from_secs(10);
 
 /// The Pipeline's settings, from `[pipeline]`
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     /// The queue file agents keep
     pub queue: PathBuf,
+    /// AgentZero's folder (`[predictor] agentzero`), where the queue
+    /// helper runs, and the helper ([`QUEUE_TOOL`])
+    pub agentzero: PathBuf,
+    pub queue_tool: Vec<String>,
     /// The folder of the sampler's files: [`HISTORY_FILE`],
     /// [`SNAPSHOT_FILE`], [`LOCK_FILE`], [`SAMPLER_LOG`]
     pub cache: PathBuf,
@@ -314,13 +363,11 @@ impl Settings {
             .join("gpu.json");
         Self {
             queue,
+            agentzero: agentzero.to_path_buf(),
+            queue_tool: QUEUE_TOOL.map(String::from).to_vec(),
             cache: cuttlefish::store::cache_dir(),
             remote,
-            storage_host: config
-                .storage_host
-                .unwrap_or_else(|| String::from(STORAGE_HOST))
-                .trim()
-                .to_string(),
+            storage_host: config.storage_host.unwrap_or_default().trim().to_string(),
             storage_command: config
                 .storage_command
                 .unwrap_or_else(|| String::from(STORAGE_COMMAND)),
@@ -2173,6 +2220,180 @@ struct Inner {
     other_config: Option<String>,
 }
 
+// ---------------------------------------------------------- pause, start
+
+/// What the page asks of an entry, through AgentZero's queue helper
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Act {
+    /// Save its state, then stop it (`agentzero-queue stop`)
+    Pause,
+    /// Start it on its machine, from its save (`agentzero-queue launch`)
+    Start,
+}
+
+impl Act {
+    /// Its name for the page
+    pub fn name(self) -> &'static str {
+        match self {
+            Act::Pause => "pause",
+            Act::Start => "start",
+        }
+    }
+
+    /// The helper's command for it
+    fn command(self) -> &'static str {
+        match self {
+            Act::Pause => "stop",
+            Act::Start => "launch",
+        }
+    }
+}
+
+/// A pause or start of an entry: running while the helper works, then how
+/// it ended, which the page shows on the entry for [`ACTION_KEPT`]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Action {
+    /// [`Act::name`]
+    pub act: &'static str,
+    /// `running`, then `done`, `refused` or `failed`
+    pub state: &'static str,
+    /// When it was asked and when it ended, Unix ms
+    pub since_ms: u64,
+    pub ended_ms: Option<u64>,
+    /// A refusal's kind: `recording` (the lab's own), or the helper's
+    /// (`running`, `not-running`, `status`, `command`, `waits`, `resume`,
+    /// `storage`, `runner`, `machine`, `missing`)
+    pub refused: Option<String>,
+    /// What it did, why not, or what went wrong, in a sentence
+    pub text: Option<String>,
+    /// The helper's answer as it printed it (`how`, `saved`, `unit`...)
+    pub result: Option<Value>,
+}
+
+impl Action {
+    fn new(act: Act, now: u64) -> Self {
+        Action {
+            act: act.name(),
+            state: "running",
+            since_ms: now,
+            ended_ms: None,
+            refused: None,
+            text: None,
+            result: None,
+        }
+    }
+
+    /// Ended by the helper's exit `code`, its `--json` line (its stdout's
+    /// last) and its stderr: done on 0, refused on [`REFUSED`] and [`HELD`]
+    /// (the storage guard holds), else failed
+    fn end(&mut self, code: Option<i32>, stdout: &str, stderr: &str) {
+        let last = |text: &str| {
+            text.lines()
+                .rev()
+                .map(str::trim)
+                .find(|line| !line.is_empty())
+                .map(String::from)
+        };
+        let answer = last(stdout)
+            .and_then(|line| serde_json::from_str::<Value>(&line).ok())
+            .filter(Value::is_object);
+        let said = |key: &str| {
+            answer
+                .as_ref()
+                .and_then(|a| a[key].as_str())
+                .map(String::from)
+        };
+        self.ended_ms = Some(unix_ms());
+        match code {
+            Some(0) => {
+                self.state = "done";
+                self.text = said("text");
+            }
+            Some(REFUSED | HELD) => {
+                self.state = "refused";
+                self.refused = said("refused").or(Some(String::from(if code == Some(HELD) {
+                    "storage"
+                } else {
+                    "unknown"
+                })));
+                self.text = said("reason").or_else(|| last(stderr));
+            }
+            _ => {
+                self.state = "failed";
+                self.text = said("error").or_else(|| last(stderr)).or_else(|| {
+                    Some(match code {
+                        Some(code) => format!("the helper exited with {code}"),
+                        None => String::from("the helper was killed"),
+                    })
+                });
+            }
+        }
+        self.result = answer;
+    }
+
+    /// Refused here, before the helper is asked
+    fn refuse(&mut self, kind: &str, text: String) {
+        self.state = "refused";
+        self.ended_ms = Some(unix_ms());
+        self.refused = Some(kind.to_string());
+        self.text = Some(text);
+    }
+
+    /// Failed here: the helper could not run
+    fn fail(&mut self, e: &anyhow::Error) {
+        self.state = "failed";
+        self.ended_ms = Some(unix_ms());
+        self.text = Some(format!("{e:#}"));
+    }
+}
+
+/// A dry run of a pause for the page's confirmation: under way, or its
+/// answer (a finished [`Action`]) and when it was asked
+struct Check {
+    asked: Instant,
+    answer: Option<Value>,
+}
+
+/// Run AgentZero's queue helper ([`Settings::queue_tool`]) on the queue
+/// with `args` in the AgentZero folder, as the lab runs AgentZero's other
+/// tools (no colours asked of it), in a session of its own, so a Ctrl-C at
+/// the lab's terminal does not cut a pause short: its exit code, stdout and
+/// stderr
+fn run_helper(settings: &Settings, args: &[&str]) -> Result<(Option<i32>, String, String)> {
+    let (program, first) = settings
+        .queue_tool
+        .split_first()
+        .context("no queue helper")?;
+    let mut command = Command::new(program);
+    crate::predictor::plain(&mut command)
+        .args(first)
+        .arg("--file")
+        .arg(&settings.queue)
+        .args(args)
+        .current_dir(&settings.agentzero)
+        .stdin(Stdio::null());
+    // SAFETY: setsid(2) is async-signal-safe and touches no memory
+    unsafe {
+        command.pre_exec(|| {
+            if libc::setsid() < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let output = command
+        .output()
+        .with_context(|| format!("cannot run {program} in {}", settings.agentzero.display()))?;
+    Ok((
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    ))
+}
+
+/// Which session the Studio records now, if any
+pub type Recording = Box<dyn Fn() -> Option<String> + Send + Sync>;
+
 /// The Pipeline app: the sampler's findings and the queue
 pub struct Pipeline {
     settings: Settings,
@@ -2182,6 +2403,11 @@ pub struct Pipeline {
     storage: Mutex<Storage>,
     /// The pools' reading under way
     probe: Mutex<PoolProbe>,
+    /// Each entry's last pause or start, and the dry runs of pauses
+    actions: Mutex<HashMap<String, Action>>,
+    checks: Mutex<HashMap<String, Check>>,
+    /// The session the Studio records, which a start waits for
+    recording: Recording,
 }
 
 impl Pipeline {
@@ -2197,14 +2423,21 @@ impl Pipeline {
                 ..Inner::default()
             }),
             probe: Mutex::default(),
+            actions: Mutex::default(),
+            checks: Mutex::default(),
+            recording: Box::new(|| None),
         }
     }
 
     /// The lab's Pipeline: the sampler's files read back every
     /// [`SAMPLE_EVERY`] on a thread of its own, which starts a sampler
-    /// whenever none runs (see the module docs)
-    pub fn start(settings: Settings) -> Arc<Self> {
-        let pipeline = Arc::new(Self::new(settings));
+    /// whenever none runs (see the module docs); `recording` tells the
+    /// session the Studio records, which a start waits for
+    pub fn start(settings: Settings, recording: Recording) -> Arc<Self> {
+        let pipeline = Arc::new(Self {
+            recording,
+            ..Self::new(settings)
+        });
         let lab = Arc::clone(&pipeline);
         std::thread::Builder::new()
             .name(String::from("pipeline"))
@@ -2637,7 +2870,8 @@ impl Pipeline {
         for entry in entries {
             let mut members: Vec<u32> = Vec::new();
             let mut found_by = "";
-            if let Some(pgid) = entry.pgid {
+            // Group 0 is no group: it is where the kernel's threads are
+            if let Some(pgid) = entry.pgid.filter(|&pgid| pgid != 0) {
                 members.extend(procs.iter().filter(|p| p.pgid == pgid).map(|p| p.pid));
                 found_by = "pgid";
             }
@@ -3047,6 +3281,7 @@ impl Pipeline {
             })
             .collect();
         let remote = inner.remote.as_ref().filter(|_| fresh);
+        let actions = self.kept_actions(now);
         let entries: Vec<Value> = inner
             .queue
             .entries
@@ -3116,6 +3351,10 @@ impl Pipeline {
                         "first_ms": spans.first().map(|s| s.0),
                         "last_ms": spans.last().map(|s| s.1),
                     })),
+                    // A pause asked of it (the helper's `stopping`), and
+                    // the page's last pause or start of it
+                    "stopping_ms": entry.extra.get("stopping").and_then(Value::as_str).and_then(parse_time),
+                    "action": actions.get(&entry.id),
                 })
             })
             .collect();
@@ -3149,6 +3388,7 @@ impl Pipeline {
                 "swap_free": swap_free,
             })),
             "storage": self.storage().to_json(now),
+            "start_request": self.start_request(),
             "queue": {
                 "path": self.settings.queue,
                 "updated_ms": inner.queue.updated.as_deref().and_then(parse_time),
@@ -3273,13 +3513,164 @@ impl Pipeline {
         Ok(json!({ "path": path, "lines": lines, "modified_ms": modified_ms(&path) }))
     }
 
-    fn get(&self, path: &str, query: &HashMap<String, String>) -> Result<Value, Status> {
+    fn actions(&self) -> std::sync::MutexGuard<'_, HashMap<String, Action>> {
+        self.actions.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn checks(&self) -> std::sync::MutexGuard<'_, HashMap<String, Check>> {
+        self.checks.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Each entry's pause or start under way or ended within
+    /// [`ACTION_KEPT`]; older ones are forgotten
+    fn kept_actions(&self, now: u64) -> HashMap<String, Action> {
+        let kept = ACTION_KEPT.as_millis() as u64;
+        let mut actions = self.actions();
+        actions.retain(|_, action| {
+            action
+                .ended_ms
+                .is_none_or(|ended| now.saturating_sub(ended) < kept)
+        });
+        actions.clone()
+    }
+
+    /// Pause or start the entry `id`: its [`Action`], the helper at work on
+    /// a thread of its own (named for the exit while it runs), or a start
+    /// refused at once while the Studio records; `409` while a pause or
+    /// start of it is under way
+    fn act(self: &Arc<Self>, act: Act, id: &str) -> Result<Value, Status> {
+        self.entry(id)?;
+        let mut action = Action::new(act, unix_ms());
+        {
+            let mut actions = self.actions();
+            if let Some(under_way) = actions.get(id).filter(|a| a.state == "running") {
+                return Err(Status(
+                    StatusCode::CONFLICT,
+                    anyhow::anyhow!("a {} of {id} is under way", under_way.act),
+                ));
+            }
+            // The GPU is the recording's while the Studio records
+            if act == Act::Start
+                && let Some(session) = (self.recording)()
+            {
+                action.refuse("recording", format!("the Studio is recording {session}"));
+                log::info!("Pipeline: {id} not started from the page: recording {session}");
+                actions.insert(id.to_string(), action.clone());
+                return Ok(json!(action));
+            }
+            actions.insert(id.to_string(), action.clone());
+        }
+        log::info!("Pipeline: {} {id} from the page", act.name());
+        let pipeline = Arc::clone(self);
+        let entry = id.to_string();
+        let busy = crate::exit::Busy::new(format!(
+            "agentzero-queue {} {id} (the Pipeline's {})",
+            act.command(),
+            act.name()
+        ));
+        let spawned = std::thread::Builder::new()
+            .name(format!("pipeline-{}", act.name()))
+            .spawn(move || {
+                let ran = run_helper(
+                    &pipeline.settings,
+                    &[act.command(), &entry, "--by", BY, "--json"],
+                );
+                drop(busy);
+                let mut actions = pipeline.actions();
+                let Some(action) = actions.get_mut(&entry) else {
+                    return;
+                };
+                match ran {
+                    Ok((code, stdout, stderr)) => action.end(code, &stdout, &stderr),
+                    Err(e) => action.fail(&e),
+                }
+                log::info!(
+                    "Pipeline: {} of {entry}: {}: {}",
+                    action.act,
+                    action.state,
+                    action.text.as_deref().unwrap_or_default()
+                );
+            });
+        if let Err(e) = spawned {
+            action.fail(&anyhow::Error::from(e).context("cannot start a thread"));
+            self.actions().insert(id.to_string(), action.clone());
+        }
+        Ok(json!(action))
+    }
+
+    /// How a pause of the entry `id` would go, for the page's confirmation:
+    /// the helper's dry run, asked on a thread (`202` meanwhile) and kept
+    /// for [`CHECK_FRESH`]
+    fn check_pause(self: &Arc<Self>, id: &str) -> Result<Value, Status> {
+        self.entry(id)?;
+        let asking = || {
+            Status(
+                StatusCode::ACCEPTED,
+                anyhow::anyhow!("asking how {id} would pause"),
+            )
+        };
+        let mut checks = self.checks();
+        if let Some(check) = checks.get(id) {
+            match &check.answer {
+                None => return Err(asking()),
+                Some(answer) if check.asked.elapsed() < CHECK_FRESH => return Ok(answer.clone()),
+                Some(_) => {}
+            }
+        }
+        checks.insert(
+            id.to_string(),
+            Check {
+                asked: Instant::now(),
+                answer: None,
+            },
+        );
+        drop(checks);
+        let pipeline = Arc::clone(self);
+        let entry = id.to_string();
+        let busy = crate::exit::Busy::new(format!("agentzero-queue stop {id} --dry-run"));
+        std::thread::Builder::new()
+            .name(String::from("pipeline-check"))
+            .spawn(move || {
+                let mut action = Action::new(Act::Pause, unix_ms());
+                match run_helper(&pipeline.settings, &["stop", &entry, "--dry-run", "--json"]) {
+                    Ok((code, stdout, stderr)) => action.end(code, &stdout, &stderr),
+                    Err(e) => action.fail(&e),
+                }
+                drop(busy);
+                if let Some(check) = pipeline.checks().get_mut(&entry) {
+                    check.answer = Some(json!(action));
+                }
+            })
+            .context("cannot start a thread")?;
+        Err(asking())
+    }
+
+    /// The win11 runner's start request, if one waits ([`REQUEST_FILE`]):
+    /// the entry, when it was asked (Unix ms) and who asked
+    fn start_request(&self) -> Value {
+        let path = self.settings.remote.with_file_name(REQUEST_FILE);
+        let Some(doc) = std::fs::read(path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .filter(|doc| doc["id"].is_string())
+        else {
+            return Value::Null;
+        };
+        json!({
+            "id": doc["id"],
+            "at_ms": doc["at"].as_str().and_then(parse_time),
+            "by": doc["by"],
+        })
+    }
+
+    fn get(self: &Arc<Self>, path: &str, query: &HashMap<String, String>) -> Result<Value, Status> {
         let text = |key: &str| query.get(key).map(String::as_str).unwrap_or_default();
         match path {
             "state" => Ok(self.state(text("since").parse().ok())),
             "timeline" => Ok(self.timeline(text("minutes").parse().unwrap_or(180))),
             "run" => self.run(text("id")),
             "log" => self.log(text("id")),
+            "pause" => self.check_pause(text("id")),
             _ => Err(Status(
                 StatusCode::NOT_FOUND,
                 anyhow::anyhow!("no endpoint {path}"),
@@ -3287,8 +3678,22 @@ impl Pipeline {
         }
     }
 
-    fn post(&self, path: &str, body: &[u8]) -> Result<Value, Status> {
+    fn post(self: &Arc<Self>, path: &str, body: &[u8]) -> Result<Value, Status> {
         match path {
+            "pause" | "start" => {
+                #[derive(Deserialize)]
+                struct Asked {
+                    id: String,
+                }
+                let asked: Asked =
+                    serde_json::from_slice(body).map_err(|e| anyhow::anyhow!("bad {path}: {e}"))?;
+                let act = if path == "pause" {
+                    Act::Pause
+                } else {
+                    Act::Start
+                };
+                self.act(act, &asked.id)
+            }
             "order" => {
                 #[derive(Deserialize)]
                 struct Order {
@@ -3975,11 +4380,11 @@ mod tests {
             cap,
             ..rpool.clone()
         };
-        // Low under 300 GB free or at 85 % used; critical under 150 GB
-        assert_eq!(pool_level(&pool(299 * GB, 70.0)), "low");
-        assert_eq!(pool_level(&pool(400 * GB, 85.0)), "low");
-        assert_eq!(pool_level(&pool(149 * GB, 97.0)), "critical");
-        assert_eq!(pool_level(&pool(300 * GB, 84.0)), "ok");
+        // Low under 235 GB free or at 95 % used; critical under 185 GB
+        assert_eq!(pool_level(&pool(234 * GB, 70.0)), "low");
+        assert_eq!(pool_level(&pool(400 * GB, 95.0)), "low");
+        assert_eq!(pool_level(&pool(184 * GB, 97.0)), "critical");
+        assert_eq!(pool_level(&pool(235 * GB, 94.0)), "ok");
 
         let now = 10 * 60_000;
         let mut storage = Storage {
@@ -4049,6 +4454,8 @@ mod tests {
         let dir = scratch("follow");
         let pipeline = Pipeline::new(Settings {
             queue: dir.join("queue.json"),
+            agentzero: dir.clone(),
+            queue_tool: Vec::new(),
             cache: dir.clone(),
             remote: dir.join("win11/gpu.json"),
             storage_host: String::from("pve"),
@@ -4135,6 +4542,165 @@ mod tests {
         let state = pipeline.state(None);
         assert_eq!(state["gpu"], Value::Null);
         assert!(state["gpu_error"].as_str().unwrap().contains("the sampler"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_helpers_answers_end_an_action() {
+        let ended = |code: Option<i32>, stdout: &str, stderr: &str| {
+            let mut action = Action::new(Act::Pause, 1);
+            action.end(code, stdout, stderr);
+            action
+        };
+        let text = "paused from the Pipeline page: saved at step 40 (STOP)";
+        let done = ended(
+            Some(0),
+            &format!(
+                "noise\n{}\n",
+                json!({"id": "a", "how": "STOP", "text": text})
+            ),
+            "",
+        );
+        assert_eq!((done.state, done.text.as_deref()), ("done", Some(text)));
+        assert_eq!(done.result.unwrap()["how"], "STOP");
+        let refused = ended(
+            Some(3),
+            r#"{"id": "a", "refused": "resume", "reason": "no resume.pt in x"}"#,
+            "",
+        );
+        assert_eq!(
+            (
+                refused.state,
+                refused.refused.as_deref(),
+                refused.text.as_deref()
+            ),
+            ("refused", Some("resume"), Some("no resume.pt in x"))
+        );
+        // The storage guard's exit says it without the JSON too
+        let held = ended(Some(75), "", "held: storage hold\n");
+        assert_eq!(
+            (held.state, held.refused.as_deref(), held.text.as_deref()),
+            ("refused", Some("storage"), Some("held: storage hold"))
+        );
+        let failed = ended(
+            Some(1),
+            "",
+            "Traceback (most recent call last):\nValueError: boom\n",
+        );
+        assert_eq!(
+            (failed.state, failed.text.as_deref()),
+            ("failed", Some("ValueError: boom"))
+        );
+        assert!(failed.ended_ms.is_some());
+        let killed = ended(None, "", "");
+        assert_eq!(killed.text.as_deref(), Some("the helper was killed"));
+    }
+
+    #[test]
+    fn pause_and_start_ask_the_helper_on_a_thread() {
+        let dir = scratch("act");
+        let queue = dir.join("queue.json");
+        let entries = json!({"entries": [
+            {"id": "a", "status": "running", "stopping": "2026-10-29T15:20:00-07:00"},
+            {"id": "b", "status": "paused"},
+        ]});
+        std::fs::write(&queue, entries.to_string()).unwrap();
+        // A helper of its own: its arguments say what it answers
+        let script = r#"sleep 0.2; case "$3 $4 $5" in
+            "stop a --dry-run") echo '{"id": "a", "how": "STOP", "text": "a saves its state"}' ;;
+            "stop a --by") echo '{"id": "a", "how": "STOP", "text": "paused: saved at step 40"}' ;;
+            "launch b --by") echo '{"id": "b", "refused": "resume", "reason": "no resume.pt"}'; exit 3 ;;
+            *) echo "asked $*" >&2; exit 1 ;;
+            esac"#;
+        let recording = Arc::new(Mutex::new(None::<String>));
+        let told = Arc::clone(&recording);
+        let pipeline = Arc::new(Pipeline {
+            recording: Box::new(move || told.lock().unwrap().clone()),
+            ..Pipeline::new(Settings {
+                queue: queue.clone(),
+                agentzero: dir.clone(),
+                queue_tool: ["sh", "-c", script, "helper"].map(String::from).to_vec(),
+                cache: dir.clone(),
+                remote: dir.join("win11/gpu.json"),
+                storage_host: String::new(),
+                storage_command: String::new(),
+                sampler: None,
+            })
+        });
+        let ended = |id: &str| -> Action {
+            let waited = Instant::now();
+            loop {
+                let action = pipeline.kept_actions(unix_ms())[id].clone();
+                if action.state != "running" || waited.elapsed() > Duration::from_secs(10) {
+                    return action;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        };
+        let post =
+            |path: &str, id: &str| pipeline.post(path, json!({ "id": id }).to_string().as_bytes());
+        let asked = post("pause", "a").ok().unwrap();
+        assert_eq!(
+            (asked["act"].as_str(), asked["state"].as_str()),
+            (Some("pause"), Some("running"))
+        );
+        // One at a time per entry
+        assert_eq!(post("pause", "a").err().unwrap().0, StatusCode::CONFLICT);
+        let paused = ended("a");
+        assert_eq!(
+            (paused.state, paused.text.as_deref()),
+            ("done", Some("paused: saved at step 40"))
+        );
+        let state = pipeline.state(None);
+        let a = &state["queue"]["entries"][0];
+        assert_eq!(a["action"]["state"], "done");
+        assert_eq!(
+            a["stopping_ms"],
+            parse_time("2026-10-29T15:20:00-07:00").unwrap()
+        );
+        // The helper's refusal, with its reason; the Studio's recording
+        // refuses here, at once
+        post("start", "b").ok().unwrap();
+        let refused = ended("b");
+        assert_eq!(
+            (
+                refused.state,
+                refused.refused.as_deref(),
+                refused.text.as_deref()
+            ),
+            ("refused", Some("resume"), Some("no resume.pt"))
+        );
+        *recording.lock().unwrap() = Some(String::from("2026-10-29_15-00-00"));
+        let now = post("start", "b").ok().unwrap();
+        assert_eq!(now["refused"], "recording");
+        assert_eq!(now["text"], "the Studio is recording 2026-10-29_15-00-00");
+        assert_eq!(post("start", "c").err().unwrap().0, StatusCode::NOT_FOUND);
+        assert_eq!(post("stop", "a").err().unwrap().0, StatusCode::NOT_FOUND);
+        // The confirmation's dry run: 202 while the helper is asked
+        let query = HashMap::from([(String::from("id"), String::from("a"))]);
+        assert_eq!(
+            pipeline.get("pause", &query).err().unwrap().0,
+            StatusCode::ACCEPTED
+        );
+        let waited = Instant::now();
+        let check = loop {
+            match pipeline.get("pause", &query) {
+                Ok(check) => break check,
+                Err(_) if waited.elapsed() < Duration::from_secs(10) => {
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                Err(e) => panic!("{:#}", e.1),
+            }
+        };
+        assert_eq!(check["result"]["how"], "STOP");
+        assert_eq!(check["text"], "a saves its state");
+        // The win11 runner's start request, while it waits
+        std::fs::create_dir_all(dir.join("win11")).unwrap();
+        let request = json!({"id": "b", "at": "2026-10-29T15:30:00-07:00", "by": BY});
+        std::fs::write(dir.join("win11").join(REQUEST_FILE), request.to_string()).unwrap();
+        let state = pipeline.state(None);
+        assert_eq!(state["start_request"]["id"], "b");
+        assert_eq!(state["start_request"]["by"], BY);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -4317,7 +4883,7 @@ mod tests {
         );
         // The win11 VM's job starts no step of its own
         let vm = log_activity(
-            "== start Wed 09/30/2026 13:01:46.27 in C:\\Users\\cjr\\AgentZero\n\
+            "== start Wed 09/30/2026 13:01:46.27 in C:\\Users\\alice\\AgentZero\n\
              step  3750/12000  loss 3.296\n",
         );
         assert_eq!((vm.step, vm.counted), (None, false));

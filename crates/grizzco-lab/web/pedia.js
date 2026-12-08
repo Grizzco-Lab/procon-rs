@@ -5,8 +5,9 @@
 // language (slang included), filters by era and source, and A–Z or "most
 // discussed" (comments of #vod-review mentioning the term). An entry has
 // the official names, the slang, the definition, related terms both ways,
-// an icon, fact cards (filled in when the server is still reading them),
-// quotes "in the wild" (each linking its Discord message and, when the VOD
+// an icon, fact cards and the Overfishing Wiki's page under its Japanese
+// name (filled in when the server is still reading them), quotes "in the
+// wild" (each linking its Discord message and, when the VOD
 // is a review here, the review at its moment),
 // expert notes and deep questions, and "Ask Cuttlefish". Everything can be
 // corrected in place: the definition, kind and relation through the
@@ -963,9 +964,38 @@
     </section>`;
   }
 
-  /** Asks for an entry's fact cards again while the server is still
-   * reading them (`cards_pending`), and fills them in once they are there;
-   * stops when another entry is shown */
+  /** The Overfishing Wiki's page under the term's Japanese name, when the
+   * store has it: its title as a link to the page, when it was last
+   * edited, its first lines, its sections and the wiki's credit */
+  function wikiHtml(e) {
+    if (!e.wiki?.length) return "";
+    const origin = new URL(e.wiki[0].url).origin;
+    const page = (w) => {
+      const date = w.updated
+        ? new Date(w.updated * 1000).toLocaleDateString(i18nLocale(), {
+            year: "numeric",
+            month: "short",
+            day: "numeric",
+          })
+        : "";
+      return `<li class="pd-fact">
+        <a href="${escapeHtml(w.url)}" target="_blank" rel="noopener" lang="ja"><b>${escapeHtml(w.title)}</b> ↗</a>
+        ${date ? `<span class="panel-note">${escapeHtml(t("pedia.wikiEdited", { date }))}</span>` : ""}
+        ${w.lead ? `<p lang="ja">${escapeHtml(w.lead)}</p>` : ""}
+        ${w.sections.length ? `<p><span class="pd-hits-label">${escapeHtml(t("pedia.wikiSections"))}</span> <span lang="ja">${w.sections.map(escapeHtml).join(" · ")}</span></p>` : ""}
+      </li>`;
+    };
+    return `<section class="panel pd-part" aria-labelledby="pd-h-wiki">
+      <header class="panel-head pd-part-head"><h2 id="pd-h-wiki">${escapeHtml(t("pedia.wiki"))}</h2>
+        <span class="panel-note">${escapeHtml(t("pedia.wikiNote"))}</span></header>
+      <ul class="pd-facts">${e.wiki.map(page).join("")}</ul>
+      <p class="panel-note">${t("pedia.wikiCredit", { site: `<a href="${escapeHtml(origin)}/" target="_blank" rel="noopener" lang="ja">${escapeHtml(e.wiki[0].site)}</a>`, host: escapeHtml(new URL(origin).host) })}</p>
+    </section>`;
+  }
+
+  /** Asks for an entry's fact cards and wiki pages again while the server
+   * is still reading them (`cards_pending`), and fills them in once they
+   * are there; stops when another entry is shown */
   async function fillCards(entry) {
     if (pd.entry !== entry) return;
     let fresh;
@@ -978,9 +1008,12 @@
     }
     if (pd.entry !== entry) return;
     entry.cards = fresh.cards;
+    entry.wiki = fresh.wiki;
     entry.cards_pending = fresh.cards_pending;
     const box = slot("facts");
     if (box) box.innerHTML = factsHtml(entry);
+    const wiki = slot("wiki");
+    if (wiki) wiki.innerHTML = wikiHtml(entry);
     if (entry.cards_pending) setTimeout(() => fillCards(entry), CARDS_MS);
   }
 
@@ -1052,6 +1085,7 @@
           </section>
 
           <div class="pd-facts-slot" data-slot="facts">${factsHtml(e)}</div>
+          <div class="pd-facts-slot" data-slot="wiki">${wikiHtml(e)}</div>
 
           <section class="panel pd-part pd-wild" aria-labelledby="pd-h-wild">
             <header class="panel-head pd-part-head">
