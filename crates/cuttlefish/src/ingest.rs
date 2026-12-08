@@ -158,7 +158,17 @@ impl Default for Web {
 /// Import web pages and a sitemap's pages, politely (robots.txt, one
 /// request per site every `delay_s`); returns the number of documents added
 pub fn web(sink: &mut dyn Sink, web: &Web, meta: &Meta) -> Result<usize> {
-    let mut fetcher = Fetcher::new(Duration::from_secs_f32(web.delay_s.max(1.0)));
+    let mut fetcher = Fetcher::new(Duration::from_secs_f32(web.delay_s.max(1.0)))?;
+    web_with(sink, &mut fetcher, web, meta)
+}
+
+/// [`web`] through `fetcher`
+pub fn web_with(
+    sink: &mut dyn Sink,
+    fetcher: &mut Fetcher,
+    web: &Web,
+    meta: &Meta,
+) -> Result<usize> {
     let mut added = 0;
     let mut all = web.urls.clone();
     if let Some(sitemap) = &web.sitemap {
@@ -174,7 +184,7 @@ pub fn web(sink: &mut dyn Sink, web: &Web, meta: &Meta) -> Result<usize> {
         }
     }
     all.truncate(web.max_pages);
-    let all = sheet_tabs(sink, &mut fetcher, all, web.all_tabs)?;
+    let all = sheet_tabs(sink, fetcher, all, web.all_tabs)?;
     if !all.is_empty() {
         sink.note(&alloc::format!("{} pages to fetch", all.len()));
     }
@@ -187,8 +197,8 @@ pub fn web(sink: &mut dyn Sink, web: &Web, meta: &Meta) -> Result<usize> {
         }
         let raw = sink.raw_dir("web");
         let got = match google::recognise(url) {
-            Some(file) => fetch_google(&mut fetcher, &raw, url, &file),
-            None => fetch_page(&mut fetcher, &raw, url).map(Got::Doc),
+            Some(file) => fetch_google(fetcher, &raw, url, &file),
+            None => fetch_page(fetcher, &raw, url).map(Got::Doc),
         };
         match got {
             Ok(Got::Doc(doc)) => {
@@ -583,7 +593,18 @@ mod tests {
             urls: alloc::vec![String::from(tab)],
             ..Web::default()
         };
-        assert_eq!(web(&mut sink, &pages, &Meta::default()).unwrap(), 0);
+        /// Fails every request
+        struct Offline;
+        impl crate::crawl::Http for Offline {
+            fn get(&mut self, url: &str) -> Result<crate::crawl::Fetched> {
+                anyhow::bail!("no request expected: {url}")
+            }
+        }
+        let mut fetcher = Fetcher::with_http(Box::new(Offline), Duration::ZERO);
+        assert_eq!(
+            web_with(&mut sink, &mut fetcher, &pages, &Meta::default()).unwrap(),
+            0
+        );
         assert!(
             sink.notes
                 .iter()

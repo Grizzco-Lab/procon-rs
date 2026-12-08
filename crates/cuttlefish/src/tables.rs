@@ -44,7 +44,7 @@ use alloc::vec::Vec;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Longest name kept, in characters
 pub const MAX_NAME: usize = 60;
@@ -768,7 +768,7 @@ pub fn build(source: &str, members: &[Member]) -> Table {
 }
 
 /// Folder of the tables in a data folder
-pub fn dir(root: &Path) -> std::path::PathBuf {
+pub fn dir(root: &Path) -> PathBuf {
     root.join("terms")
 }
 
@@ -803,21 +803,24 @@ pub fn load_all(root: &Path) -> Vec<Table> {
     let Ok(entries) = std::fs::read_dir(dir(root)) else {
         return Vec::new();
     };
-    let mut tables: Vec<Table> = Vec::new();
-    for e in entries.flatten() {
-        let path = e.path();
-        let stem = path.file_stem().unwrap_or_default().to_string_lossy();
-        if path.extension().is_none_or(|x| x != "json") || !crate::store::is_id(&stem) {
-            continue;
-        }
-        let read = std::fs::read(&path)
+    let paths: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|path| {
+            let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+            path.extension().is_some_and(|x| x == "json") && crate::store::is_id(&stem)
+        })
+        .collect();
+    let mut tables: Vec<Table> = crate::store::read_each(&paths, |path| {
+        std::fs::read(path)
             .map_err(anyhow::Error::from)
-            .and_then(|b| Ok(serde_json::from_slice::<Table>(&b)?));
-        match read {
-            Ok(t) => tables.push(t),
-            Err(e) => log::warn!("skipping {}: {e:#}", path.display()),
-        }
-    }
+            .and_then(|b| Ok(serde_json::from_slice::<Table>(&b)?))
+            .inspect_err(|e| log::warn!("skipping {}: {e:#}", path.display()))
+            .ok()
+    })
+    .into_iter()
+    .flatten()
+    .collect();
     tables.sort_by(|a, b| (a.rank(), &a.id).cmp(&(b.rank(), &b.id)));
     tables
 }

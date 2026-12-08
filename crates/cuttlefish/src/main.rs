@@ -3,25 +3,25 @@
 //! Run `cuttlefish --help` for the commands. Keys come from the
 //! environment only, or the env file `scripts/run.sh` loads
 //! ([`cuttlefish::env_file`]): `ANTHROPIC_API_KEY` (ask, translate; or the
-//! logged-in Claude Code CLI with `--backend claude-cli`),
-//! `DISCORD_BOT_TOKEN` (ingest discord-bot) and `DISCORD_USER_TOKEN` (fetch
-//! discord).
+//! logged-in Claude Code CLI with `--backend claude-cli`) and
+//! `DISCORD_BOT_TOKEN` (ingest discord-bot).
 //!
-//! On the Claude CLI, `ask` and `eval deep` let the model look things up
-//! itself: this process serves the knowledge tools and the CLI starts this
-//! same binary as `cuttlefish mcp --socket <path>`, their MCP server
-//! (`--no-tools` asks the one-shot way). `cuttlefish mcp` alone serves the
-//! tools on stdin and stdout over the store, for any MCP client.
+//! `ask` and `eval deep` let the model look things up itself: on the API
+//! in its tool loop, with Anthropic's web search and web fetch beside the
+//! knowledge tools (`--no-web` leaves the web out), at `max` effort; on the
+//! Claude CLI this process serves the knowledge tools and the CLI starts
+//! this same binary as `cuttlefish mcp --socket <path>`, their MCP server
+//! (`--no-tools` asks the one-shot way on either). What each call of the
+//! API used and cost is printed with the answer and logged to `usage.jsonl`
+//! in the local cache ([`cuttlefish::usage`]). `cuttlefish mcp` alone
+//! serves the tools on stdin and stdout over the store, for any MCP client.
 
 use anyhow::{Context, Result, bail};
 use clap::{Args, Parser, Subcommand};
 use core::sync::atomic::{AtomicBool, Ordering};
+use cuttlefish::corpus_videos::Range;
 use cuttlefish::crawl::Fetcher;
 use cuttlefish::discord;
-use cuttlefish::discord_fetch::{
-    self, Browser, Https, Interruptible, Options, Pace, Range, TOKEN_VAR,
-};
-use cuttlefish::discord_media::{Attachments, MEDIA, size};
 use cuttlefish::doc::Document;
 use cuttlefish::embed::E5Embedder;
 use cuttlefish::eval::EvalSet;
@@ -32,13 +32,12 @@ use cuttlefish::review::{self, Reviewer, translate};
 use cuttlefish::slang::{self, UserGlossary};
 use cuttlefish::store::{self, Retrieval, Store};
 use cuttlefish::tools::{Library, Lookup, Session};
-use cuttlefish::{assets, env_file, image_text, inbox, leanny, mcp, tables};
+use cuttlefish::{assets, env_file, image_text, inbox, leanny, mcp, overfishing, tables};
 use cuttlefish::{corpus, corpus_reviews, corpus_videos, expert};
 use cuttlefish::{deep_eval, notes, questions};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
-use std::time::Instant;
 
 #[derive(Parser)]
 #[command(about = "Cuttlefish: Salmon Run knowledge store and AI reviewer")]
@@ -61,9 +60,6 @@ enum Command {
     /// Import sources into the store
     #[command(subcommand)]
     Ingest(Ingest),
-    /// Fetch raw material into a folder (the inbox reads it)
-    #[command(subcommand)]
-    Fetch(Fetch),
     /// The #vod-review corpus: the reviewed VODs of the fetched archive,
     /// their videos, and reviews of them in the lab
     #[command(subcommand)]
@@ -84,10 +80,10 @@ enum Command {
         /// A term in any language, or a sentence
         text: String,
     },
-    /// Ask Cuttlefish a question (needs a model backend, see --backend). On
-    /// the Claude CLI the model looks the store up itself with the
-    /// knowledge tools; the answer is followed by its sources and what it
-    /// looked up
+    /// Ask Cuttlefish a question (needs a model backend, see --backend). The
+    /// model looks the store up itself with the knowledge tools (on the API
+    /// the web too); the answer is followed by its sources, what it looked
+    /// up and, on the API, what it used and cost
     Ask {
         /// The question
         question: String,
@@ -97,9 +93,12 @@ enum Command {
         #[arg(short, default_value_t = 8)]
         k: usize,
         /// No knowledge tools: the excerpts retrieval picks go with the
-        /// question, as on the API
+        /// question
         #[arg(long)]
         no_tools: bool,
+        /// No web search and web fetch beside the knowledge tools (the API)
+        #[arg(long)]
+        no_web: bool,
     },
     /// Translate text with the community's names (needs a model backend)
     Translate {
@@ -144,10 +143,14 @@ enum Command {
         /// store is only read
         #[arg(long)]
         dry_run: bool,
-        /// deep: no knowledge tools on the Claude CLI: the excerpts
-        /// retrieval picks go with each question, as on the API
+        /// deep: no knowledge tools: the excerpts retrieval picks go with
+        /// each question
         #[arg(long)]
         no_tools: bool,
+        /// deep: no web search and web fetch beside the knowledge tools
+        /// (the API)
+        #[arg(long)]
+        no_web: bool,
         #[command(flatten)]
         model: ModelArgs,
     },
@@ -164,7 +167,7 @@ enum Command {
     },
     /// Re-chunk and re-embed every stored document
     Reindex,
-    /// Read the images `fetch discord --attachments media` downloaded,
+    /// Read the images downloaded beside a Discord archive (media/discord),
     /// with the model (see --backend): the text in each, in its language
     /// and in English, and what it shows (tables, marks on maps, numbers),
     /// kept by the image's hash in <knowledge>/media/image-text.jsonl, so
@@ -174,7 +177,7 @@ enum Command {
         /// Only these channels (links, <server>/<channel> or ids;
         /// repeatable); by default every fetched channel with images
         #[arg(long)]
-        channel: Vec<discord_fetch::ChannelRef>,
+        channel: Vec<discord::ChannelRef>,
         /// Only count and list the images a run would read
         #[arg(long)]
         dry_run: bool,
@@ -247,9 +250,10 @@ struct ModelArgs {
     /// Model name; by default claude-opus-5-5, on either backend
     #[arg(long, env = "CUTTLEFISH_MODEL")]
     model: Option<String>,
-    /// Effort: low, medium, high, xhigh, max
-    #[arg(long, default_value = cuttlefish::llm::DEFAULT_EFFORT)]
-    effort: String,
+    /// Effort: low, medium, high, xhigh, max; by default max for questions
+    /// and the deep eval, medium for translations, image text and slang
+    #[arg(long)]
+    effort: Option<String>,
     /// What answers: api (ANTHROPIC_API_KEY), claude-cli (the logged-in
     /// Claude Code CLI on your subscription) or auto (the API when the key
     /// is set, else the CLI when it is on PATH)
@@ -258,27 +262,35 @@ struct ModelArgs {
 }
 
 impl ModelArgs {
-    /// The settings; on the Claude CLI the knowledge tools' MCP server is
-    /// this binary (`cuttlefish mcp --socket`)
-    fn settings(&self) -> Settings {
+    /// The settings, at `--effort` or else `effort`; on the Claude CLI the
+    /// knowledge tools' MCP server is this binary (`cuttlefish mcp
+    /// --socket`); every call of the API is logged in the local cache
+    fn settings(&self, effort: &str) -> Settings {
         Settings {
             model: self.model.clone(),
-            effort: self.effort.clone(),
+            effort: self.effort.clone().unwrap_or_else(|| String::from(effort)),
             backend: self.backend,
             mcp_relay: std::env::current_exe().ok(),
+            usage_log: Some(store::cache_dir().join(cuttlefish::usage::FILE)),
             ..Settings::default()
         }
     }
 
-    /// The settings of `ask` and `eval deep`: without the knowledge tools
-    /// when `no_tools`, so the excerpts retrieval picks go with the question
-    /// as on the API
-    fn asking(&self, no_tools: bool) -> Settings {
-        let mut settings = self.settings();
-        if no_tools {
-            settings.mcp_relay = None;
+    /// The settings of `ask` and `eval deep`, at the reviewer's effort:
+    /// without the knowledge tools when `no_tools`, so the excerpts
+    /// retrieval picks go with the question; without the web when `no_web`
+    fn asking(&self, no_tools: bool, no_web: bool) -> Settings {
+        Settings {
+            tools: !no_tools,
+            web: !no_web,
+            ..self.settings(cuttlefish::llm::DEFAULT_EFFORT)
         }
-        settings
+    }
+
+    /// The settings of the translator and the bulk jobs (image text, slang
+    /// suggestions), at the lighter effort
+    fn light(&self) -> Settings {
+        self.settings(cuttlefish::llm::LIGHT_EFFORT)
     }
 }
 
@@ -398,73 +410,27 @@ enum Ingest {
         #[command(flatten)]
         meta: Meta,
     },
-}
-
-#[derive(Subcommand)]
-enum Fetch {
-    /// Slowly archive Discord channels you are a member of, with your own
-    /// account's token (DISCORD_USER_TOKEN in the env file). Against
-    /// Discord's terms: the account can be banned. Read-only, only the
-    /// given channels and their threads; resumes where it stopped
-    Discord {
-        /// The channel's link (right-click the channel > Copy Link:
-        /// https://discord.com/channels/<server id>/<channel id>), or
-        /// <server id>/<channel id>, or its id (repeatable)
-        #[arg(long, required = true)]
-        channel: Vec<discord_fetch::ChannelRef>,
-        /// Server id, for the active-threads listing and the search of
-        /// --count (default: the one the links name, else the channel's)
+    /// The Overfishing Wiki (サーモンランNW乱獲Wiki, nw.overfishing.wiki): its
+    /// pages as Japanese wiki documents, credited, read through the wiki's
+    /// own search into raw/overfishing/. The whole wiki the first time (and
+    /// with --refresh, which also makes every document again), then only
+    /// the pages edited since the last run. The wiki allows private use
+    /// only: nothing is read unless --site or the lab's [cuttlefish]
+    /// overfishing_site gives its address
+    Overfishing {
+        /// Read the page list only and tell what a run would read; store
+        /// nothing
         #[arg(long)]
-        guild: Option<String>,
-        /// Only count: the channel's messages through Discord's search (a
-        /// forum's posts through its listing too) and the time a whole
-        /// fetch would take at this pace; reads no message
+        dry_run: bool,
+        /// The address to read the wiki from; by default the lab config's
+        /// [cuttlefish] overfishing_site, else none
         #[arg(long)]
-        count: bool,
-        /// Folder for the channels' files themselves. By default each channel
-        /// goes to <knowledge>/inbox/discord/<guild>/<channel>/, the
-        /// knowledge folder being the lab's (see --config), where the
-        /// inbox import picks it up
-        #[arg(long)]
-        out: Option<PathBuf>,
-        /// Skip the channels' threads and forum posts
-        #[arg(long)]
-        no_threads: bool,
-        /// The messages' uploaded files, after the messages: list counts
-        /// them and adds up their sizes; videos downloads the videos, media
-        /// the videos and images, one at a time at the same pace, into
-        /// <knowledge>/media/discord/<guild>/<channel>/<message id>/ (with
-        /// --out: <out>/media/...), skipping files already there and
-        /// continuing partial ones; a link that expired has its page read
-        /// again
-        #[arg(long, value_enum, default_value_t = Attachments::List)]
-        attachments: Attachments,
-        /// Do not download files larger than this many MB
-        #[arg(long, value_name = "MB")]
-        max_file_mb: Option<u64>,
-        /// Stop downloading when a channel's media folder would grow past
-        /// this many GB (a synced folder has limited space)
-        #[arg(long, value_name = "GB")]
-        max_total_gb: Option<f64>,
-        /// Seconds between requests, drawn anew for each from this range
-        #[arg(long, default_value_t = Pace::default().delay)]
-        delay: Range,
-        /// Requests between longer pauses, drawn anew after each pause
-        #[arg(long, default_value_t = Pace::default().pause_every)]
-        pause_every: Range,
-        /// Seconds of a longer pause, drawn from this range
-        #[arg(long, default_value_t = Pace::default().pause)]
-        pause: Range,
-        /// At most this many requests per day (UTC); the run stops there
-        #[arg(long)]
-        daily_cap: Option<u32>,
-        /// At most this many requests this run (2 checks access with one
-        /// page of messages); the next run continues
-        #[arg(long)]
-        max_requests: Option<u32>,
-        /// At most this many minutes a run; the next run continues
-        #[arg(long)]
-        max_minutes: Option<f64>,
+        site: Option<String>,
+        /// Seconds between requests (at least 2)
+        #[arg(long, default_value_t = cuttlefish::overfishing::DEFAULT_DELAY_S)]
+        delay_s: f32,
+        #[command(flatten)]
+        meta: Meta,
     },
 }
 
@@ -775,9 +741,6 @@ fn main() -> Result<()> {
         log::info!("environment loaded from {}", p.display());
     }
     let cli = Cli::parse();
-    if let Command::Fetch(f) = cli.command {
-        return fetch(f, cli.data, cli.config);
-    }
     // The relay the Claude CLI starts: nothing to find or load
     if let Command::Mcp {
         socket: Some(socket),
@@ -787,10 +750,9 @@ fn main() -> Result<()> {
     }
     let data = knowledge_folder(cli.data.clone(), cli.config.clone())?;
     match cli.command {
-        Command::Fetch(_) => unreachable!(),
         Command::Mcp { .. } => serve_tools(&data, cli.config.as_deref()),
         Command::Corpus(c) => corpus_command(&data, cli.config.as_deref(), c),
-        Command::Ingest(i) => ingest(&data, i),
+        Command::Ingest(i) => ingest(&data, i, cli.config.as_deref()),
         Command::Search { query, k, mode } => {
             let mode = match mode.as_str() {
                 "hybrid" => Retrieval::Hybrid,
@@ -841,8 +803,9 @@ fn main() -> Result<()> {
             model,
             k,
             no_tools,
+            no_web,
         } => {
-            let client = Client::from_env(model.asking(no_tools))?;
+            let client = Client::from_env(model.asking(no_tools, no_web))?;
             let (store, embedder) = open(&data, true)?;
             let answer = if client.has_tools() {
                 let store = RwLock::new(store);
@@ -864,10 +827,13 @@ fn main() -> Result<()> {
                 );
             }
             print_lookups(&answer.lookups, "");
+            if let Some(u) = answer.by.usage {
+                println!("Used: {}", u.line());
+            }
             Ok(())
         }
         Command::Translate { text, to, model } => {
-            let client = Client::from_env(model.settings())?;
+            let client = Client::from_env(model.light())?;
             let g = Store::load_glossary(&data)?;
             println!("{}", translate(&client, &g, &text, &to)?);
             Ok(())
@@ -882,6 +848,7 @@ fn main() -> Result<()> {
             only,
             dry_run,
             no_tools,
+            no_web,
             model,
         } => {
             if target == "deep" && dry_run {
@@ -896,7 +863,7 @@ fn main() -> Result<()> {
                     k,
                 };
                 let sessions = sessions_folder(cli.config.as_deref());
-                return eval_deep(&data, model.asking(no_tools), &opts, sessions);
+                return eval_deep(&data, model.asking(no_tools, no_web), &opts, sessions);
             }
             let set = if target == "retrieval" {
                 EvalSet::parse(cuttlefish::eval::RETRIEVAL)?
@@ -908,7 +875,7 @@ fn main() -> Result<()> {
                 )?
             };
             let mut reviewer = if answer {
-                let mut r = Reviewer::open(&data, model.settings())?;
+                let mut r = Reviewer::open(&data, model.settings(cuttlefish::llm::DEFAULT_EFFORT))?;
                 r.k = k;
                 Some(r)
             } else {
@@ -1061,7 +1028,7 @@ fn main() -> Result<()> {
                 }
                 return Ok(());
             }
-            let client = Client::from_env(model.settings())?;
+            let client = Client::from_env(model.light())?;
             println!(
                 "reading {} images through {}, {} at once",
                 plan.jobs.len(),
@@ -1082,142 +1049,6 @@ fn main() -> Result<()> {
             println!(
                 "{tally}; kept in {}; `cuttlefish ingest inbox` puts them under their messages",
                 image_text::Texts::path(&data).display()
-            );
-            Ok(())
-        }
-    }
-}
-
-/// `fetch`: `data` and `config` find the knowledge folder for the default
-/// output
-fn fetch(cmd: Fetch, data: Option<PathBuf>, config: Option<PathBuf>) -> Result<()> {
-    match cmd {
-        Fetch::Discord {
-            channel,
-            guild,
-            count,
-            out,
-            no_threads,
-            attachments,
-            max_file_mb,
-            max_total_gb,
-            delay,
-            pause_every,
-            pause,
-            daily_cap,
-            max_requests,
-            max_minutes,
-        } => {
-            // The channels' own folder (their files in <out>/media), or
-            // <knowledge>/inbox/discord with a folder per channel below it
-            // (their files in <knowledge>/media/discord)
-            let (root, media, flat) = match out {
-                Some(out) => (out.clone(), out.join("media"), true),
-                None => {
-                    let knowledge = knowledge_folder(data, config)?;
-                    (
-                        knowledge.join(inbox::INBOX).join("discord"),
-                        knowledge.join(MEDIA).join("discord"),
-                        false,
-                    )
-                }
-            };
-            let token = std::env::var(TOKEN_VAR)
-                .ok()
-                .map(|t| t.trim().to_string())
-                .filter(|t| !t.is_empty())
-                .with_context(|| {
-                    format!(
-                        "{TOKEN_VAR} is not set: put it in the env file (~/.config/procon/env, chmod 600), see the README"
-                    )
-                })?;
-            let guild = discord_fetch::guild_of(guild, &channel)?;
-            let stop = ctrl_c()?;
-            println!(
-                "{} {} channel(s) with your own account, against Discord's terms: at your own risk. Ctrl+C stops after the request under way.",
-                if count { "Counting" } else { "Reading" },
-                channel.len()
-            );
-            println!(
-                "Pace: {delay} s between requests, a pause of {pause} s every {pause_every} requests{}{}{}",
-                daily_cap.map_or_else(String::new, |n| format!(", at most {n} requests a day")),
-                max_requests
-                    .map_or_else(String::new, |n| format!(", at most {n} requests this run")),
-                max_minutes.map_or_else(String::new, |n| format!(", at most {n} minutes this run")),
-            );
-            let browser = Browser::from_env();
-            println!("{}", browser.describe());
-            if !count {
-                println!(
-                    "Attachments: {}",
-                    match attachments {
-                        Attachments::None => "not looked at".to_string(),
-                        Attachments::List =>
-                            "counted, not downloaded (--attachments videos or media downloads them)"
-                                .to_string(),
-                        Attachments::Videos | Attachments::Media => format!(
-                            "{} downloaded into {}{}{}",
-                            if attachments == Attachments::Videos {
-                                "videos"
-                            } else {
-                                "videos and images"
-                            },
-                            media.display(),
-                            max_file_mb
-                                .map_or_else(String::new, |mb| format!(", files up to {mb} MB")),
-                            max_total_gb.map_or_else(String::new, |gb| format!(
-                                ", up to {gb} GB per channel"
-                            )),
-                        ),
-                    }
-                );
-            }
-            let options = Options {
-                channels: channel.into_iter().map(|c| c.channel).collect(),
-                guild,
-                threads: !no_threads,
-                flat,
-                count,
-                pace: Pace {
-                    delay,
-                    pause_every,
-                    pause,
-                    daily_cap,
-                    max_requests,
-                    max_minutes,
-                },
-                browser,
-                attachments,
-                max_file_mb,
-                max_total_gb,
-                media: media.clone(),
-            };
-            let pace = options.pace.clone();
-            let mut http = Https::default();
-            let mut clock = Interruptible {
-                stop,
-                started: Instant::now(),
-            };
-            let summary =
-                discord_fetch::run(&mut http, &mut clock, token, &root, options, &mut |line| {
-                    println!("{line}")
-                })?;
-            for c in &summary.counts {
-                print_count(c, &pace);
-            }
-            if let Some(m) = &summary.media {
-                print_media(m, attachments, max_file_mb, max_total_gb, &media);
-            }
-            println!(
-                "{} requests, {} messages added, {} channels and threads under {}{}",
-                summary.requests,
-                summary.messages,
-                summary.conversations,
-                root.display(),
-                summary
-                    .stopped
-                    .map(|s| format!("; stopped: {s}"))
-                    .unwrap_or_default()
             );
             Ok(())
         }
@@ -1254,7 +1085,7 @@ fn slang_command(data: &Path, cmd: Slang) -> Result<()> {
             if dry_run || plan.batches.is_empty() {
                 return Ok(());
             }
-            let client = Client::from_env(model.settings())?;
+            let client = Client::from_env(model.light())?;
             let run = slang::RunOptions {
                 parallel: parallel.clamp(1, slang::MAX_PARALLEL),
                 auto_apply: (!no_auto_apply).then_some(threshold.clamp(0.0, 1.0)),
@@ -1333,6 +1164,7 @@ fn eval_deep(
         out.display()
     );
     let stop = ctrl_c()?;
+    let mut spent = cuttlefish::llm::Usage::default();
     let summary = deep_eval::run(
         deep_eval::Asker {
             store: &store,
@@ -1363,9 +1195,16 @@ fn eval_deep(
                 }
             }
             print_lookups(&answered.lookups, "     ");
+            if let Some(u) = &answered.by.usage {
+                println!("     Used: {}", u.line());
+                spent.add(u);
+            }
             println!();
         },
     )?;
+    if spent.calls > 0 {
+        println!("The run used {}", spent.line());
+    }
     println!("{summary}; review them in the lab's Knowledge view");
     Ok(())
 }
@@ -1608,104 +1447,6 @@ fn corpus_command(data: &Path, config: Option<&Path>, cmd: Corpus) -> Result<()>
     }
 }
 
-/// Hours and minutes (`3 h 05 min`), or minutes
-fn hours(d: core::time::Duration) -> String {
-    let minutes = (d.as_secs_f64() / 60.0).round() as u64;
-    if minutes >= 60 {
-        format!("{} h {:02} min", minutes / 60, minutes % 60)
-    } else {
-        format!("{minutes} min")
-    }
-}
-
-/// Prints what `fetch discord --count` found and how long a fetch takes
-fn print_count(c: &discord_fetch::Count, pace: &Pace) {
-    let posts = c.posts.map(|p| format!(", {p} posts")).unwrap_or_default();
-    let Some(messages) = c.messages else {
-        println!("#{} ({}): message count unknown{posts}", c.name, c.id);
-        return;
-    };
-    println!(
-        "#{} ({}): {messages} messages by Discord's search{posts}",
-        c.name, c.id
-    );
-    let Some(requests) = c.requests() else {
-        return;
-    };
-    let days = pace
-        .daily_cap
-        .map(|cap| {
-            format!(
-                ", {} days at {cap} a day",
-                requests.div_ceil(u64::from(cap.max(1)))
-            )
-        })
-        .unwrap_or_default();
-    println!(
-        "  a whole fetch: about {requests} requests, {} at this pace{days}{}",
-        hours(discord_fetch::estimate(requests, pace)),
-        if c.forum {
-            ""
-        } else {
-            "; each thread adds a request or more"
-        }
-    );
-}
-
-/// Prints what a run found out about attachments and what it downloaded
-fn print_media(
-    m: &discord_fetch::Media,
-    attachments: Attachments,
-    max_file_mb: Option<u64>,
-    max_total_gb: Option<f64>,
-    media: &Path,
-) {
-    println!("Attachments in the archive: {}", m.listing);
-    if !matches!(attachments, Attachments::Videos | Attachments::Media) {
-        println!(
-            "  --attachments videos downloads the videos ({}), --attachments media the images too ({}); a synced knowledge folder needs that much space",
-            size(m.listing.videos.bytes),
-            size(m.listing.videos.bytes + m.listing.images.bytes)
-        );
-        return;
-    }
-    let mut parts = vec![format!(
-        "downloaded {} files ({}) into {}",
-        m.downloaded.files,
-        size(m.downloaded.bytes),
-        media.display()
-    )];
-    if m.present > 0 {
-        parts.push(format!("{} already there", m.present));
-    }
-    if m.skipped_size.files > 0 {
-        parts.push(format!(
-            "{} skipped over {} MB ({})",
-            m.skipped_size.files,
-            max_file_mb.unwrap_or_default(),
-            size(m.skipped_size.bytes)
-        ));
-    }
-    if m.skipped_total.files > 0 {
-        parts.push(format!(
-            "{} skipped for the {} GB total ({})",
-            m.skipped_total.files,
-            max_total_gb.unwrap_or_default(),
-            size(m.skipped_total.bytes)
-        ));
-    }
-    if m.refreshed > 0 {
-        parts.push(format!("{} pages read again for fresh links", m.refreshed));
-    }
-    if m.failed > 0 {
-        parts.push(format!("{} failed (see above)", m.failed));
-    }
-    if m.out_of_scope > 0 {
-        parts.push(format!("{} not on Discord's CDN", m.out_of_scope));
-    }
-    println!("  {}", parts.join("; "));
-}
-
 /// Prints an inbox import's report
 fn print_report(r: &inbox::Report) {
     for t in &r.taken {
@@ -1731,7 +1472,7 @@ fn print_report(r: &inbox::Report) {
     println!("{}", r.summary());
 }
 
-fn ingest(data: &Path, cmd: Ingest) -> Result<()> {
+fn ingest(data: &Path, cmd: Ingest, config: Option<&Path>) -> Result<()> {
     match cmd {
         Ingest::Inbox { reimport, meta } => {
             let mut sink = Sink::open(data)?;
@@ -1829,7 +1570,7 @@ fn ingest(data: &Path, cmd: Ingest) -> Result<()> {
                 refresh: meta.refresh,
                 weapons: !no_weapons,
             };
-            let mut fetcher = Fetcher::new(core::time::Duration::from_secs_f32(delay_s.max(1.0)));
+            let mut fetcher = Fetcher::new(core::time::Duration::from_secs_f32(delay_s.max(1.0)))?;
             if dry_run {
                 // Nothing is fetched or written: no lock, no embedder
                 let mut sink = Notes;
@@ -1839,6 +1580,37 @@ fn ingest(data: &Path, cmd: Ingest) -> Result<()> {
             }
             let mut sink = Sink::open(data)?;
             let summary = leanny::ingest(&mut sink, data, &mut fetcher, &options, &meta)?;
+            println!("{summary}");
+            sink.finish()
+        }
+        Ingest::Overfishing {
+            dry_run,
+            site,
+            delay_s,
+            meta,
+        } => {
+            // The address: given, else the lab config's (--config, else ./config.toml)
+            let site = site.or_else(|| {
+                let config = config
+                    .map(Path::to_path_buf)
+                    .or_else(|| Some(PathBuf::from("config.toml")).filter(|c| c.is_file()))?;
+                let (value, _) = lab_config(&config).ok()?;
+                config_str(&value, "cuttlefish", "overfishing_site")
+            });
+            let options = overfishing::Options {
+                dry_run,
+                refresh: meta.refresh,
+                site: site.unwrap_or_default(),
+            };
+            let mut fetcher = Fetcher::new(core::time::Duration::from_secs_f32(delay_s.max(2.0)))?;
+            if dry_run {
+                // Only the page list is read: no lock, no embedder
+                let mut sink = Notes;
+                overfishing::ingest(&mut sink, data, &mut fetcher, &options, &meta)?;
+                return Ok(());
+            }
+            let mut sink = Sink::open(data)?;
+            let summary = overfishing::ingest(&mut sink, data, &mut fetcher, &options, &meta)?;
             println!("{summary}");
             sink.finish()
         }

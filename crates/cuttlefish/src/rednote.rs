@@ -1,5 +1,5 @@
 //! Notes captured from Xiaohongshu (RedNote, 小红书) by
-//! `tools/capture/rednote.mjs`: the Salmon Run notes (笔记) of the creators
+//! a capture tool kept outside this repository: the Salmon Run notes of the creators
 //! the user follows, each with its comments and their replies, one JSON
 //! line per note in `<knowledge>/inbox/rednote/<user id>/notes.jsonl`.
 //! The inbox reads them as community documents, one per note, with source

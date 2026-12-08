@@ -296,7 +296,7 @@ fn note_titles(sink: &mut dyn Sink, label: &str, titles: &[&str]) {
 
 /// Import a MediaWiki topic; returns the number of documents added
 pub fn wiki(sink: &mut dyn Sink, spec: &Wiki, meta: &Meta) -> Result<usize> {
-    let mut fetcher = Fetcher::new(delay(spec.delay_s));
+    let mut fetcher = Fetcher::new(delay(spec.delay_s))?;
     wiki_with(sink, &mut fetcher, spec, meta)
 }
 
@@ -582,7 +582,7 @@ fn sitemap_pages(fetcher: &mut Fetcher, start: &str, origin: &str) -> Result<Vec
 
 /// Crawl a site; returns the number of documents added
 pub fn site(sink: &mut dyn Sink, spec: &Site, meta: &Meta) -> Result<usize> {
-    let mut fetcher = Fetcher::new(delay(spec.delay_s));
+    let mut fetcher = Fetcher::new(delay(spec.delay_s))?;
     site_with(sink, &mut fetcher, spec, meta)
 }
 

@@ -1,7 +1,8 @@
 //! The knowledge tools as an MCP server, for the Claude Code CLI.
 //!
-//! With the CLI backend ([`crate::claude_cli`]) the model looks things up
-//! itself: the tools of [`crate::tools`] are offered to `claude -p` as an
+//! On the API the model gets the tools of [`crate::tools`] in its own tool
+//! loop ([`crate::llm`]); the CLI backend ([`crate::claude_cli`]) needs them
+//! as a server, which this module is: they are offered to `claude -p` as an
 //! MCP server over stdio. The store and the embedder stay loaded in the
 //! process that asks (the lab, or the `cuttlefish` CLI), which serves the
 //! tools on a Unix socket of its own for the length of one answer
@@ -43,7 +44,8 @@ const PARSE_ERROR: i64 = -32700;
 /// JSON-RPC's code for JSON that is not a request
 const INVALID_REQUEST: i64 = -32600;
 
-/// Tools an MCP server offers
+/// Tools an MCP server offers; on the API the same tools go to the model in
+/// its tool loop ([`crate::llm::Client::send_with_tools`])
 pub trait Tools: Sync {
     /// The tools as `tools/list` gives them: name, description and input
     /// schema of each
@@ -51,6 +53,10 @@ pub trait Tools: Sync {
     /// Runs a tool with its arguments: the text for the model, and whether
     /// the call failed
     fn call(&self, name: &str, arguments: &Value) -> (String, bool);
+    /// Hears what one of the API's own server tools did while the model
+    /// answered (a web search, a page read), so it can be listed with these
+    /// tools' calls; nothing by default (an MCP client runs no server tools)
+    fn heard(&self, _used: &crate::llm::ServerUse) {}
 }
 
 /// The model's names of the tools (`mcp__cuttlefish__search`), for the

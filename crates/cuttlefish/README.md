@@ -4,10 +4,13 @@ Knowledge store and model backend for Cuttlefish, Grizzco Lab's AI reviewer
 for Splatoon 3 Salmon Run. It imports guides, wikis, video transcripts and
 Discord VOD-review discussions into a local store; retrieves what matters for
 a moment of gameplay or a question; and asks Claude (Anthropic Messages API)
-with the frames, the retrieved knowledge and a jargon glossary. On the Claude
-Code CLI the model looks the store up itself instead, with read-only
-knowledge tools (see [Knowledge tools](#knowledge-tools-the-model-looks-things-up)).
-Library (`cuttlefish`) plus a CLI of the same name.
+with the frames, the retrieved knowledge and a jargon glossary. For questions
+and chats the model looks the store up itself instead, with read-only
+knowledge tools, and on the API searches the web and reads pages beside them
+(see [Knowledge tools](#knowledge-tools-the-model-looks-things-up)); every
+answer keeps what its calls of the API used and cost
+([Usage and cost](#usage-and-cost)). Library (`cuttlefish`) plus a CLI of the
+same name.
 
 ## Quick start
 
@@ -18,8 +21,12 @@ alias cuttlefish=target/release/cuttlefish
 # The knowledge folder is the lab's: found through its config (--config,
 # else ./config.toml: [cuttlefish] knowledge, else "Knowledge" next to the
 # sessions), else --data or $CUTTLEFISH_DATA; without any, the CLI stops
-cd ~/Developing/procon-rs    # where config.toml is
-export CUTTLEFISH_CONTACT=you@example.org   # put in the crawler's User-Agent
+cd procon-rs                 # the checkout, where config.toml is
+# Every request to a site (pages, wikis, Lean's data, pictures, yt-dlp) sends
+# your own browser's User-Agent, never the tool's or a made-up one; without
+# one in the env file nothing goes out:
+#   BROWSER_USER_AGENT='Mozilla/5.0 (...) ...'   # DevTools: navigator.userAgent
+# (DISCORD_USER_AGENT is read when it is not set)
 
 cuttlefish ingest inbox                    # everything dropped into <data>/inbox/
 cuttlefish ingest inbox --reimport 'stat.ink-3.128.4.zip'   # forget what a file gave, read it again
@@ -33,8 +40,6 @@ cuttlefish ingest site https://example.org/ --skip /app/ --max-pages 50 --dry-ru
 cuttlefish ingest youtube https://www.youtube.com/playlist?list=...
 cuttlefish ingest discord-export vod-review.json
 DISCORD_BOT_TOKEN=... cuttlefish ingest discord-bot --channel 123456789012345678
-cuttlefish fetch discord --channel https://discord.com/channels/<server>/<channel> --count   # your own account: against Discord's terms, see below
-cuttlefish fetch discord --channel ... --attachments videos    # also download the uploaded VODs (see "Downloading the VODs")
 cuttlefish read-images --effort medium     # the downloaded images as text, read once each by the model (see "Reading the images")
 cuttlefish corpus build                    # the reviewed VODs of the archive as corpus/vod-review.jsonl, with counts
 cuttlefish corpus videos --list            # the YouTube VODs with their 480p sizes; `corpus videos` downloads them slowly
@@ -58,7 +63,8 @@ export ANTHROPIC_API_KEY=...               # only ever from the environment, or 
                                            # scripts/run.sh loads (~/.config/procon/env)
 # ...or none: with the Claude Code CLI installed and logged in, `auto` (the
 # default) runs `claude -p` on your own subscription; --backend claude-cli forces it
-cuttlefish ask "When should I leave the basket to kill a Stinger?"   # on the CLI the model looks it up itself
+cuttlefish ask "When should I leave the basket to kill a Stinger?"   # the model looks it up itself (the web too, on the API)
+cuttlefish ask "When does a Steelhead's bomb explode?" --no-web       # the knowledge tools alone
 cuttlefish ask "绿帽怪的炸弹多久爆炸？" --no-tools   # the one-shot way: retrieved excerpts go with it
 cuttlefish mcp                             # the knowledge tools on stdio, for any MCP client
 cuttlefish translate "Kill the Steelhead before the Flyfish" --to ja
@@ -72,9 +78,11 @@ into `~/.cache/procon-cuttlefish/models/` (`$CUTTLEFISH_CACHE`, else
 `$XDG_CACHE_HOME/procon-cuttlefish`), on this machine rather than in a synced
 data folder. `--model` / `$CUTTLEFISH_MODEL` picks the model
 (default `claude-opus-5-5`, on either backend), `--effort` its effort
-(default `medium`). Every answer kept (eval rows, the lab's chat messages)
-records the backend, the model that answered and the effort.
-`RUST_LOG=debug` shows more.
+(default `max` for `ask`, `eval` and the lab's chat, `medium` for
+`translate`, `read-images` and `slang suggest`). Every answer kept (eval
+rows, the lab's chat messages) records the backend, the model that answered,
+the effort and what its calls of the API used and cost, which `ask` and
+`eval deep` print too. `RUST_LOG=debug` shows more.
 
 ## Data folder
 
@@ -94,15 +102,15 @@ records the backend, the model that answered and the effort.
   reports/<t>.json   one report per inbox import (the last 30)
   digest.md          curated fundamentals, sent with every request (optional)
   inbox/x/<handle>/posts.jsonl
-                     the Salmon Run threads of an account you follow on X, captured
-                     by tools/capture/xcap.mjs; inbox/x/state.json is its state
+                     the Salmon Run threads of an account on X, as a capture tool
+                     kept outside this repository writes them (inbox/x/state.json
+                     is its state)
   inbox/rednote/<user id>/notes.jsonl
-                     the Salmon Run notes of a Xiaohongshu creator you follow, with
-                     their comments, captured by tools/capture/rednote.mjs;
-                     inbox/rednote/state.json is its state
+                     the Salmon Run notes of a Xiaohongshu creator, with their
+                     comments, the same way (inbox/rednote/state.json)
   media/discord/<guild>/<channel>/<message id>/<file>
-                     VODs and images downloaded by `fetch discord --attachments`,
-                     with a media.jsonl manifest per channel (large: see below)
+                     VODs and images uploaded to an archived channel, downloaded
+                     beside its archive, with a media.jsonl manifest per channel
   media/image-text.jsonl
                      what the model read in those images, by their SHA-256
                      (`read-images`, see "Reading the images")
@@ -180,9 +188,9 @@ which can also upload into it) looks at each file by name and first bytes:
 | File | Taken as |
 |---|---|
 | md, txt, rst, org, adoc, html, pdf, docx, srt, vtt | a document (chunked, embedded), keyed by its inbox path |
-| DiscordChatExporter JSON, or `<id>.messages.jsonl` of `fetch discord` (with its `<id>.channel.json` beside it) | its conversations; the fetcher's channel objects and `state.json` are skipped |
-| `x/<handle>/posts.jsonl` of `tools/capture/xcap.mjs` | one document per thread (the post, its quoted post, the replies); the capture's `x/state.json` is skipped |
-| `rednote/<user id>/notes.jsonl` of `tools/capture/rednote.mjs` | one document per Xiaohongshu note with its comments (source kind `rednote`); the capture's `rednote/state.json` is skipped |
+| DiscordChatExporter JSON, or an archive's `<id>.messages.jsonl` of raw API messages (with its `<id>.channel.json` beside it) | its conversations; the archive's channel objects and `state.json` are skipped |
+| `x/<handle>/posts.jsonl` of an X capture | one document per thread (the post, its quoted post, the replies); the capture's `x/state.json` is skipped |
+| `rednote/<user id>/notes.jsonl` of a Xiaohongshu capture | one document per Xiaohongshu note with its comments (source kind `rednote`); the capture's `rednote/state.json` is skipped |
 | json, yaml, toml, csv, tsv, po, properties | a name table if it holds the same keys in several languages; never embedded. Otherwise a data table: a small text document of `key / path: value` lines under 1 MB, skipped above. Project configuration (`package.json`, `Cargo.toml`, ...) is skipped |
 | php in a message folder (`messages/<lang>/<category>.php`, as Yii apps such as stat.ink keep them) | a name table: the keys are the English names, the values the translations. Interface categories (`app`, `email`, `privacy`, time zones, ...) and machine-translated folders (`_deepl`) are skipped; other `.php` is code |
 | png, jpg, gif, webp, svg, bmp, ico, avif | an asset; site images (folders named after logos, screenshots, clip art, "about") are skipped |
@@ -271,11 +279,12 @@ skipped and why, failed, gone.
 | Other pages, stat.ink docs | `ingest url` (urls, `--list`, `--sitemap`) | robots.txt obeyed, one request per site every 3 s or the site's `Crawl-delay` |
 | Google Docs, Sheets, Slides | `ingest url <the address you share>` | Read through their exports (see below); only files shared as "Anyone with the link can view"; a sheet's tabs one by one with `--all-tabs` |
 | YouTube | `ingest youtube <video/playlist/channel>` | `yt-dlp` fetches subtitles and metadata only; uploaded subtitles preferred over auto captions |
-| Discord #vod-review | `ingest discord-export`, `ingest discord-bot`, or `fetch discord` + `ingest inbox` | The export and the bot are the sanctioned ways; `fetch discord` reads with your own account, against Discord's terms. See below |
-| X (Twitter) | `tools/capture/xcap.mjs` + `ingest inbox` | The Salmon Run posts of the accounts you follow, with their replies, captured by your own logged-in Chrome, slowly and read-only (source kind `x`, weight 1.0); against X's terms, see below. Or save a thread as text and `ingest file` |
-| Xiaohongshu (RedNote, 小红书) | `tools/capture/rednote.mjs` + `ingest inbox` | The Salmon Run notes of the creators you follow, with their comments and replies, captured by your own logged-in Chrome, slowly and read-only (source kind `rednote`, weight 1.0); can breach the site's terms, see below |
+| Discord #vod-review | `ingest discord-export`, `ingest discord-bot`, or an archive of raw messages + `ingest inbox` | The export and the bot are the sanctioned ways; the inbox also reads an archive of the API's messages (see "The #vod-review archive") |
+| X (Twitter) | a capture in `inbox/x/` + `ingest inbox` | Threads as JSON lines (source kind `x`, weight 1.0); the tool that captures them is not part of this repository. Or save a thread as text and `ingest file` |
+| Xiaohongshu (RedNote) | a capture in `inbox/rednote/` + `ingest inbox` | Notes with their comments as JSON lines (source kind `rednote`, weight 1.0); the tool that captures them is not part of this repository |
 | Twitch | not automated | Twitch VODs have no subtitles (a speech-to-text step would be needed) |
 | Lean's Splatoon 3 datamine (leanny.github.io) | `ingest leanny` (the lab: **Game data (Lean)**) | Fact cards of exact game numbers (source kind `game-data`, weight 1.1) and the Eggstra Work events table; no licence, the data is Nintendo's: fetched at run time, private study only. See "Game data" |
+| The Overfishing Wiki (サーモンランNW乱獲Wiki, nw.overfishing.wiki) | `ingest overfishing --site <address>` (the lab: **Overfishing Wiki**, with `[cuttlefish] overfishing_site`) | Japanese pages of high-level overfishing knowledge (source kind `wiki`, weight 1.0), read through the wiki's own search; no licence stated, so nothing reads it unless you give its address: private use, credited by name and link. See "The Overfishing Wiki" |
 
 **Google Docs, Sheets and Slides.** Their pages are drawn by JavaScript, so
 the page itself holds only a shell ("This browser version is no longer
@@ -349,8 +358,8 @@ the document's JSON, for aligning comments with a video later:
 `reply_to` is the replied-to message (`reply_author` its author, from the
 file or from the copy Discord sends along with a reply), `thread` the thread
 or forum post the message is in. `video_url` is the video the message is
-about, `video_local` its file in the knowledge folder when `fetch discord
---attachments` downloaded it (`media/discord/<guild>/<channel>/<message
+about, `video_local` its file in the knowledge folder when it was
+downloaded beside the archive (`media/discord/<guild>/<channel>/<message
 id>/<file name>`; a review can then open the file instead of the expired
 link), and `video_from` says how it was found, first match wins: `own` (a
 YouTube link or video attachment in the message; `video_t` is the link's
@@ -371,208 +380,27 @@ anything over 100 s are `video_time`; a wave with no time is `unknown`.
 Documents imported before this table keep a flat `moments` list instead;
 import them again to get it (`ingest inbox --reimport <path>`).
 
-### Fetching #vod-review with your own account
+### The #vod-review archive
 
-`cuttlefish fetch discord` archives channels you are a member of, with your
-own account's token. **Automating a user account breaks Discord's terms of
-service and can get the account banned**, even for reading. It is here for
-one private archive (a knowledge base and, later, training data) after that
-was weighed and accepted; it does as little as a person reading the channel
-would, and nothing else. The bot and the export stay the sanctioned ways.
-
-What it does, and does not do:
-
-- **Read-only**, and **only what you name**: the channel object, its
-  messages 100 at a time (`before`/`after`), and its threads and forum
-  posts (the archived-threads listing of the channel; the server's
-  active-threads listing when the account has it, filtered to the channel;
-  threads started by its messages); with `--count`, the server's message
-  search limited to the channel. Every request is checked against that
-  scope before it is made. No gateway or websocket, no typing, no writes.
-- **Slow.** A random delay between requests, 3 to 8 s by default (`--delay
-  3-8`); every 40 to 120 requests (`--pause-every`) a longer pause of 1 to
-  5 minutes (`--pause 60-300`); each drawn anew. A 429 is waited out as its
-  `retry_after` asks and the `X-RateLimit-*` headers are obeyed; server
-  errors back off exponentially; a 401 or 403 stops the run with a clear
-  message and nothing else is tried. `--daily-cap N` stops after N requests
-  in a day (UTC); `--max-requests N` and `--max-minutes M` end a run early,
-  the next run continues.
-- **Your browser's headers** when you give them (below), else a current
-  desktop Firefox's User-Agent with your system's language and timezone.
-- **Resumable and incremental.** The API's JSON is kept as received:
-  `<id>.channel.json` (the channel object), `<id>.messages.jsonl` (one
-  message per line, appended), the threads in `threads/` the same way, and
-  `state.json` with the cursors and the day's count. A run first fetches
-  what is newer than the last one (skipped when the channel's last message
-  is known), then keeps backfilling older history until the first message.
-  Ctrl+C finishes the request under way, saves and stops. Embeds stay as
-  links in the JSON; attachments are only counted unless asked for (see
-  "Downloading the VODs").
-- Progress after each page: `#vod-review: 1300 messages, oldest 2024-03-02;
-  14 requests this run, 14 today; delay 5.3 s`, and a line for each pause
-  or wait.
-
-By default each channel goes to `<knowledge>/inbox/discord/<guild
-id>/<channel id>/` (the knowledge folder found as for every other command:
-`--config`, else `./config.toml`, else `--data`, else `$CUTTLEFISH_DATA`),
-where **`cuttlefish ingest inbox`** (or the lab's Import inbox) reads it:
-each channel and thread becomes conversations as above, `#vod-review` and
-its threads with source kind `discord-vod-review`; the channel objects and
-`state.json` are skipped as the fetcher's own. A re-run appends to the
-messages files, so the next inbox import sees them changed and replaces
-their documents. `--out <folder>` puts the channels' files in that folder
-itself instead.
-
-**The token** comes from `DISCORD_USER_TOKEN` in the environment, which the
-CLI loads from the same env file as `scripts/run.sh` (`$PROCON_ENV`, else
-`~/.config/procon/env`, else `.env`; `set -a; . ~/.config/procon/env` does
-the same in a shell). Put it there yourself, with the file readable by you
-only; the tool never prints or writes it.
-
-**The channel** (`--channel`, repeatable) is easiest as its link: in
-Discord, right-click the channel > Copy Link, which gives
-`https://discord.com/channels/<server id>/<channel id>`. The fetcher takes
-the server from it. Also accepted: a message's link (the channel is taken
-from it), `ptb.`/`canary.discord.com` and `discordapp.com` links,
-`<server id>/<channel id>`, or the channel id alone (User Settings >
-Advanced > Developer Mode, then right-click the channel > Copy Channel ID).
-Anything else is refused with these forms. `--guild` gives the server when
-only an id is given.
-
-**The browser's headers.** The Discord web client sends more than a
-User-Agent with each request, and a request with a made-up or stale set
-stands out. Copy yours from your own browser, the one you use Discord in:
-open discord.com in it, open DevTools (F12) > Network, click any request to
-`discord.com/api/...` (reload the page, or open a channel, if there is none),
-and under Request Headers copy the values of `User-Agent` and
-`X-Super-Properties` into the env file:
-
-```bash
-# Exactly as the request shows them, in single quotes (comments on lines of their own)
-DISCORD_USER_AGENT='Mozilla/5.0 (...) ...'
-DISCORD_SUPER_PROPERTIES='eyJvcyI6...'
-# Optional: X-Discord-Locale and X-Discord-Timezone, when not the system's
-DISCORD_LOCALE=en-US
-DISCORD_TIMEZONE=Europe/Berlin
-```
-
-They are sent exactly as given. `X-Super-Properties` describes your
-browser and client build; it is sent only when you give it, never made up.
-Without `DISCORD_USER_AGENT` the agent named inside your super properties is
-used (so the two agree), else a current desktop Firefox's. The locale and
-the timezone default to the system's (`LANG`, `TZ` or `/etc/localtime`);
-`Accept-Language` follows the locale, and `Referer` is the channel's page
-(`https://discord.com/channels/<server>/<channel>`). The first lines of a
-run say where each header comes from, without the values. Copy them again
-when your browser updates. None of this makes automating an account
-allowed: it is still against Discord's terms and can get the account
-banned; it only keeps the requests from looking like something they are
-not.
-
-**Counting first.** `--count` asks Discord how big the channel is, reading
-no message: the channel object, then the server's message search limited to
-the channel (`GET /guilds/<server>/messages/search?channel_id=<channel>`,
-whose `total_results` is the count; Discord has no message count
-otherwise), and for a forum its post listing (`total_results` of its posts).
-A channel not indexed for search yet answers 202 with a `retry_after`; the
-count waits as asked and tries twice more, then says to try later. It prints
-the estimated requests and time of a whole fetch at the pace given (and days
-at `--daily-cap`); a text channel's threads add a request or more each. The
-count's requests count toward the daily cap like any other.
-
-```bash
-# The token (and, best, your browser's headers) in the env file, readable by you only
-chmod 600 ~/.config/procon/env      # after adding: DISCORD_USER_TOKEN=...
-
-# How big is it, and how long would it take? Two or three requests, no messages
-cuttlefish fetch discord --channel https://discord.com/channels/737359708276654121/737962428553232465 --count
-
-# A check run: the channel object and one page of messages, then stop
-cuttlefish fetch discord --channel https://discord.com/channels/737359708276654121/737962428553232465 --max-requests 2
-
-# The archive: newer messages first, then older history; run it again any time
-cuttlefish fetch discord --channel https://discord.com/channels/737359708276654121/737962428553232465
-
-# Gentler still: two hours a run, at most 600 requests a day
-cuttlefish fetch discord --channel 737359708276654121/737962428553232465 --max-minutes 120 --daily-cap 600
-
-cuttlefish ingest inbox             # the archive into the store
-```
-
-At the default pace a page of 100 messages takes about 5.5 s plus the
-pauses, so 20,000 messages (200 pages) take roughly 20 to 30 minutes, and
-each thread or forum post at least one more request; a forum with 300 posts
-adds about half an hour. `--count` does this sum for a channel.
-
-#### Downloading the VODs
-
-Most VODs in #vod-review are uploaded to Discord as files, and their links
-in the messages (`cdn.discordapp.com`, `media.discordapp.net`) are signed
-and expire after about a day. So the fetcher can download them itself,
-right after the messages, with `--attachments`:
-
-- `list` (the default): counts the channel's attachments and adds up their
-  sizes from the messages, downloads nothing, and prints what `videos` and
-  `media` would take: `Attachments in the archive: 1830 videos (412.5 GB),
-  120 images (0.3 GB), 5 other files (0 MB)`. **Run this first**: the
-  files go into the knowledge folder, and if that is a synced folder
-  (Dropbox), so does their space. `none` does not even count.
-- `videos` downloads the video attachments (by content type or extension:
-  mp4, mov, webm, mkv, m4v, avi), `media` the videos and the images.
-  Sequential, one file at a time, with the same random delays and pauses
-  as the requests (`--delay`, `--pause-every`, `--pause`; Ctrl+C stops
-  after the file under way, `--max-minutes` counts), with the browser's
-  User-Agent and the channel page as `Referer`, never the token. Only
-  links on Discord's CDN, and only those of the messages in the archive,
-  are followed.
-- `--max-file-mb N` skips files larger than N MB; `--max-total-gb G` stops
-  downloading when a channel's media folder would grow past G GB. Neither
-  has a default: nothing is skipped unless asked, and nothing asks for
-  confirmation, so give `--max-total-gb` when the space is limited.
-
-The files land in `<knowledge>/media/discord/<guild id>/<channel
-id>/<message id>/<file name>` (with `--out`, in `<out>/media/...`), newest
-message first, and `media.jsonl` in the channel's folder records each one:
-message id, attachment id, file name, size, content type, path and SHA-256.
-The CDN serves an image in the format its file name says (a phone's
-screenshot uploaded as a JPEG named `IMG_1.png` comes as a PNG), so an
-image's file is seldom the attachment's size: a file is whole when it has
-the length the answer announced (`Content-Length`), and the manifest
-records the file's own size.
-A run is **resumable**: a file the manifest names with its full size is
-skipped, a partial download (`<file name>.part`) is continued with a
-`Range` request, and one that came back with the wrong size is discarded
-and tried again next time. A link that expired (its `ex` parameter, about
-24 h) or that answers 404 has its message's page read again, an ordinary
-paced message GET (`before=<message id + 1>`, read-only, no refresh
-endpoint), which gives fresh links for every wanted file on that page. The
-run ends with what was done: `downloaded 12 files (3.4 GB) into ...; 1818
-already there; 2 pages read again for fresh links`. Files are downloaded
-after a run that read all the messages; a run stopped by a cap or a limit
-only lists them, and the next complete run downloads.
-
-The inbox import then points each message's `video_local` at the file
-(`messages` in the document's JSON): a channel whose manifest changed is
-read again although its messages did not.
-
-```bash
-# First: how much is there? Nothing is downloaded
-cuttlefish fetch discord --channel https://discord.com/channels/737359708276654121/737962428553232465
-
-# Then the videos, with a cap on the folder's growth; run again any time to continue
-cuttlefish fetch discord --channel https://discord.com/channels/737359708276654121/737962428553232465 \
-  --attachments videos --max-total-gb 200
-
-cuttlefish ingest inbox             # the rows now carry video_local
-```
+The inbox also reads an archive of a channel's raw API messages, one folder
+per channel under `<data>/inbox/discord/<guild>/<channel>/`:
+`<id>.channel.json`, `<id>.messages.jsonl` (appended, one message a line, as
+the API gave it) and its threads in `threads/`, with the tool's `state.json`
+(`"tool": "cuttlefish fetch discord"`), which is skipped. The files uploaded
+to its messages may sit in `<data>/media/discord/<guild>/<channel>/<message
+id>/` with a `media.jsonl` manifest (`media.rs`), which points each message's
+`video_local` at its video. The tool that makes such an archive is not part
+of this repository: reading a channel with a user account is against
+Discord's terms. Each document keeps `messages` rows: reply, thread, the
+video each is about and the times `moments` extracts.
 
 #### Reading the images
 
 The images people post hold what no message says: a table of every
 weapon's damage per second, a stage map with circles, arrows and lettered
-spawn points, a screenshot with numbers. `--attachments media` downloads
-them with the videos (`--max-file-mb 2` keeps it to the images and the
-smallest clips), and **`cuttlefish read-images`** (`image_text.rs`) sends
+spawn points, a screenshot with numbers. Those downloaded beside an
+archive (`media/discord/`, with their manifest) are read by
+**`cuttlefish read-images`** (`image_text.rs`), which sends
 each image once to the model backend (`--backend`: the API with
 `ANTHROPIC_API_KEY`, else the Claude Code CLI on your subscription; one
 call per image, `--parallel 3` at once) with the message it was posted
@@ -612,7 +440,6 @@ then cites:
 The import's report says how many images of a channel came as text.
 
 ```bash
-cuttlefish fetch discord --channel https://discord.com/channels/<server>/<channel> --attachments media --max-file-mb 2
 cuttlefish read-images --dry-run                 # what a run would read; nothing is sent
 cuttlefish read-images --channel https://discord.com/channels/<server>/<channel> --effort medium
 cuttlefish ingest inbox                          # the texts join their messages
@@ -656,8 +483,8 @@ time with a pause of 5 s between videos (`--delay 5`, or a range such as `--dela
 partial one continues, a deleted or private video is remembered in its
 `info.json` as unavailable and not asked for again (`--retry-unavailable`
 asks). Three failures in a row (the network, a bot check) end the run;
-Ctrl+C ends it after the video under way. The uploaded attachments come
-from `fetch discord --attachments videos` (above).
+Ctrl+C ends it after the video under way. The uploaded attachments are the
+files downloaded beside the archive (above).
 
 **Aligning with the HUD.** The wave timer counts down from 100 within a
 wave, so "W2 :50" is a moment of the video only once the video's waves are
@@ -754,10 +581,14 @@ plus the right stick at AgentZero's shared fit (0.00137° of yaw per raw
 unit per frame), or the IDM's `camera_turn` (7.68 px per degree), over 30°/s
 for 0.25 s. The **HUD** comes from the wave table beside the video
 (`<stem>.wave_starts.json`: wave and timer at that time) with the golden
-eggs read from the frames within 0.5 s; without a table, none. **Objects**:
-the boxes a person drew on the session's frame at the moment (the
-Inkspector's annotations); `detected` is the hook for a detector's boxes
-later. The same situation joins the **retrieval query**, without times:
+eggs read from the frames within 0.5 s; without a table, all three are read
+off those frames, when two readings agree (`situation::read_hud`). A table's
+region is used only while it fits the video as it is now (a table read from
+a 360p download, its region the 360p frame, beside the 1080p copy that
+replaced it reads the whole frame instead). **Objects**: the boxes a person
+drew on the session's frame at the moment (the Inkspector's annotations);
+`detected` is a hook for a detector's boxes on that frame, while the Salmon
+Run detector's boxes go to the scene call as hints of their own (below). The same situation joins the **retrieval query**, without times:
 `W2 :30, wave 2 with 30 seconds left, 21 of 25 golden eggs`, `player:
 shooting, squid roll, turning left`, `on screen: chum, steel eel`.
 
@@ -1000,123 +831,84 @@ cuttlefish ingest wiki https://splatoonwiki.org/wiki/Category:Salmon_Run \
 `Category:Salmon Run` that hold the whole game's mechanics and collectibles
 (Octo Expansion's 8-balls, Sunken Scrolls, ...), so they are left out.
 
-### Capturing X (Twitter) with your own account
+### The Overfishing Wiki (サーモンランNW乱獲Wiki)
 
-The Salmon Run creators the user follows post their findings on X, and
-X's API terms and pricing rule out reading them through the API.
-`tools/capture/xcap.mjs` (Node 22+, no packages; its README has the
-guide) drives the user's own logged-in Chrome over the DevTools protocol
-on a profile folder of its own (`~/.config/procon/browser-profile`): it
-opens the following list, each followed account's profile and the page of
-each post about Salmon Run, scrolls like a reader, and keeps the JSON the
-page loaded for itself. **Automating one's own account can breach X's
-terms**, and the account can be limited or suspended; slow, read-only use
-of a real browser reduces the risk and does not remove it. The user
-weighed and accepted it for this private knowledge base. The tool makes no
-requests of its own, signs nothing, writes nothing to X, downloads no
-media, and never sees or stores credentials (the browser profile holds the
-session).
+[サーモンランNW乱獲Wiki](https://nw.overfishing.wiki/) is the Japanese wiki
+of Salmon Run Next Wave "overfishing" (playing for the most Golden Eggs,
+not the quota), kept by high-level players: how each boss picks its target
+and how to lure it, egg flow and the host, every known occurrence, stage
+and weapon, and the records. Thanks to its editors. `cuttlefish ingest
+overfishing` (`overfishing.rs`, over `pukiwiki.rs`; the lab's **Overfishing
+Wiki** import) stores one document per page: source kind `wiki` (weight
+1.0), language `ja`, the Splatoon 3 era, the time of the page's last edit
+as its `revision`.
 
-What it keeps: a post is about Salmon Run when its text or its quoted
-post's matches the glossary in English, Japanese or Simplified Chinese
-(サーモンラン, バイト, 鮭, Salmon Run, 打工, 鲑鱼跑, Grizzco, Eggstra
-Work, Big Run, the bosses, Kings, events and stages); retweets, the
-accounts' replies to others and everything off topic stay out. Each kept
-thread (the post and its replies) is one JSON line in
-`<knowledge>/inbox/x/<handle>/posts.jsonl` with id, author, date, text,
-language, links, media links, the quoted post, whom it replies to and the
-replies; `inbox/x/state.json` holds the following list, a cursor per
-account, every post id looked at and the day's action count, so runs
-continue and stay incremental. Pace: 4 to 10 s between page actions, a 1
-to 3 minute pause every 15 to 30, 400 actions a run and 800 a day by
-default, a stop on a 429, a 401 or the login page; about an hour per 100
-posts.
+**How it is read.** The wiki runs PukiWiki 1.5.4 in safe mode, so its page
+sources (`?cmd=source`) are closed, and its `robots.txt` answers 403, which
+RFC 9309 reads as no rules. Its own search box asks the core `search2`
+plugin for JSON (`?cmd=search2&action=query`), which answers with each
+matching page's whole source and the time of its last edit, 100 pages a
+request; with `modified_since` it answers with the pages edited since a
+time of the server's clock. A run reads the page list (`?cmd=list`), then:
 
-```bash
-node tools/capture/xcap.mjs login                          # once, in the window that opens
-node tools/capture/xcap.mjs run --dry-run --max-actions 20 # browse a little, write nothing but the day's action count
-node tools/capture/xcap.mjs run                            # the capture; run again any time
-node tools/capture/xcap.mjs status
-cuttlefish ingest inbox                                    # or Import inbox on the Knowledge page
-```
+- the first time, or with `--refresh`: a search for words nearly every
+  page has (`の OR ー OR a OR e OR i OR o OR u`; the search matches a
+  page's name and source), two requests for the wiki's 122 pages, and the
+  listed pages it missed one at a time (a search for the page's name
+  limited to it with `base`); about four requests in all;
+- later: one search for the pages edited since the server's time of the
+  last whole run, and each new page it misses; pages gone from the list
+  lose their documents. A changed page with none of the search's words
+  (an emptied one) waits for the next `--refresh`.
 
-The inbox (`x.rs`) makes one document per thread with source kind `x`
-(weight 1.0, like a Discord channel and below #vod-review): titled by the
-author, the day and the start of the text; the post, its quoted post and
-the replies as timestamped lines (`[2026-09-24 12:20 UTC] Wave 3 (@wave3)
-↪ @ikura_coach: ...`) with their links; the authors as attribution, the
-language X recorded, the game era from the date, and "study use only, do
-not republish" as the terms. Slang suggestions read `x` documents with the
-other community sources.
+One request at a time, 3 s apart by default (`--delay-s`, at least 2),
+with your browser's `User-Agent` like every other request. Each page's
+source is kept as received in `raw/overfishing/pages/<document id>.json`,
+and `raw/overfishing/state.json` keeps the server's time to ask from and,
+per page, its edit time, hash, title and why it was not stored. A run
+stopped halfway keeps what it stored; the next asks from the same time.
+`--dry-run` (the lab's checkbox) reads the page list only: what is new or
+gone since the last run and, by the list's ages, what was edited.
 
-### Capturing Xiaohongshu (RedNote) with your own account
+**The documents.** PukiWiki's markup becomes text (`pukiwiki::to_text`):
+`*` headings as `#` headings for the chunker, lists and definitions as
+lines, each table row as a line with its cells named by the head row
+(`品目甲 | 重さの値: 45 | 長さ: 16`; a `~` cell repeats the
+one above, an image alone in a cell gives its file's name), folded regions
+(`#region2`) kept, tweets, videos, images and the table of contents
+dropped. Struck-out text (`%%...%%`), which the wiki keeps for what no
+longer holds since an update, is dropped. A page's title is its name with
+the official English and Chinese names when the glossary knows the name
+(`バクダン (Steelhead, 炸弹鱼)`), so it is found in every language. The
+site's own pages (the menus, PukiWiki's formatting rules, the sandbox, the
+privacy policy, the notices), its table of names in other languages (a
+name list, which answers never cite) and pages without Japanese (the
+gambling spam its open editing gets) are not stored. When the text's
+conversion changes (`TEXT_FORMAT`) or the glossary changes a title, the
+next run makes those documents again from the copies, without a request.
 
-The Chinese Salmon Run community writes on Xiaohongshu (小红书, RedNote):
-guides, clears, and discussion in the comments. `tools/capture/rednote.mjs`
-(Node 22+, no packages; the folder's README has the guide) drives the same
-logged-in Chrome as `xcap.mjs`, on the same profile folder
-(`~/.config/procon/browser-profile`, one login for both sites): it reads
-your following list once (from a comment box's @ picker; nothing is sent), each creator's notes list (笔记), and a random
-60 to 95% of each creator's Splatoon notes (at most 12 a visit, new ones
-first, in a random order; later visits finish the rest) for their comments
-and replies, scrolling and clicking like a reader, and keeps the JSON the page loaded for itself (the site's signed
-headers, `x-s`/`x-t`, are never made or replayed; the page's server state
-and the DOM are the fallbacks). **Automating one's own account can breach
-Xiaohongshu's terms**, and the site watches for it (risk control, sliders,
-forced re-logins, a restricted account); slow, read-only use of a real
-browser reduces the risk and does not remove it. The user weighed and
-accepted it for this private knowledge base. The tool makes no requests of
-its own, writes nothing to the site, downloads no media, and never sees or
-stores credentials.
-
-What it opens: only notes judged Splatoon's from their tiles, before
-any is opened, since the creators post their lives too. A note is
-wanted when the same three-language glossary as `xcap` finds a term in
-the tile's title (`lib/filter.mjs`: 打工, 鲑鱼跑, 熊先生, 金鲑鱼卵, the
-bosses, the Kings, the stages and their short names (生筋子, 破船,
-发电所), the players' jargon (熊商会, 搬蛋), サーモンラン, バクダン,
-Salmon Run, Grizzco, ...) or, titles being jargon a filter misses, when
-its cover thumbnail looks like the game to a small local model
-(`lib/cover.py`: SigLIP 2 zero-shot on the CPU, in AgentZero's
-environment; its own probability of a match, 0.05 and above); a note with
-neither is skipped, never
-opened, its content never seen. What it keeps: every note it opens; the
-record's `matched` lists the glossary's terms in its title, text and
-tags, `cover_score` the cover's score when that decided, and `on_topic`
-says whether either did; the importer takes every record. Each note is one JSON line in
-`<knowledge>/inbox/rednote/<user id>/notes.jsonl`: id, author, date,
-title, text, tags, image and video addresses (nothing downloaded), likes,
-collects, shares, the comment count, and the comments with their replies
-(author, date, text, likes, region, pictures as links, whom a reply
-answers; a comment that is a picture alone reads `[picture]` in the
-document);
-`inbox/rednote/state.json` holds the following list, a record per creator
-(its notes, which are read and which left), every note read, and the
-day's action count, so runs continue and stay incremental; creators never
-visited come first, then those with notes left. Pace: 6 to 12 s between
-page actions, a 1 to 4 minute pause every 15 to 30, 750 actions a run and
-a day by default; a captcha, a slider, a login prompt, a
-risk-control page or a refused answer stops the run at once, nothing is
-ever solved. About 5 actions a note (3 scrolls of the comments and 5
-reply threads at most): the day's 750 actions read about 120 notes in 3 to
-4 hours.
+**Terms and credit.** The wiki states no licence, so nothing here reads it
+unless you give its address: `--site`, else the lab config's `[cuttlefish]
+overfishing_site` (the lab's import reads that setting); without one a run is
+refused. The documents are named and credited by the wiki's own address,
+whatever address they were read from. Nothing of it is in this
+repository: pages are fetched at run time into the knowledge folder, and
+every document records "No licence stated: text by the editors of
+サーモンランNW乱獲Wiki (nw.overfishing.wiki); private use only, credited" as
+its license and the wiki's editors as its attribution, so the sources under
+an answer and the source popover show the wiki's name with the page's
+link; the Knowledge overview credits it while its pages are stored, and a
+Pedia entry with a page of the wiki under its Japanese name shows that
+page (its sections, a few lines, the link and the credit). The model is
+told the wiki's pages apart (`wiki (サーモンランNW乱獲Wiki)` in the tools'
+results, `site=` on a one-shot excerpt) and asked to name it when it uses
+one; the `pedia` tool lists the term's page with the place of each section.
 
 ```bash
-node tools/capture/rednote.mjs login                          # once, in the window that opens (a code to scan with the app)
-node tools/capture/rednote.mjs run --dry-run --max-actions 20 # browse a little, write nothing but the day's action count
-node tools/capture/rednote.mjs run                            # the capture; run again any time
-node tools/capture/rednote.mjs status
-cuttlefish ingest inbox                                       # or Import inbox on the Knowledge page
+cuttlefish ingest overfishing --site <address> --dry-run   # the page list against the last run; one request, nothing stored
+cuttlefish ingest overfishing --site <address>             # the whole wiki the first time, then the pages edited since
+cuttlefish ingest overfishing --site <address> --refresh   # the whole wiki again, every document made again
 ```
-
-The inbox (`rednote.rs`) makes one document per note with source kind
-`rednote` (weight 1.0, like a Discord channel and below #vod-review):
-titled by the note; a header `Xiaohongshu note by <creator>, <date>`, the
-text, the tags, then a `## Comments` section of `[date] author: text`
-lines with the replies indented (`↳ name` for the comment they answer);
-the creator as attribution, the note's own language (zh, ja), the game era
-from the date, and "study use only, do not republish" as the terms. Slang
-suggestions read `rednote` documents with the other community sources.
 
 ## Deep questions and expert notes
 
@@ -1267,8 +1059,9 @@ The lab keeps one `Store` and `E5Embedder` for everything (search, imports
 and the chat) instead of a `Reviewer`: `review::chat(&store, &embedder,
 &client, k, &request)`, `review::review(...)` and `review::ask(...)` take the
 parts separately, with a `Client::from_env` made per request. With a client
-that has the knowledge tools (`Client::has_tools`: the CLI backend and
-`Settings::mcp_relay`, the lab's own binary) it asks the agentic way:
+that has the knowledge tools (`Client::has_tools`: the API, or the CLI
+backend with `Settings::mcp_relay`, the lab's own binary) it asks the
+agentic way:
 
 ```rust
 use cuttlefish::tools::{Library, Session};
@@ -1519,7 +1312,12 @@ for high-volume work. Until then prompt + digest + retrieval is cheaper to
 iterate on.
 
 **7. Cost per review.** Claude Opus 5.5 is $4 per million input tokens and
-$20 per million output tokens (thinking counts as output). An image
+$20 per million output tokens (thinking counts as output); cache writes
+$5, cache reads $0.20, a web search one cent (Anthropic's pricing page,
+2026-10-20). At `max` effort a question or chat on the agentic path makes a
+request per round of lookups, each reading the conversation so far from the
+cache, and thinks more: the line under each answer, and the Knowledge
+view's Model spending, say what it really cost. An image
 costs about width x height / 750 tokens: 1280x720 is about 1,230 tokens, 640x360
 about 310. A review with 20 frames at 720p plus 8 excerpts (about 4k tokens)
 is about 29k input tokens ($0.12) and 2-4k output tokens including thinking
@@ -1559,13 +1357,24 @@ times larger; it is the natural upgrade once a GPU is available.
 system prompt as a cached block, the earlier turns of a chat as plain text
 messages, one user turn (knowledge excerpts, glossary, existing comments,
 frames as base64 JPEG, the task), adaptive thinking (always on for Claude
-Opus 5.5) with an explicit effort, and for reviews and chats a JSON schema
-(structured output) for the comments (a chat's has the reply text too). Refusals and
-truncated answers are reported as errors; 429 and 5xx are retried twice.
-Excerpts are marked as reference material, not instructions, since they
-come from the web and chat. Unit tests never touch the network: requests
-are built and answers parsed by pure functions, and a fake transport stands
-in for HTTPS.
+Opus 5.5) with an explicit effort (`output_config.effort`), up to 128K
+output tokens thinking included (Opus 5.5's own limit: the API counts thinking
+toward `max_tokens`), and for reviews and chats on the one-shot
+path a JSON schema (structured output) for the comments (a chat's has the
+reply text too). Every request streams (server-sent events put back
+together into the message by `llm::message_of_stream`; a call may last 30
+minutes) and asks for server-side fallback (`fallbacks: "default"` under
+the `server-side-fallback-2026-07-01` beta): a request a safety classifier
+declines is answered in the same call by the model Anthropic recommends for
+the refusal's category, and the answer names the model that wrote it.
+Refusals of the whole chain and truncated answers are reported as errors;
+429, 5xx, errors inside the stream and cut streams are retried twice. When
+the API still cannot answer for want of credit (a billing error, a spend
+limit, "credit balance is too low") or from overload, and `claude` is on
+PATH, the Claude CLI answers instead and the answer names it. Excerpts are
+marked as reference material, not instructions, since they come from the
+web and chat. Unit tests never touch the network: requests are built and
+answers parsed by pure functions, and a fake transport stands in for HTTPS.
 
 **The Claude Code CLI as backend.** `llm::Backend` (`--backend`,
 `$CUTTLEFISH_BACKEND`, the lab's `[cuttlefish] backend`) is `auto`, `api`
@@ -1583,9 +1392,10 @@ parsed leniently. `--model` is always passed (the configured model, else
 `--effort` too; the model that answered is read back from the result's
 `modelUsage` (the one that wrote the most). `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` are removed from the
 CLI's environment, so it uses the account it is logged in with: this backend
-runs on your Claude subscription and counts against its usage limits, and is
-meant for personal testing. At most eight runs at once; a run is stopped after
-ten minutes. A missing `claude` or a missing login are reported as such. The
+runs on your Claude subscription and counts against its usage limits: the
+backend without a key, and the stand-in when the API cannot answer. At most
+eight runs at once; a run is stopped after thirty minutes. A missing `claude`
+or a missing login are reported as such. The
 CLI's own usage figures are logged like the API's; there is no prompt cache
 to manage. Tests run a fake instead of the process.
 
@@ -1593,18 +1403,20 @@ to manage. Tests run a fake instead of the process.
 
 Twelve excerpts retrieved beforehand leave the model stuck when retrieval
 picks the wrong ones, and a question in Chinese barely reaches the English
-wiki or Lean's fact cards (keywords match their own language only). So on
-the Claude CLI (`Client::has_tools`), questions (`review::ask_with_tools`,
-`cuttlefish ask`, the deep eval) and chats (`review::chat_with_tools`, the
-lab) retrieve nothing beforehand: the model gets the question (with a
-video's frames, comments and moment), a system prompt of its own
-(`review::tools_system_prompt`: look things up first; search in English and
-in Simplified Chinese with the official names; open what you cite; trust
-the player's notes, then #vod-review expert comments, then game data, then
-Inkipedia, then other Discord channels, then RedNote and X; say in one line
-when nothing covers the question; with a video, the review rules and how
-far estimated input can be trusted; then the official names and the digest)
-and five read-only tools (`tools.rs`):
+wiki or Lean's fact cards (keywords match their own language only). So
+with the knowledge tools (`Client::has_tools`: on the API, unless
+`--no-tools`; on the Claude CLI with its relay), questions
+(`review::ask_with_tools`, `cuttlefish ask`, the deep eval) and chats
+(`review::chat_with_tools`, the lab) retrieve nothing beforehand: the model
+gets the question (with a video's frames, comments and moment), a system
+prompt of its own (`review::tools_system_prompt`: look things up first;
+search in English and in Simplified Chinese with the official names; open
+what you cite; trust the player's notes, then #vod-review expert comments,
+then game data, then Inkipedia, then other Discord channels, then RedNote
+and X; say in one line when nothing covers the question; on the API the
+web after the store, a web page cited as a Markdown link to its URL; with a
+video, the review rules and how far estimated input can be trusted; then
+the official names and the digest) and five read-only tools (`tools.rs`):
 
 | Tool | Takes | Gives |
 | --- | --- | --- |
@@ -1623,7 +1435,9 @@ the ids and titles it showed, its error, how long it took), which answers,
 chat messages and eval rows carry and the lab shows folded under the
 answer. The store is read-locked per call, never for a whole answer; a
 `Library` keeps what the tools read besides the store (the corpus, read
-again when its file changes; the sessions' markers, for five minutes). An
+again when its file changes; the sessions' markers, from the index the lab
+keeps at the sessions' root, `all_sessions.jsonl`, read again when it
+changes, or without one from every `session.json`, for five minutes). An
 answer may make 40 lookups; the next are told to answer.
 
 The tools reach the CLI as an MCP server (`mcp.rs`, JSON-RPC lines:
@@ -1639,6 +1453,133 @@ without asking; anything else would ask and `--permission-prompts none`
 denies it. `cuttlefish mcp` without `--socket` serves the same tools on its
 stdin and stdout over the store it opens (read only), for any MCP client:
 `claude mcp add cuttlefish -- /path/to/cuttlefish mcp --data /path/to/Knowledge`.
-The one-shot path stays for the API backend, `--no-tools`, the translator
-and the reviews of a stretch; the scout pass of a long range
-(`review::key_moments`) has no tools either.
+The relay is the CLI's only: on the API the tools go with the request.
+
+**On the API** the agentic path is a tool loop (`Client::send_with_tools`):
+the five tools' definitions, as the MCP server lists them (`llm::api_tool`),
+and Anthropic's server-side web search and web fetch
+(`web_search_20260318`, `web_fetch_20260318` with citations of the pages
+read; both filter what they find with code before it reaches the model's
+context, in a container the loop keeps for the answer) go with each
+request; each `tool_use` block is run through the `Session` and answered
+with a `tool_result`, the assistant turn echoed back as it came (thinking
+blocks with their signatures, search results with their encrypted content),
+a paused turn (`pause_turn`) sent back as it came, until the model ends its
+turn or 60 requests were made. The web's searches and pages read are kept
+with the other lookups (`web_search`, `web_fetch`), and a web page the
+answer links, or that the API's own citations name, becomes a source with
+an id of its own (`review::cite_links`, `Session::cite_web`), so the lab
+links it like the store's. Prompt caching marks the last knowledge tool,
+the system prompt and a chat's frames, and the request's automatic
+breakpoint follows the growing loop, so each request reads the one before
+from the cache. A chat's JSON (the reply and its comments) is asked for in
+words, since structured output does not go with the citations of web
+results, and a reply in plain words is kept as its text. `--no-web` (the
+lab's `[cuttlefish] web_search = false`) leaves the web tools out. The
+one-shot path stays for `--no-tools`, the translator and the reviews of a
+stretch; the scout pass of a long range (`review::key_moments`) has no tools
+either.
+
+### The scene: what Cuttlefish sees first
+
+From an answer alone nobody can tell whether Cuttlefish failed to see what
+was on screen (a Flipper-Flopper beside the player, 10-19) or did not know
+what to do about it. So a chat about a moment or a range of a video takes a
+first step (`scene.rs`): the scene call writes down what the frames show,
+as JSON, and the answer starts from it. The call (`scene::see`) is one
+structured-output request (`output_config.format` with `scene::schema`; on
+the Claude CLI the schema asked for in words) without tools, on the frames
+the chat sends (the answer's opening blocks, `review::frame_blocks`), at
+the scene's own effort (`Settings::scene_effort`, `Client::send_at`; `xhigh`
+by default, the user's choice, `llm::SCENE_EFFORT`, the lab's `[cuttlefish] scene_effort`): at
+the reviewer's `max` the first live check (2026-10-20, 15 frames at 480p)
+thought through the whole output limit, then 64K, in ten minutes, for $1.35,
+and wrote no scene at all; the limit is 128K since. A call that stops short of an answer fails with what
+it used (`llm::Spent`), which still counts in the answer's usage. Its system
+prompt (`scene::system_prompt`) says what to look at and write, lists the
+Salmonids' glossary ids (`scene::salmonids`: every term with a name from
+Lean's table of Salmonids) and carries the official names
+(`review::names_block`). With the frames go the hints there are, each
+optional, so a plain YouTube file with the detector down works as well:
+
+- the moment block (`situation`): the HUD reader's wave, timer and golden
+  eggs, the controller input (recorded, or the IDM's estimate with its
+  measured reliability), objects a person labelled;
+- the Salmon Run detector's boxes on those very frames (`scene::Detected`,
+  `scene::Detector`): the lab posts each JPEG to AgentZero's
+  `agentzero-detect-serve` (`/detect/image`), and `scene::hints_block`
+  lists them per frame as `name score (side, height)` with the detector's
+  mAP50 and the AP50 of the kinds it found, as hints where to look, not
+  facts (a D-FINE-X with mAP50 0.45: good on big Salmonids, weak on small
+  ones and eggs).
+
+The answer is a `Scene`:
+
+```json
+{"summary": "The player clings to a wall while a Flipper-Flopper locks on.",
+ "stage": "marooners-bay",
+ "hud": {"at_s": 104.6,
+         "wave": {"value": 1, "extra": false, "from": "hud"},
+         "timer_s": {"value": 58, "from": "hud"},
+         "eggs": {"delivered": 21, "quota": 28, "from": "frames"}},
+ "player": {"weapon": "splattershot", "special": null, "form": "wall",
+            "place": "the wall left of the basket", "carrying_egg": false},
+ "teammates": [{"place": "at the basket", "state": "alive, shooting"}],
+ "salmonids": [{"id": "flipper-flopper", "count": 1, "side": "right",
+                "distance": "near", "place": null, "doing": "targeting the player",
+                "threat": "high", "seen_s": [104.6, 105.0, 105.4]}],
+ "terrain": {"walls": ["inkable wall on the left"], "basket": "behind, near",
+             "high_ground": []},
+ "eggs_on_ground": [{"place": "by the left wall", "count": 3}],
+ "unsure": ["a small Salmonid far right, too small to name"]}
+```
+
+`from` says where a HUD value came from: `hud` (the HUD reader's reading,
+which the frames bear out) or `frames` (read off them); `person` marks a
+value a person corrected. `form` is `kid`, `squid`, `swimming`, `wall`,
+`splatted` or `unknown`; `side` left, centre or right; `distance` near, mid
+or far; `threat` low, medium or high. `scene::parse` reads the answer
+leniently (`Scene::tidy`): names and the detector's spellings become the
+glossary's ids, common spellings of the closed values are mapped, HUD
+numbers out of their range are dropped, and every Salmonid's `seen_s` is
+kept within the frames' stretch.
+
+The answer then gets the frames and, after the moment block, the scene in a
+`<scene>` block (`scene::block`). The rules (`review::TOOLS_VIDEO` on the
+agentic path, the persona on the one-shot path, and the task) say: look up
+every Salmonid and situation the scene names first, the player's expert
+notes before anything else, then the Pedia entries and the rest, then
+answer; where the frames contradict the scene, the frames win and the
+answer says so. On the one-shot path the scene's Salmonids join the
+retrieval query (`Scene::query`). `review::with_scene` makes the call in
+`chat_with_tools` and `chat`; a scene the request carries
+(`VideoContext::scene`, `scene::Record::given`) skips it: the player
+corrected an earlier scene and asks again with it, and that scene is
+followed (the player checked it against the video). A scene call that fails
+leaves the answer without a scene, with the reason (`ChatReply::scene_error`).
+The reply keeps a `scene::Record`: the scene, `by` (`model` or `person`),
+the call's backend, model, effort and usage, the hints it had (`hud`,
+`input`, `labels`, `detector`), and later a person's `corrected` scene with
+`corrected_ms`, which the lab keeps with the message in `review.json`:
+beside the model's scene, data for measuring how well Cuttlefish sees. The
+call's usage counts in the answer's (and, as every call, in `usage.jsonl`).
+
+### Usage and cost
+
+Every call of the API reports its usage, which `usage.rs` reads
+(`Usage::of_message`): input tokens at the full price, tokens read from and
+written to the prompt cache, output tokens (thinking included), web
+searches and pages read, priced at Anthropic's list price (`usage::PRICES`,
+per million tokens: Claude Opus 5.5 $4 input, $5 cache write, $0.20 cache
+read, $20 output; a web search $0.01; web fetch and the code behind the
+web tools' filtering free beyond their tokens; from
+platform.claude.com/docs/en/about-claude/pricing, read on 2026-10-20). A
+model the table lacks counts its tokens with no cost; with a server-side
+fallback each attempt is priced at its own model's rates, a decline
+before any output included (an upper bound: Anthropic bills those only in
+some refusal categories). An answer sums its calls (the tool loop, the
+scene call, and a long range's first pass) into `AnsweredBy::usage`, which eval rows and the
+lab's chat messages keep and the lab shows under each answer, and every
+call is appended to `usage.jsonl` in the local cache (`Settings::usage_log`,
+never the synced store), which the lab's Knowledge view sums per day. Answers
+of the Claude CLI alone are on the subscription and carry no usage.

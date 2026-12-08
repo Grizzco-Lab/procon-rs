@@ -13,9 +13,12 @@
 //!   [`ROLL_WINDOW_S`]), left-stick movement and the camera turn;
 //! - the HUD ([`hud_at`]): wave and timer from the video's wave table
 //!   (`<stem>.wave_starts.json`, `gameplay-vision`'s HUD reader), and the
-//!   golden eggs read from the frames around the moment;
+//!   golden eggs read from the frames around the moment; without a table,
+//!   all three read off those frames ([`read_hud`]);
 //! - objects on the frame: boxes a person labelled (the shared annotations
-//!   format), and, as a hook for later, objects a detector found.
+//!   format), and, as a hook for later, objects a detector found (the
+//!   Salmon Run detector's boxes go to the scene call as hints of their own,
+//!   [`crate::scene`]).
 
 use crate::corpus;
 use alloc::string::String;
@@ -663,13 +666,14 @@ pub fn summarize_input(labels: &[Label], fps: f64, source: InputSource) -> Input
     input
 }
 
-/// The HUD at `t_s` of a video with a wave table beside it: the wave and
+/// The HUD at `t_s` of a video. With a wave table beside it: the wave and
 /// timer from the table, the golden eggs read from the frames within
-/// [`EGGS_AROUND_S`] (the reading nearest `t_s`; none if the reader fails).
-/// `None` without a table or outside every wave.
+/// [`EGGS_AROUND_S`] (the reading nearest `t_s`; none if the reader fails);
+/// `None` outside every wave. Without one, the HUD read off those frames
+/// ([`read_hud`]); `None` when they do not read.
 pub fn hud_at(video: &Path, t_s: f64) -> Result<Option<HudState>> {
     let Some(table) = corpus::load_table(video)? else {
-        return Ok(None);
+        return read_hud(video, t_s);
     };
     let Some(wave) = table
         .waves
@@ -679,13 +683,15 @@ pub fn hud_at(video: &Path, t_s: f64) -> Result<Option<HudState>> {
     else {
         return Ok(None);
     };
-    let eggs = read_eggs(video, table.waves.region, t_s).unwrap_or_else(|e| {
-        log::warn!(
-            "reading the eggs of {} at {t_s:.1} s: {e:#}",
-            video.display()
-        );
-        None
-    });
+    let eggs = readings(video, table.waves.region, t_s)
+        .map(|found| nearest(&found, t_s, |h| h.eggs))
+        .unwrap_or_else(|e| {
+            log::warn!(
+                "reading the eggs of {} at {t_s:.1} s: {e:#}",
+                video.display()
+            );
+            None
+        });
     Ok(Some(HudState {
         t_s,
         wave: wave.wave,
@@ -695,31 +701,96 @@ pub fn hud_at(video: &Path, t_s: f64) -> Result<Option<HudState>> {
     }))
 }
 
-/// The egg counter nearest `t_s`, read from the HUD
-fn read_eggs(video: &Path, region: Option<video::Region>, t_s: f64) -> Result<Option<(u16, u16)>> {
-    let region = match region {
-        Some(r) => r,
-        None => video::Region::full(&video::probe(video)?),
-    };
+/// The HUD of a video without a wave table at `t_s`, read off the frames
+/// within [`EGGS_AROUND_S`]: the wave and timer of the reading nearest
+/// `t_s` that has both, when another reading agrees (the same wave, the
+/// timer at most 2 s apart), so one misread digit does not count; the
+/// golden eggs of the nearest reading that has them. `None` when the frames
+/// do not read so (outside a wave, the extra wave, whose label has no
+/// digit, or not Salmon Run).
+pub fn read_hud(video: &Path, t_s: f64) -> Result<Option<HudState>> {
+    Ok(agreed_hud(&readings(video, None, t_s)?, t_s))
+}
+
+/// [`read_hud`] of the readings found around `t_s`
+fn agreed_hud(found: &[(f64, hud::Hud)], t_s: f64) -> Option<HudState> {
+    let both: Vec<(f64, (u8, u8))> = found
+        .iter()
+        .filter_map(|(t, h)| Some((*t, (h.wave?, h.timer_s?))))
+        .collect();
+    let &(at, (wave, timer_s)) = both
+        .iter()
+        .min_by(|a, b| (a.0 - t_s).abs().total_cmp(&(b.0 - t_s).abs()))?;
+    both.iter()
+        .any(|&(t, (w, s))| t != at && w == wave && s.abs_diff(timer_s) <= 2)
+        .then(|| HudState {
+            t_s,
+            wave,
+            extra: false,
+            timer_s,
+            eggs: nearest(found, t_s, |h| h.eggs),
+        })
+}
+
+/// The game picture of `video` as it is now ([`picture_in`])
+fn picture(video: &Path, region: Option<video::Region>) -> Result<video::Region> {
+    Ok(picture_in(region, &video::probe(video)?))
+}
+
+/// The game picture of a video of `info`: `region` (a wave table's) when it
+/// lies in the frame and covers at least half of it each way, as a game
+/// picture does ([`video::detect_region`]'s rule), else the whole frame. A
+/// table read from a smaller copy of the video (a 360p download replaced by
+/// its 1080p) has a region in that copy's pixels, the frame's top-left ninth
+/// in the new one.
+fn picture_in(region: Option<video::Region>, info: &video::VideoInfo) -> video::Region {
+    match region {
+        Some(r)
+            if r.x + r.w <= info.width
+                && r.y + r.h <= info.height
+                && 2 * r.w >= info.width
+                && 2 * r.h >= info.height =>
+        {
+            r
+        }
+        _ => video::Region::full(info),
+    }
+}
+
+/// The HUD readings of the frames within [`EGGS_AROUND_S`] of `t_s`, every
+/// [`EGGS_EVERY_S`], with their times; `region` the game picture, as a
+/// wave table has it ([`picture`])
+fn readings(video: &Path, region: Option<video::Region>, t_s: f64) -> Result<Vec<(f64, hud::Hud)>> {
     let start = (t_s - EGGS_AROUND_S).max(0.0);
     let crops = video::CropReader::start(
         video,
-        region,
+        picture(video, region)?,
         Some(EGGS_EVERY_S),
         30.0,
         start,
         Some(2.0 * EGGS_AROUND_S),
     )?;
-    let mut best: Option<(f64, (u16, u16))> = None;
+    let mut out = Vec::new();
     for item in crops {
         let (t, crop) = item?;
-        if let Some(eggs) = hud::read(&crop).and_then(|h| h.eggs)
-            && best.is_none_or(|(d, _)| (t - t_s).abs() < d)
-        {
-            best = Some(((t - t_s).abs(), eggs));
+        if let Some(read) = hud::read(&crop) {
+            out.push((t, read));
         }
     }
-    Ok(best.map(|(_, eggs)| eggs))
+    Ok(out)
+}
+
+/// What `get` finds in the reading nearest `t_s` that has it
+fn nearest<T>(
+    readings: &[(f64, hud::Hud)],
+    t_s: f64,
+    get: impl Fn(&hud::Hud) -> Option<T>,
+) -> Option<T> {
+    readings
+        .iter()
+        .filter_map(|(t, h)| Some(((t - t_s).abs(), get(h)?)))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, found)| found)
 }
 
 #[cfg(test)]
@@ -928,12 +999,13 @@ mod tests {
     }
 
     #[test]
-    fn the_hud_needs_a_wave_table() {
+    fn the_hud_comes_from_the_wave_table_or_the_frames() {
         let dir =
             std::env::temp_dir().join(alloc::format!("cuttlefish-hud-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let video = dir.join("v.mp4");
-        assert_eq!(hud_at(&video, 10.0).unwrap(), None);
+        // No table: the frames are read, and there is no video to read
+        assert!(hud_at(&video, 10.0).is_err());
         crate::corpus::tests::wave_table(&video, None, &[(2, 100.0, 200.0, 100.0)]);
         // Outside every wave
         assert_eq!(hud_at(&video, 50.0).unwrap(), None);
@@ -941,5 +1013,61 @@ mod tests {
         let h = hud_at(&video, 157.5).unwrap().unwrap();
         assert_eq!((h.wave, h.timer_s, h.eggs), (2, 43, None));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn frames_read_without_a_table_must_agree() {
+        let read = |wave: Option<u8>, timer_s: Option<u8>, eggs: Option<(u16, u16)>| hud::Hud {
+            wave,
+            timer_s,
+            eggs,
+            confidence: 0.9,
+        };
+        // The nearest with wave and timer, backed by another; the eggs of
+        // the nearest that has them
+        let found = [
+            (29.5, read(Some(2), Some(44), None)),
+            (30.0, read(Some(2), Some(43), None)),
+            (30.25, read(None, Some(43), Some((18, 24)))),
+        ];
+        let h = agreed_hud(&found, 30.1).unwrap();
+        assert_eq!(
+            (h.t_s, h.wave, h.timer_s, h.eggs),
+            (30.1, 2, 43, Some((18, 24)))
+        );
+        assert!(!h.extra);
+        // One reading alone, or two that disagree, do not count
+        assert_eq!(agreed_hud(&found[1..], 30.0), None);
+        let misread = [
+            (29.5, read(Some(2), Some(44), None)),
+            (30.0, read(Some(3), Some(48), None)),
+        ];
+        assert_eq!(agreed_hud(&misread, 30.0), None);
+        assert_eq!(agreed_hud(&[], 30.0), None);
+    }
+
+    #[test]
+    fn a_wave_tables_picture_must_fit_the_video_as_it_is() {
+        let info = |width, height| video::VideoInfo {
+            width,
+            height,
+            duration_s: 60.0,
+            fps: 30.0,
+        };
+        let region = |x, y, w, h| video::Region { x, y, w, h };
+        // Black bars trimmed: kept
+        let bars = region(0, 60, 1920, 960);
+        assert_eq!(picture_in(Some(bars), &info(1920, 1080)), bars);
+        // Read from a 360p copy, the video now 1080p: the whole frame
+        assert_eq!(
+            picture_in(Some(region(0, 0, 640, 360)), &info(1920, 1080)),
+            region(0, 0, 1920, 1080)
+        );
+        // Past the frame, or none: the whole frame
+        assert_eq!(
+            picture_in(Some(region(0, 0, 1920, 1080)), &info(1280, 720)),
+            region(0, 0, 1280, 720)
+        );
+        assert_eq!(picture_in(None, &info(854, 480)), region(0, 0, 854, 480));
     }
 }

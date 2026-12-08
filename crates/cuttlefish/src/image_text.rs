@@ -1,7 +1,7 @@
 //! What the images of the fetched Discord channels show, as text.
 //!
-//! `cuttlefish fetch discord --attachments media` downloads the images
-//! posted in a channel into its media folder ([`crate::discord_media`]):
+//! The archive's tool downloads the images
+//! posted in a channel into its media folder ([`crate::media`]):
 //! charts, tables, annotated maps of stages, screenshots with numbers.
 //! Their content is not text, so the store could not find it. [`read`]
 //! (`cuttlefish read-images`) sends each image once to the model backend
@@ -19,10 +19,10 @@
 //! got texts is imported again ([`Texts::digest`]).
 
 use crate::discord::{self, Message};
-use crate::discord_media::{self, Kind, MANIFEST, MEDIA, Manifest};
 use crate::doc::doc_id;
 use crate::glossary::{Glossary, Term};
 use crate::llm::{Block, Client, Prompt};
+use crate::media::{self, Kind, MANIFEST, MEDIA, Manifest};
 use crate::store::write_atomic;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::String;
@@ -273,12 +273,12 @@ pub fn plan(root: &Path, texts: &Texts, channels: &[String], refresh: bool) -> R
                 continue;
             }
             let manifest = Manifest::load(&dir)?;
-            let images: Vec<&discord_media::Entry> = manifest
+            let images: Vec<&media::Entry> = manifest
                 .entries()
                 .filter(|e| e.kind() == Kind::Image)
                 .collect();
             plan.images += images.len();
-            let unread: Vec<&discord_media::Entry> = images
+            let unread: Vec<&media::Entry> = images
                 .into_iter()
                 .filter(|e| {
                     let known = texts.get(&e.sha256).is_some();
@@ -597,9 +597,9 @@ pub fn read(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::discord_media::Entry;
     use crate::llm::Settings;
     use crate::llm::tests::{Fake, ok};
+    use crate::media::Entry;
     use std::sync::Arc;
 
     fn temp(name: &str) -> PathBuf {

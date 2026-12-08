@@ -1,5 +1,5 @@
 //! Discord conversations, from an export file, the official bot API or an
-//! archive made by `cuttlefish fetch discord`.
+//! archive of raw API messages.
 //!
 //! Three ways in:
 //!
@@ -8,9 +8,9 @@
 //! 2. The bot API: a server admin adds a bot (with the Message Content
 //!    intent, and View Channel + Read Message History on the channel) and
 //!    gives its token through the `DISCORD_BOT_TOKEN` environment variable.
-//! 3. An archive of raw API messages fetched slowly with the user's own
-//!    account ([`crate::discord_fetch`]; against Discord's terms, at the
-//!    user's own risk), read with [`read_archive`].
+//! 3. An archive of raw API messages, as the API gave them, one folder per
+//!    channel ([`FETCH_TOOL`] names the tool that made it, which is not part
+//!    of this repository), read with [`read_archive`].
 //!
 //! Messages become one document per conversation: a forum post or thread;
 //! in a plain channel, a video post with the replies to it and the
@@ -38,6 +38,80 @@ use std::path::Path;
 
 /// A pause longer than this starts a new conversation
 pub const CONVERSATION_GAP_S: i64 = 2 * 3600;
+
+/// What an archive's state file names as the tool that made it: the inbox
+/// reads such a folder as a channel's archive ([`read_archive`])
+pub const FETCH_TOOL: &str = "cuttlefish fetch discord";
+
+/// A channel as given: an id, `<server id>/<channel id>`, or a channel's
+/// link (`https://discord.com/channels/<server>/<channel>[/<message>]`,
+/// also on `ptb.`, `canary.` and `discordapp.com`); the server, when the
+/// form names it
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChannelRef {
+    pub guild: Option<String>,
+    pub channel: String,
+}
+
+impl core::str::FromStr for ChannelRef {
+    type Err = String;
+
+    fn from_str(s: &str) -> core::result::Result<Self, String> {
+        let text = s.trim();
+        let bad = |why: &str| {
+            alloc::format!(
+                "{text:?} {why}. Give the channel as one of:\n  \
+                 its link   https://discord.com/channels/<server id>/<channel id>  (right-click the channel > Copy Link)\n  \
+                 two ids    <server id>/<channel id>\n  \
+                 its id     <channel id>  (Developer Mode, right-click the channel > Copy Channel ID)"
+            )
+        };
+        let id = |t: &str| {
+            (!t.is_empty() && t.len() <= 20 && t.bytes().all(|b| b.is_ascii_digit()))
+                .then(|| String::from(t))
+        };
+        let parts: Vec<&str> = match text
+            .strip_prefix("https://")
+            .or_else(|| text.strip_prefix("http://"))
+        {
+            Some(rest) => {
+                let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+                let host = host.to_lowercase();
+                let host = ["www.", "ptb.", "canary."]
+                    .iter()
+                    .find_map(|p| host.strip_prefix(p))
+                    .unwrap_or(&host);
+                if host != "discord.com" && host != "discordapp.com" {
+                    return Err(bad("is not a Discord link"));
+                }
+                let path = path.split(['?', '#']).next().unwrap_or_default();
+                let Some(path) = path.strip_prefix("channels/") else {
+                    return Err(bad("is not a channel's link"));
+                };
+                let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+                if parts.first() == Some(&"@me") {
+                    return Err(bad("is a direct message; only server channels are read"));
+                }
+                match parts[..] {
+                    [g, c] | [g, c, _] => alloc::vec![g, c],
+                    _ => return Err(bad("is not a channel's link")),
+                }
+            }
+            None => text.split('/').collect(),
+        };
+        match parts[..] {
+            [c] => Ok(ChannelRef {
+                guild: None,
+                channel: id(c).ok_or_else(|| bad("is not a channel id"))?,
+            }),
+            [g, c] => Ok(ChannelRef {
+                guild: Some(id(g).ok_or_else(|| bad("does not start with a server id"))?),
+                channel: id(c).ok_or_else(|| bad("does not end with a channel id"))?,
+            }),
+            _ => Err(bad("is not a channel")),
+        }
+    }
+}
 /// Terms recorded with Discord documents
 pub const LICENSE: &str = "Discord messages by their authors; shared in a private community: study use only, do not republish";
 
@@ -461,7 +535,7 @@ pub fn rows(channel: &Channel, messages: &[Message]) -> Vec<MessageRow> {
 pub fn attachment_id(url: &str) -> Option<&str> {
     let rest = url.strip_prefix("https://")?;
     let (host, path) = rest.split_once('/')?;
-    if !crate::discord_media::CDN_HOSTS.contains(&host.to_lowercase().as_str()) {
+    if !crate::media::CDN_HOSTS.contains(&host.to_lowercase().as_str()) {
         return None;
     }
     let mut parts = path.strip_prefix("attachments/")?.split('/');
@@ -472,7 +546,7 @@ pub fn attachment_id(url: &str) -> Option<&str> {
 
 /// Points each message's `video_local` at the downloaded file of its
 /// video, when `local` knows the attachment id (the channel's media
-/// manifest, see [`crate::discord_media`])
+/// manifest, see [`crate::media`])
 pub fn link_media(docs: &mut [Document], local: &dyn Fn(&str) -> Option<String>) {
     for doc in docs {
         link_media_rows(&mut doc.messages, local);
@@ -716,7 +790,7 @@ pub fn snowflake(id: &str) -> u64 {
 }
 
 /// Messages from JSON lines of API message objects (a `.messages.jsonl`
-/// of `cuttlefish fetch discord`), oldest first, each id once; lines that
+/// of a [`FETCH_TOOL`] archive), oldest first, each id once; lines that
 /// are not messages are skipped
 pub fn parse_api_messages(jsonl: &str) -> Vec<Message> {
     let mut messages: Vec<Message> = jsonl
@@ -730,7 +804,7 @@ pub fn parse_api_messages(jsonl: &str) -> Vec<Message> {
     messages
 }
 
-/// Reads a channel or thread of a `cuttlefish fetch discord` archive: the
+/// Reads a channel or thread of a [`FETCH_TOOL`] archive: the
 /// messages file (`<id>.messages.jsonl`) with the channel object beside it
 /// (`<id>.channel.json`) and, for a thread, the parent's channel object
 /// beside it or one folder up (threads are kept in `threads/`)
@@ -774,7 +848,7 @@ impl Bot {
             )?;
         let agent = ureq::Agent::config_builder()
             .user_agent(alloc::format!(
-                "DiscordBot (https://github.com/crazyboycjr/procon-rs, {})",
+                "DiscordBot (https://github.com/Grizzco-Lab/procon-rs, {})",
                 env!("CARGO_PKG_VERSION")
             ))
             .timeout_global(Some(Duration::from_secs(30)))
@@ -896,6 +970,55 @@ impl Bot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn channels_as_ids_pairs_and_links() {
+        let parse = |s: &str| s.parse::<ChannelRef>();
+        let both = |g: &str, c: &str| ChannelRef {
+            guild: Some(String::from(g)),
+            channel: String::from(c),
+        };
+        let (g, c) = ("111111111111111111", "222222222222222222");
+        assert_eq!(
+            parse(c),
+            Ok(ChannelRef {
+                guild: None,
+                channel: String::from(c)
+            })
+        );
+        assert_eq!(parse(&alloc::format!(" {g}/{c} ")), Ok(both(g, c)));
+        for link in [
+            alloc::format!("https://discord.com/channels/{g}/{c}"),
+            alloc::format!("https://discord.com/channels/{g}/{c}/"),
+            alloc::format!("https://discord.com/channels/{g}/{c}/1300000000000000000"),
+            alloc::format!("https://ptb.discord.com/channels/{g}/{c}"),
+            alloc::format!("https://canary.discord.com/channels/{g}/{c}?x=1"),
+            alloc::format!("https://discordapp.com/channels/{g}/{c}"),
+            alloc::format!("http://www.Discord.com/channels/{g}/{c}#top"),
+        ] {
+            assert_eq!(parse(&link), Ok(both(g, c)), "{link}");
+        }
+        for bad in [
+            "",
+            "vod-review",
+            "https://example.com/channels/1/2",
+            "https://discord.com/channels/@me/2",
+            "https://discord.com/invite/abc",
+            "https://discord.com/channels/1",
+            "1/2/3",
+            "1/x",
+            "123456789012345678901",
+        ] {
+            let err = parse(bad).unwrap_err();
+            assert!(err.contains("https://discord.com/channels/<server id>/<channel id>"));
+            assert!(err.contains("<server id>/<channel id>"), "{err}");
+        }
+        assert!(
+            parse("https://discord.com/channels/@me/2")
+                .unwrap_err()
+                .contains("direct message")
+        );
+    }
 
     const EXPORT: &str = r#"{
       "guild": {"id": "1", "name": "Overfishing", "iconUrl": ""},

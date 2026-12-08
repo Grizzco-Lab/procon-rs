@@ -11,7 +11,6 @@
 //! `info.json`) and adds up the size a run would download.
 
 use crate::corpus::{Corpus, VideoKind, YOUTUBE_DIR};
-use crate::discord_fetch::Range;
 use alloc::string::String;
 use alloc::vec::Vec;
 use anyhow::{Context, Result, bail};
@@ -22,7 +21,50 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
+
+/// A range to draw from, written `3-8` (or one number, `4`)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Range {
+    pub min: f64,
+    pub max: f64,
+}
+
+impl Range {
+    pub const fn new(min: f64, max: f64) -> Self {
+        Range { min, max }
+    }
+}
+
+impl core::str::FromStr for Range {
+    type Err = String;
+
+    fn from_str(s: &str) -> core::result::Result<Self, String> {
+        let bad = || alloc::format!("{s}: expected a number or a range such as 3-8");
+        let number = |t: &str| t.trim().parse::<f64>().ok().filter(|n| *n >= 0.0);
+        let (min, max) = match s.split_once('-') {
+            Some((a, b)) => (number(a).ok_or_else(bad)?, number(b).ok_or_else(bad)?),
+            None => {
+                let n = number(s).ok_or_else(bad)?;
+                (n, n)
+            }
+        };
+        if min > max {
+            return Err(bad());
+        }
+        Ok(Range { min, max })
+    }
+}
+
+impl core::fmt::Display for Range {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        if self.min == self.max {
+            write!(f, "{}", self.min)
+        } else {
+            write!(f, "{}-{}", self.min, self.max)
+        }
+    }
+}
 
 /// yt-dlp's format: the best video up to 480 lines with the best audio,
 /// else the best single file up to 480 lines
@@ -181,7 +223,7 @@ pub fn unavailable_reason(stderr: &str) -> Option<String> {
 /// Runs yt-dlp; stdout on success, else the error with yt-dlp's last
 /// stderr line
 fn yt_dlp(args: &[&str]) -> Result<(bool, String, String)> {
-    let out = Command::new("yt-dlp")
+    let out = crate::youtube::command()?
         .args(args)
         .output()
         .context("running yt-dlp (is it installed?)")?;
@@ -222,7 +264,7 @@ pub fn download(id: &str, dir: &Path, report: &mut dyn FnMut(&str)) -> Result<In
     std::fs::create_dir_all(dir)?;
     let url = alloc::format!("https://www.youtube.com/watch?v={id}");
     let template = dir.join("%(id)s.%(ext)s");
-    let mut child = Command::new("yt-dlp")
+    let mut child = crate::youtube::command()?
         .args([
             "-f",
             FORMAT,
@@ -326,9 +368,9 @@ fn seed() -> u64 {
         | 1
 }
 
-/// Gigabytes or megabytes, as [`crate::discord_media::size`]
+/// Gigabytes or megabytes, as [`crate::media::size`]
 fn size(bytes: u64) -> String {
-    crate::discord_media::size(bytes)
+    crate::media::size(bytes)
 }
 
 /// What a listing found: every video with what is known about it
@@ -586,6 +628,15 @@ pub fn run(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn ranges_read_as_written() {
+        assert_eq!("3-8".parse::<Range>().unwrap(), Range::new(3.0, 8.0));
+        assert_eq!("4".parse::<Range>().unwrap(), Range::new(4.0, 4.0));
+        assert!("8-3".parse::<Range>().is_err());
+        assert!("x".parse::<Range>().is_err());
+        assert_eq!(Range::new(3.0, 8.0).to_string(), "3-8");
+    }
 
     #[test]
     fn info_from_ytdlp() {

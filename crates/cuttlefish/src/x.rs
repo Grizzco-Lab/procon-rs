@@ -1,4 +1,4 @@
-//! Posts captured from X (Twitter) by `tools/capture/xcap.mjs`: the Salmon
+//! Posts captured from X (Twitter) by a capture tool kept outside this repository: the Salmon
 //! Run posts of the accounts the user follows, each with its replies, one
 //! JSON line per thread in `<knowledge>/inbox/x/<handle>/posts.jsonl`.
 //! The inbox reads them as community documents, one per thread, with

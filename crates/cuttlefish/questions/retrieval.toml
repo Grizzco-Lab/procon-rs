@@ -1,6 +1,7 @@
 # Retrieval set for `cuttlefish eval retrieval`: questions with the chunks
 # that should come first, over the store's game-data fact cards (Lean's
-# datamine, `cuttlefish ingest leanny`), the Inkipedia pages and the
+# datamine, `cuttlefish ingest leanny`), the Inkipedia pages, the Overfishing
+# Wiki's Japanese pages (`cuttlefish ingest overfishing`) and the
 # #vod-review expert comments. No model is asked; it prints recall@1 and
 # recall@5 for embeddings, BM25 and both.
 #
@@ -202,3 +203,47 @@ expect_sources = ["Scrapper"]
 [[case]]
 question = "The special that lets you drive a tank"
 expect_sources = ["Crab Tank"]
+
+# The Overfishing Wiki (サーモンランNW乱獲Wiki): Japanese pages, asked in
+# Japanese as the model searches for them (its persona says so), and in
+# Chinese and English through the official names their titles carry. A
+# question in English or Chinese that names no term does not reach these
+# pages by itself (their words are Japanese). A page is named by its title
+# (`バクダン (Steelhead`), or by its address when its title names no term
+# (`%E3%83%9B%E3%82%B9%E3%83%88` is ホスト, the host)
+
+[[case]]
+question = "バクダンのターゲットはどうやって決まる？"
+expect_sources = ["バクダン (Steelhead"]
+
+[[case]]
+question = "コウモリは着陸したとき誰をターゲットにする？"
+expect_sources = ["コウモリ (Drizzler"]
+
+[[case]]
+question = "Ver3.1.0からホストはどう決まる？"
+expect_sources = ["nw.overfishing.wiki/%E3%83%9B%E3%82%B9%E3%83%88"]
+
+[[case]]
+question = "ホストが金イクラを優先して拾えるのはなぜ？"
+expect_sources = ["nw.overfishing.wiki/%E3%83%9B%E3%82%B9%E3%83%88", "乱獲の心得"]
+
+[[case]]
+question = "テッパンやモグラのターゲットは誰が取るべき？"
+expect_sources = ["nw.overfishing.wiki/%E3%82%BF%E3%83%BC%E3%82%B2%E3%83%83%E3%83%88%E7%AE%A1%E7%90%86", "テッパン (Scrapper", "モグラ (Maws"]
+
+[[case]]
+question = "乱獲で言う「3-1 split」とは？"
+expect_sources = ["nw.overfishing.wiki/%E4%B9%B1%E7%8D%B2%E7%94%A8%E8%AA%9E"]
+
+[[case]]
+question = "鼹鼠鱼怎么引到蛋筐旁边？"
+expect_sources = ["モグラ (Maws"]
+
+[[case]]
+question = "怎么用喷射背包引导炸弹鱼？"
+expect_sources = ["バクダン (Steelhead", "ジェットパック (Inkjet"]
+
+[[case]]
+question = "How do you lure a Steelhead with the Inkjet on the basket?"
+expect_sources = ["バクダン (Steelhead", "ジェットパック (Inkjet"]

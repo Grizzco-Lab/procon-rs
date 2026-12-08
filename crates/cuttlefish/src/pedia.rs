@@ -21,9 +21,11 @@
 //! change ([`names_key`]).
 //!
 //! Fact cards from game data ([`FactCard`], documents of source kind
-//! `game-data`), the user's expert notes ([`crate::notes`],
-//! [`note_is_about`]) and the deep questions naming a term ([`names_term`])
-//! join its entry when they exist.
+//! `game-data`), the Overfishing Wiki's page named after the term
+//! ([`WikiPage`], [`crate::overfishing`]), both read from the stored
+//! documents in one pass ([`shelf`]), the user's expert notes
+//! ([`crate::notes`], [`note_is_about`]) and the deep questions naming a
+//! term ([`names_term`]) join its entry when they exist.
 
 use crate::expert::ExpertComment;
 use crate::glossary::{AliasSource, Glossary, RelationKind, Term};
@@ -558,8 +560,42 @@ pub struct FactCard {
     pub summary: Option<Summary>,
 }
 
-/// The fields of a stored document the cards need; the source kind as
-/// written, so kinds this build does not know still read
+/// A page of the Overfishing Wiki about a term: a stored document of the
+/// wiki whose page has one of the term's names ([`crate::overfishing`])
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct WikiPage {
+    /// The term it is about
+    pub term: String,
+    pub title: String,
+    pub url: String,
+    /// Its first lines of prose ([`WIKI_LEAD_CHARS`] at most)
+    pub lead: String,
+    /// The headings of its sections, in order
+    pub sections: Vec<String>,
+    /// When the page was last edited, Unix seconds
+    pub updated: Option<u64>,
+    /// The wiki's name, for its credit
+    pub site: String,
+    pub attribution: Option<String>,
+    pub license: Option<String>,
+}
+
+/// Characters of a wiki page's lead
+pub const WIKI_LEAD_CHARS: usize = 240;
+
+/// Sections of a wiki page listed at most
+pub const WIKI_SECTIONS: usize = 16;
+
+/// What the Pedia shows from the stored documents
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Shelf {
+    pub cards: Vec<FactCard>,
+    pub wiki: Vec<WikiPage>,
+}
+
+/// The fields of a stored document the cards and the wiki's pages need;
+/// the source kind as written, so kinds this build does not know still
+/// read
 #[derive(Deserialize)]
 struct CardDoc {
     source: String,
@@ -571,7 +607,55 @@ struct CardDoc {
     #[serde(default)]
     attribution: Option<String>,
     #[serde(default)]
+    license: Option<String>,
+    #[serde(default)]
+    revision: Option<u64>,
+    #[serde(default)]
     facts: Option<Facts>,
+}
+
+/// A wiki page's lead: its first lines of prose (no headings, table rows
+/// or indented data), cut after a sentence when longer than `max`
+pub fn wiki_lead(text: &str, max: usize) -> String {
+    let mut lead = String::new();
+    for line in text.lines() {
+        let line = line.trim_end();
+        if line.trim().is_empty()
+            || line.starts_with('#')
+            || line.starts_with(char::is_whitespace)
+            || line.contains(" | ")
+        {
+            continue;
+        }
+        if !lead.is_empty() {
+            lead.push(' ');
+        }
+        lead.push_str(line.trim());
+        if lead.chars().count() >= max {
+            break;
+        }
+    }
+    if lead.chars().count() <= max {
+        return lead;
+    }
+    let cut: String = lead.chars().take(max).collect();
+    match cut.rfind(['\u{3002}', '.', '!', '?', '\u{ff01}', '\u{ff1f}']) {
+        Some(end) if end > max / 3 => {
+            let end = end + cut[end..].chars().next().map_or(0, char::len_utf8);
+            String::from(&cut[..end])
+        }
+        _ => alloc::format!("{}…", cut.trim_end()),
+    }
+}
+
+/// The headings of a text's sections (`# ` and `## ` lines), at most `max`
+pub fn wiki_sections(text: &str, max: usize) -> Vec<String> {
+    text.lines()
+        .filter_map(|l| l.strip_prefix("## ").or_else(|| l.strip_prefix("# ")))
+        .map(|h| String::from(h.trim()))
+        .filter(|h| !h.is_empty())
+        .take(max)
+        .collect()
 }
 
 /// The term of a game key (`SakelienLarge`) in Lean's name table, or of an
@@ -615,54 +699,81 @@ fn summary_of(facts: &Facts, g: &Glossary) -> Summary {
     s
 }
 
-/// The fact cards among the stored documents (`<root>/docs/*.json`), each
-/// with the term its title names: the name before ` (` (`Steelhead
-/// (Salmonid, game data)`), else the first term the title mentions besides
-/// Salmon Run itself, which every card is about (`Salmon Run hazard level
-/// 40% ...` is Hazard Level's)
+/// The fact cards among the stored documents ([`shelf`])
 pub fn fact_cards(root: &Path, g: &Glossary) -> Vec<FactCard> {
+    shelf(root, g).cards
+}
+
+/// The fact cards and the Overfishing Wiki's pages among the stored
+/// documents (`<root>/docs/*.json`), read in one pass,
+/// [`crate::store::READERS`] files at once. A card goes with the term its
+/// title names: the name before ` (` (`Steelhead (Salmonid, game data)`),
+/// else the first term the title mentions besides Salmon Run itself, which
+/// every card is about (`Salmon Run hazard level 40% ...` is Hazard
+/// Level's); a wiki page with the term the glossary has under the page's
+/// name ([`crate::overfishing::term_of_url`]).
+pub fn shelf(root: &Path, g: &Glossary) -> Shelf {
+    let mut out = Shelf::default();
     let Ok(entries) = std::fs::read_dir(root.join("docs")) else {
-        return Vec::new();
+        return out;
     };
-    let mut out = Vec::new();
-    for e in entries.flatten() {
-        let path = e.path();
-        if path.extension().is_none_or(|x| x != "json") {
+    let paths: Vec<std::path::PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    let wiki_site = crate::overfishing::SITE.as_bytes();
+    let docs = crate::store::read_each(&paths, |path| {
+        let bytes = std::fs::read(path).ok()?;
+        // Most documents are neither: look for the kind's name or the
+        // wiki's address before parsing (the store writes documents
+        // pretty-printed, so not for the compact `"source":"game-data"`)
+        let card = bytes.windows(9).any(|w| w == b"game-data");
+        let wiki = bytes.windows(wiki_site.len()).any(|w| w == wiki_site);
+        if !card && !wiki {
+            return None;
+        }
+        serde_json::from_slice::<CardDoc>(&bytes).ok()
+    });
+    for doc in docs.into_iter().flatten() {
+        if doc.source == "game-data" {
+            let name = doc.title.split(" (").next().unwrap_or(&doc.title);
+            let term = g.lookup(name).or_else(|| {
+                g.find_in(&doc.title)
+                    .into_iter()
+                    .find(|t| t.id != "salmon-run")
+            });
+            if let Some(term) = term {
+                out.cards.push(FactCard {
+                    term: term.id.clone(),
+                    summary: doc.facts.as_ref().map(|f| summary_of(f, g)),
+                    title: doc.title,
+                    text: doc.text,
+                    url: doc.url,
+                    attribution: doc.attribution,
+                });
+            }
             continue;
         }
-        let Ok(bytes) = std::fs::read(&path) else {
+        let Some(url) = doc.url.filter(|u| crate::overfishing::is_page(u)) else {
             continue;
         };
-        // Most documents are not cards: look for the kind's name before
-        // parsing (the store writes documents pretty-printed, so not for
-        // the compact `"source":"game-data"`)
-        if !bytes.windows(9).any(|w| w == b"game-data") {
-            continue;
-        }
-        let Ok(doc) = serde_json::from_slice::<CardDoc>(&bytes) else {
-            continue;
-        };
-        if doc.source != "game-data" {
-            continue;
-        }
-        let name = doc.title.split(" (").next().unwrap_or(&doc.title);
-        let term = g.lookup(name).or_else(|| {
-            g.find_in(&doc.title)
-                .into_iter()
-                .find(|t| t.id != "salmon-run")
-        });
-        if let Some(term) = term {
-            out.push(FactCard {
+        if let Some(term) = crate::overfishing::term_of_url(g, &url) {
+            out.wiki.push(WikiPage {
                 term: term.id.clone(),
-                summary: doc.facts.as_ref().map(|f| summary_of(f, g)),
+                lead: wiki_lead(&doc.text, WIKI_LEAD_CHARS),
+                sections: wiki_sections(&doc.text, WIKI_SECTIONS),
                 title: doc.title,
-                text: doc.text,
-                url: doc.url,
+                url,
+                updated: doc.revision,
+                site: String::from(crate::overfishing::NAME),
                 attribution: doc.attribution,
+                license: doc.license,
             });
         }
     }
-    out.sort_by(|a, b| a.title.cmp(&b.title));
+    out.cards.sort_by(|a, b| a.title.cmp(&b.title));
+    out.wiki.sort_by(|a, b| a.title.cmp(&b.title));
     out
 }
 
@@ -907,6 +1018,37 @@ mod tests {
             serde_json::to_vec_pretty(&level).unwrap(),
         )
         .unwrap();
+        let host = crate::overfishing::site().page_url("バクダン");
+        let wiki = serde_json::json!({
+            "id": "0011223344556677",
+            "source": "wiki",
+            "title": "バクダン (Steelhead, 炸弹鱼)",
+            "text": "# 概要\n\nバクダン | 体力 | 300\n\n# 基本知識\n\nボムの威力は非常に強力。投げる前のボムが唯一の弱点となる。\n\n## ターゲットの決定\n\n最短のプレイヤーをターゲットにする。",
+            "url": host,
+            "revision": 1705185195,
+            "attribution": "サーモンランNW乱獲Wiki editors",
+        });
+        std::fs::write(
+            docs.join("0011223344556677.json"),
+            serde_json::to_vec_pretty(&wiki).unwrap(),
+        )
+        .unwrap();
+        let shelf = shelf(&root, &Glossary::seed());
+        assert_eq!(shelf.wiki.len(), 1);
+        let page = &shelf.wiki[0];
+        assert_eq!(
+            (page.term.as_str(), page.updated),
+            ("steelhead", Some(1705185195))
+        );
+        assert_eq!(page.sections, ["概要", "基本知識", "ターゲットの決定"]);
+        assert_eq!(
+            page.lead,
+            "ボムの威力は非常に強力。投げる前のボムが唯一の弱点となる。 最短のプレイヤーをターゲットにする。"
+        );
+        assert_eq!(
+            wiki_lead("一文目です。二文目はとても長い文になります。", 10),
+            "一文目です。"
+        );
         let cards = fact_cards(&root, &Glossary::seed());
         assert_eq!(cards.len(), 2, "{cards:?}");
         assert_eq!(cards[0].term, "hazard-level");

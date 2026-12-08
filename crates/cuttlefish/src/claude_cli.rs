@@ -1,8 +1,10 @@
 //! The Claude Code CLI (`claude -p`, headless) as the model backend.
 //!
 //! Runs the locally installed and logged-in `claude` on the user's own
-//! Claude subscription: for personal testing when the API key has no credit.
-//! The prompt goes to the CLI unchanged. The system prompt (persona, rules
+//! Claude subscription: the backend when no API key is set, and the one
+//! that stands in when the API cannot answer for want of credit or from
+//! overload ([`crate::llm::ApiError::wants_cli`]). The prompt goes to the
+//! CLI unchanged. The system prompt (persona, rules
 //! and digest) replaces Claude Code's own with `--system-prompt`, so the
 //! coding assistant does not leak into the answers; the user turn (knowledge
 //! excerpts, glossary, comments, frames and the task) is one `stream-json`
@@ -34,7 +36,7 @@
 //! [`Runner`] trait is the only part that starts a process, so tests use a
 //! fake one.
 
-use crate::llm::{Prompt, Reply, Role, Settings, Usage, block_json};
+use crate::llm::{Prompt, Reply, Role, Settings, Usage, block_json, schema_in_words};
 use crate::mcp::{self, Tools};
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -51,8 +53,9 @@ use std::time::Instant;
 
 /// The CLI's name on PATH
 pub const PROGRAM: &str = "claude";
-/// Longest run, as the API client's timeout
-pub const TIMEOUT: Duration = Duration::from_secs(600);
+/// Longest run, as the API client's longest call: an answer at `max`
+/// effort that looks many things up may take many minutes
+pub const TIMEOUT: Duration = crate::llm::CALL_TIMEOUT;
 /// Runs at once at most; further requests wait their turn
 pub const MAX_RUNNING: usize = 8;
 /// Taken out of the CLI's environment: with a key or token the CLI bills
@@ -346,13 +349,7 @@ pub fn message(prompt: &Prompt) -> String {
     }
     content.extend(prompt.user.iter().map(block_json));
     if let Some(schema) = &prompt.schema {
-        content.push(json!({
-            "type": "text",
-            "text": alloc::format!(
-                "Answer with one JSON object that follows this JSON schema, and nothing else \
-                 (no prose around it, no code fence):\n{schema}"
-            ),
-        }));
+        content.push(json!({"type": "text", "text": schema_in_words(schema)}));
     }
     let mut line =
         json!({"type": "user", "message": {"role": "user", "content": content}}).to_string();
@@ -413,8 +410,10 @@ pub fn parse_output(out: &Output) -> Result<Reply> {
             output: n("output_tokens"),
             cache_read: n("cache_read_input_tokens"),
             cache_write: n("cache_creation_input_tokens"),
+            ..Usage::default()
         },
         model: main_model(&v["modelUsage"]),
+        ..Reply::default()
     })
 }
 
@@ -649,7 +648,7 @@ pub(crate) mod tests {
         client.send(&prompt()).unwrap();
         let a = &seen.lock().unwrap().args;
         assert_eq!(after(a, "--model"), Some("claude-opus-5-5"));
-        assert_eq!(after(a, "--effort"), Some("medium"));
+        assert_eq!(after(a, "--effort"), Some("max"));
     }
 
     #[test]
@@ -730,7 +729,8 @@ pub(crate) mod tests {
                 input: 12,
                 output: 7,
                 cache_read: 300,
-                cache_write: 4
+                cache_write: 4,
+                ..Usage::default()
             }
         );
         // A result naming no model names none; the client then says which
@@ -755,7 +755,8 @@ pub(crate) mod tests {
             crate::llm::AnsweredBy {
                 backend: Some(Backend::ClaudeCli),
                 model: Some(String::from("claude-opus-4-8")),
-                effort: Some(String::from("medium")),
+                effort: Some(String::from("max")),
+                usage: None,
             }
         );
         // Else the one the CLI was told to run
@@ -854,7 +855,9 @@ pub(crate) mod tests {
     /// Plays the Claude CLI with the knowledge tools: connects to the socket
     /// its MCP config names, as the relay would, shakes hands, lists the
     /// tools, makes the `calls` and answers with `answer` of the texts it
-    /// got back; keeps its arguments and what the tools said
+    /// got back; keeps its arguments and what the tools said. A run without
+    /// the tools (the scene call before a chat about a video) is answered
+    /// with `plain`.
     pub(crate) struct ToolUser {
         pub calls: Vec<(&'static str, Value)>,
         pub answer: fn(&[String]) -> String,
@@ -862,6 +865,10 @@ pub(crate) mod tests {
         pub results: Arc<Mutex<Vec<String>>>,
         /// Leave the tools alone, as a CLI whose MCP server failed
         pub connect: bool,
+        /// The answer to a run without the tools, and the stdin of the last
+        /// such run
+        pub plain: Option<String>,
+        pub plain_seen: Arc<Mutex<Option<String>>>,
     }
 
     impl ToolUser {
@@ -872,6 +879,8 @@ pub(crate) mod tests {
                 seen: Arc::default(),
                 results: Arc::default(),
                 connect: true,
+                plain: None,
+                plain_seen: Arc::default(),
             }
         }
     }
@@ -884,6 +893,11 @@ pub(crate) mod tests {
                 .get_args()
                 .map(|a| a.to_string_lossy().into_owned())
                 .collect();
+            if after(&args, "--mcp-config").is_none() {
+                *self.plain_seen.lock().unwrap() = Some(String::from(stdin));
+                let plain = self.plain.as_deref().expect("a run without the tools");
+                return Ok(success(plain));
+            }
             let cwd = command.get_current_dir().map(Path::to_path_buf);
             *self.seen.lock().unwrap() = Seen {
                 program: command.get_program().to_string_lossy().into_owned(),
@@ -1017,7 +1031,7 @@ pub(crate) mod tests {
         let e = client
             .send_with_tools(&prompt(), &crate::mcp::tests::Echo)
             .unwrap_err();
-        assert!(e.to_string().contains("need the Claude CLI backend"), "{e}");
+        assert!(e.to_string().contains("no program to start"), "{e}");
         // Denials the result reports are read
         let mut denied = success("x");
         denied.stdout = denied.stdout.replace(

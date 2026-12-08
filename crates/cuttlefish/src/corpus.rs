@@ -22,11 +22,11 @@
 //! [`crate::corpus_reviews`] turns the VODs into reviews in the lab.
 
 use crate::discord::{self, Channel, Message, MessageRow, VideoFrom, attachment_id};
-use crate::discord_media::{MEDIA, Manifest};
 use crate::doc::doc_id;
 use crate::eggstra;
 use crate::game::{self, Game};
 use crate::inbox::INBOX;
+use crate::media::{MEDIA, Manifest};
 use crate::moments::{Moment, MomentKind};
 use alloc::collections::BTreeMap;
 use alloc::string::String;
@@ -1052,7 +1052,7 @@ pub(crate) mod tests {
         std::fs::create_dir_all(media.join("300")).unwrap();
         std::fs::write(media.join("300/wipe.mp4"), b"12345").unwrap();
         std::fs::write(
-            media.join(crate::discord_media::MANIFEST),
+            media.join(crate::media::MANIFEST),
             r#"{"message_id":"300","attachment_id":"77","filename":"wipe.mp4","size":5,"content_type":"video/mp4","path":"300/wipe.mp4","sha256":"x"}
 "#,
         )

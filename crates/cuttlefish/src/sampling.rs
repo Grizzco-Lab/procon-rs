@@ -34,10 +34,10 @@ pub const SPARSE_FPS: f64 = 1.0;
 pub const MOMENT_HEIGHT: u32 = 720;
 /// Longest range a message may ask about, seconds
 pub const MAX_RANGE_S: f64 = 100.0;
-/// Default frames per second of a range
-pub const RANGE_FPS: f64 = 1.0;
+/// Default frames per second of a range: one every half second
+pub const RANGE_FPS: f64 = 2.0;
 /// Default height of a range's frames
-pub const RANGE_HEIGHT: u32 = 480;
+pub const RANGE_HEIGHT: u32 = 720;
 /// Highest frame rate and height a message may ask for
 pub const MAX_FPS: f64 = 4.0;
 pub const MAX_HEIGHT: u32 = 720;
@@ -347,14 +347,14 @@ mod tests {
         );
         // 15 s range at the defaults: one pass
         let short = estimate(hd, 0.0, Some(15.0), RANGE_FPS, RANGE_HEIGHT);
-        assert_eq!(short.answer, (15, (854, 480)));
+        assert_eq!(short.answer, (30, (1280, 720)));
         assert!(!short.two_pass());
         // 30 s and 100 s: an overview, then at most 25 frames around the key moments
         let r30 = estimate(hd, 0.0, Some(30.0), RANGE_FPS, RANGE_HEIGHT);
         assert!(r30.two_pass());
         assert_eq!(r30.scout, (15, (640, 360)));
-        assert_eq!(r30.answer, (25, (854, 480)));
-        assert_eq!(r30.tokens(), 15 * 308 + 25 * 547);
+        assert_eq!(r30.answer, (25, (1280, 720)));
+        assert_eq!(r30.tokens(), 15 * 308 + 25 * 1229);
         let r100 = estimate(hd, 0.0, Some(100.0), RANGE_FPS, RANGE_HEIGHT);
         assert_eq!(r100.scout.0, 50);
         // Short ranges at a high rate stop at MAX_FRAMES

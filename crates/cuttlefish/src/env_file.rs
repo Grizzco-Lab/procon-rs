@@ -2,8 +2,10 @@
 //! `$PROCON_ENV`, else `~/.config/procon/env`, else `.env` in the working
 //! directory. Lines are `KEY=value` (`#` comments, an optional `export `,
 //! one pair of surrounding quotes stripped); variables already set in the
-//! shell win. Secrets such as `ANTHROPIC_API_KEY` and `DISCORD_USER_TOKEN`
-//! live there, never on the command line or in a config file.
+//! shell win. Secrets such as `ANTHROPIC_API_KEY` and `DISCORD_BOT_TOKEN`
+//! live there, never on the command line or in a config file. So does the
+//! user's own browser's `User-Agent` ([`browser_user_agent`]), which every
+//! request to a site sends: never a tool's own, never a made-up one.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -64,6 +66,45 @@ pub fn load() -> Option<PathBuf> {
     Some(path)
 }
 
+/// The user's own browser's `User-Agent`, copied from its DevTools
+/// (`navigator.userAgent`) into the env file
+pub const BROWSER_USER_AGENT_VAR: &str = "BROWSER_USER_AGENT";
+/// Read when [`BROWSER_USER_AGENT_VAR`] is not set: the same browser's
+/// `User-Agent`, as the Discord fetcher has long read it
+pub const DISCORD_USER_AGENT_VAR: &str = "DISCORD_USER_AGENT";
+
+/// The browser's `User-Agent` among the variables looked up with `var`
+/// (trimmed, empty ones skipped), with the variable that gave it
+pub fn browser_user_agent_in(
+    var: impl Fn(&str) -> Option<String>,
+) -> Option<(String, &'static str)> {
+    [BROWSER_USER_AGENT_VAR, DISCORD_USER_AGENT_VAR]
+        .into_iter()
+        .find_map(|name| {
+            let value = var(name)?;
+            let value = value.trim();
+            (!value.is_empty()).then(|| (String::from(value), name))
+        })
+}
+
+/// The user's browser's `User-Agent` from the environment (the env file,
+/// [`load`]); fails, naming the variable to set, when none is given
+pub fn browser_user_agent() -> anyhow::Result<String> {
+    match browser_user_agent_in(|name| std::env::var(name).ok()) {
+        Some((agent, _)) => Ok(agent),
+        None => Err(no_browser_user_agent()),
+    }
+}
+
+/// The error when no browser `User-Agent` is given
+pub fn no_browser_user_agent() -> anyhow::Error {
+    anyhow::anyhow!(
+        "no browser User-Agent: set {BROWSER_USER_AGENT_VAR} (or {DISCORD_USER_AGENT_VAR}) in the env file \
+         ($PROCON_ENV, else ~/.config/procon/env) to your own browser's, as its DevTools show it \
+         (navigator.userAgent); requests never go out with a made-up one or a tool's own"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -80,6 +121,38 @@ mod tests {
                 (String::from("DISCORD_USER_TOKEN"), String::from("abc=def")),
                 (String::from("X"), String::from("q")),
             ]
+        );
+    }
+
+    #[test]
+    fn browser_user_agent_prefers_its_own_variable() {
+        let vars = |pairs: &'static [(&'static str, &'static str)]| {
+            move |name: &str| {
+                pairs
+                    .iter()
+                    .find(|(k, _)| *k == name)
+                    .map(|(_, v)| String::from(*v))
+            }
+        };
+        assert_eq!(browser_user_agent_in(vars(&[])), None);
+        assert_eq!(
+            browser_user_agent_in(vars(&[(DISCORD_USER_AGENT_VAR, " Mozilla/5.0 D ")])),
+            Some((String::from("Mozilla/5.0 D"), DISCORD_USER_AGENT_VAR))
+        );
+        assert_eq!(
+            browser_user_agent_in(vars(&[
+                (BROWSER_USER_AGENT_VAR, "Mozilla/5.0 B"),
+                (DISCORD_USER_AGENT_VAR, "Mozilla/5.0 D"),
+            ])),
+            Some((String::from("Mozilla/5.0 B"), BROWSER_USER_AGENT_VAR))
+        );
+        // An empty one counts as not set
+        assert_eq!(
+            browser_user_agent_in(vars(&[
+                (BROWSER_USER_AGENT_VAR, " "),
+                (DISCORD_USER_AGENT_VAR, "Mozilla/5.0 D"),
+            ])),
+            Some((String::from("Mozilla/5.0 D"), DISCORD_USER_AGENT_VAR))
         );
     }
 }

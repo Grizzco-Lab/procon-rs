@@ -12,9 +12,20 @@ use anyhow::{Context, Result, bail};
 use std::path::Path;
 use std::process::Command;
 
+/// A `yt-dlp` command that sends the user's browser's `User-Agent`
+/// (`--user-agent`, [`crate::env_file::browser_user_agent`]); fails when
+/// none is given
+pub fn command() -> Result<Command> {
+    let mut command = Command::new("yt-dlp");
+    command
+        .arg("--user-agent")
+        .arg(crate::env_file::browser_user_agent()?);
+    Ok(command)
+}
+
 /// Runs yt-dlp; stdout on success
 fn yt_dlp(args: &[&str]) -> Result<String> {
-    let out = Command::new("yt-dlp")
+    let out = command()?
         .args(args)
         .output()
         .context("running yt-dlp (is it installed?)")?;

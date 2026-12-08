@@ -166,21 +166,53 @@ fn doc_ids(root: &Path) -> Result<BTreeSet<String>> {
     Ok(ids)
 }
 
+/// Files read at once by [`read_each`]: on a synced folder mounted over the
+/// network (rclone) a file that is not cached is a round trip of its own,
+/// and one at a time the store's thousand documents took minutes
+pub const READERS: usize = 16;
+
+/// `read` of every item, [`READERS`] at once, in the items' order
+pub fn read_each<T: Sync, R: Send>(items: &[T], read: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let next = AtomicUsize::new(0);
+    let done = std::sync::Mutex::new(Vec::with_capacity(items.len()));
+    std::thread::scope(|scope| {
+        for _ in 0..READERS.min(items.len()) {
+            scope.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(item) = items.get(i) else { break };
+                    let r = read(item);
+                    done.lock().unwrap().push((i, r));
+                }
+            });
+        }
+    });
+    let mut done = done.into_inner().unwrap();
+    done.sort_by_key(|(i, _)| *i);
+    done.into_iter().map(|(_, r)| r).collect()
+}
+
+/// The documents of these ids, in their order, [`READERS`] files at once. A
+/// file that does not read (half-synced, say) is skipped with a warning.
+fn read_ids(root: &Path, ids: &[String]) -> Vec<Document> {
+    read_each(ids, |id| {
+        let path = root.join("docs").join(alloc::format!("{id}.json"));
+        std::fs::read(&path)
+            .map_err(anyhow::Error::from)
+            .and_then(|b| Ok(serde_json::from_slice::<Document>(&b)?))
+            .inspect_err(|e| log::warn!("skipping {}: {e:#}", path.display()))
+            .ok()
+    })
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
 /// Every document of a data folder, sorted by id. A file that does not read
 /// (half-synced, say) is skipped with a warning.
 pub fn read_documents(root: &Path) -> Result<Vec<Document>> {
-    let mut docs = Vec::new();
-    for id in doc_ids(root)? {
-        let path = root.join("docs").join(alloc::format!("{id}.json"));
-        let read = std::fs::read(&path)
-            .map_err(anyhow::Error::from)
-            .and_then(|b| Ok(serde_json::from_slice::<Document>(&b)?));
-        match read {
-            Ok(doc) => docs.push(doc),
-            Err(e) => log::warn!("skipping {}: {e:#}", path.display()),
-        }
-    }
-    Ok(docs)
+    let ids: Vec<String> = doc_ids(root)?.into_iter().collect();
+    Ok(read_ids(root, &ids))
 }
 
 /// Documents, their index and the glossary in one data folder
@@ -489,6 +521,23 @@ impl Store {
         read_documents(&self.root)
     }
 
+    /// The stored documents the index has no chunk of: synced in from
+    /// another machine, never embedded, or without text. Only their files
+    /// are read, so opening the store does not read every document.
+    pub fn unindexed_documents(&self) -> Result<Vec<Document>> {
+        let indexed: BTreeSet<&str> = self
+            .index
+            .entries()
+            .iter()
+            .map(|e| e.doc_id.as_str())
+            .collect();
+        let ids: Vec<String> = doc_ids(&self.root)?
+            .into_iter()
+            .filter(|id| !indexed.contains(id.as_str()))
+            .collect();
+        Ok(read_ids(&self.root, &ids))
+    }
+
     /// Embeds the documents the index lacks (synced in from another
     /// machine, or all of them after the index was rebuilt). `step` hears
     /// progress lines (`embedding 64 of 950 chunks (2 of 7 documents)`,
@@ -501,15 +550,9 @@ impl Store {
         embedder: &dyn Embedder,
         step: &mut dyn FnMut(&str) -> bool,
     ) -> Result<CaughtUp> {
-        let indexed: BTreeSet<String> = self
-            .index
-            .entries()
-            .iter()
-            .map(|e| e.doc_id.clone())
-            .collect();
         let mut todo = Vec::new();
-        for doc in self.documents()? {
-            if indexed.contains(&doc.id) || doc.text.trim().is_empty() {
+        for doc in self.unindexed_documents()? {
+            if doc.text.trim().is_empty() {
                 continue;
             }
             if is_binary_text(&doc.text) {

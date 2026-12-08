@@ -2,8 +2,9 @@
 //! knowledge store far larger than a model's context.
 //!
 //! Sources are imported as [`doc::Document`]s (web pages through [`crawl`]
-//! and [`html`], whole wiki topics and sites through [`wiki`], Google Docs,
-//! Sheets and Slides through
+//! and [`html`], whole wiki topics and sites through [`wiki`], the Japanese
+//! Overfishing Wiki through [`overfishing`] (a PukiWiki, read by
+//! [`pukiwiki`]), Google Docs, Sheets and Slides through
 //! [`google`], YouTube transcripts through [`youtube`], Discord
 //! conversations through [`discord`], X posts captured from the user's own
 //! account through [`x`], Xiaohongshu notes with their comments through
@@ -32,11 +33,15 @@
 //! them.
 //! [`review::Reviewer`] retrieves what is relevant to a moment or question
 //! and asks the model through the Anthropic Messages API or the Claude Code
-//! CLI ([`llm`], [`claude_cli`]), with the video frames [`sampling`] picks.
-//! On the CLI, questions and chats let the model look things up itself
-//! instead: read-only [`tools`] over the store (search, open, pedia,
-//! thread, names), served to the CLI as an MCP server ([`mcp`]) by the
-//! process that has the store loaded. The player's own corrections are expert
+//! CLI ([`llm`], [`claude_cli`]), with the video frames [`sampling`] picks;
+//! about a video, a first call writes down what the frames show ([`scene`]),
+//! which the answer starts from and keeps.
+//! Questions and chats let the model look things up itself instead:
+//! read-only [`tools`] over the store (search, open, pedia, thread, names),
+//! in the API's tool loop beside Anthropic's web search and web fetch, or
+//! served to the CLI as an MCP server ([`mcp`]) by the process that has the
+//! store loaded; what each call of the API used and cost is kept with the
+//! answer and logged ([`usage`]). The player's own corrections are expert
 //! notes ([`notes`]), the most trusted source; a bank of deep questions
 //! ([`questions`]) is asked through [`deep_eval`] and the answers reviewed
 //! into notes.
@@ -54,8 +59,6 @@ pub mod corpus_videos;
 pub mod crawl;
 pub mod deep_eval;
 pub mod discord;
-pub mod discord_fetch;
-pub mod discord_media;
 pub mod doc;
 pub mod eggstra;
 pub mod embed;
@@ -76,21 +79,26 @@ pub mod leanny;
 pub mod llm;
 pub mod lock;
 pub mod mcp;
+pub mod media;
 pub mod messages;
 pub mod moments;
 pub mod notes;
+pub mod overfishing;
 pub mod pedia;
 pub mod php;
+pub mod pukiwiki;
 pub mod questions;
 pub mod rednote;
 pub mod review;
 pub mod sampling;
+pub mod scene;
 pub mod situation;
 pub mod slang;
 pub mod stats;
 pub mod store;
 pub mod tables;
 pub mod tools;
+pub mod usage;
 pub mod wiki;
 pub mod x;
 pub mod youtube;

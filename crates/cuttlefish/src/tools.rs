@@ -1,5 +1,6 @@
 //! The knowledge tools: what the model looks up itself while it answers,
-//! offered to the Claude CLI as an MCP server ([`crate::mcp`]).
+//! given to the model in the API's tool loop ([`crate::llm`]) or offered to
+//! the Claude CLI as an MCP server ([`crate::mcp`]).
 //!
 //! Five read-only tools over the store ([`Session`], an
 //! [`mcp::Tools`]):
@@ -29,7 +30,10 @@
 //! has not used ([`crate::review::first_source_id`]), and the model cites
 //! them as it cited the one-shot path's excerpts, so an answer's
 //! citations resolve to [`SourceRef`]s ([`Session::cited`]). Every call
-//! is kept as a [`Lookup`], shown under the answer as "what it looked up".
+//! is kept as a [`Lookup`], shown under the answer as "what it looked up",
+//! and so is each web search and page read of the API's own web tools
+//! ([`mcp::Tools::heard`]: `web_search`, `web_fetch`); a web page the answer
+//! cites gets an id of its own in the same numbering ([`Session::cite_web`]).
 //! The store is read-locked for each call, never for a whole answer, so an
 //! import or a note waits for a lookup, not for the model. What the tools
 //! read besides the store (the corpus, the sessions' markers) is loaded
@@ -42,8 +46,10 @@ use crate::expert::{self, ExpertComment};
 use crate::game::Game;
 use crate::glossary::{Glossary, Term};
 use crate::index::Entry;
+use crate::llm::ServerUse;
 use crate::mcp;
 use crate::notes;
+use crate::overfishing;
 use crate::pedia;
 use crate::review::{PER_DOCUMENT, SourceRef};
 use crate::store::{Hit, Store};
@@ -62,8 +68,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError, RwLock};
 use std::time::{Instant, SystemTime};
 
-/// Tool calls an answer may make; later ones are told to answer with what
-/// they have
+/// Calls of these tools an answer may make (the web tools' searches are
+/// not counted); later ones are told to answer with what they have
 pub const MAX_CALLS: usize = 40;
 /// Results of a search unless asked for another number
 pub const DEFAULT_RESULTS: usize = 8;
@@ -87,25 +93,37 @@ pub const MESSAGE_CHARS: usize = 1500;
 pub const MAX_TERMS: usize = 8;
 /// Recorded examples a Pedia entry lists
 const EXAMPLES: usize = 5;
-/// How long the sessions' markers are kept before they are read again
+/// The index of the recorded sessions the lab keeps at their root
+/// (`grizzco-lab`'s `inspect::sessions`, where its format is written down):
+/// JSON lines, first `{"version":2}`, then a line per session with its
+/// folder's `name` and its `session.json` as `session`
+pub const SESSIONS_INDEX: &str = "all_sessions.jsonl";
+/// The version of [`SESSIONS_INDEX`] read here; with another, or none,
+/// every `session.json` is read
+pub const SESSIONS_INDEX_VERSION: u64 = 2;
+/// How long the sessions' markers read from every `session.json` (without
+/// an index to read) are kept before they are read again
 pub const MARKERS_FOR: Duration = Duration::from_secs(300);
 
 /// One call of a tool, as the page lists it under the answer
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Lookup {
-    /// `search`, `open`, `pedia`, `thread` or `names`
+    /// `search`, `open`, `pedia`, `thread` or `names`; `web_search` and
+    /// `web_fetch` for the API's web tools
     pub tool: String,
     /// Its arguments as the model gave them (`query`, `kinds`, `era`,
-    /// `limit`; `id`; `term`; `text`)
+    /// `limit`; `id`; `term`; `text`; a web search's `query`, a page's
+    /// `url`)
     pub input: Value,
-    /// What it showed: the ids of the sources with their titles, and for
-    /// `pedia` and `names` the terms by id with their English names
+    /// What it showed: the ids of the sources with their titles, for
+    /// `pedia` and `names` the terms by id with their English names, for
+    /// the web the pages by their link with their titles
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub found: Vec<Found>,
     /// Why it failed
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
-    /// How long it took, in ms
+    /// How long it took, in ms (0 for the web tools, which the API runs)
     #[serde(default)]
     pub ms: u64,
 }
@@ -113,7 +131,7 @@ pub struct Lookup {
 /// A source or term a lookup showed
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Found {
-    /// `S4`, or a term's id
+    /// `S4`, a term's id, or a web page's link
     pub id: String,
     /// Where it stands (`Steelhead › Strategy`), or the term's name
     pub title: String,
@@ -141,15 +159,38 @@ struct Recorded {
     marker: Marker,
 }
 
+/// The recorded sessions' markers as last read
+struct Markers {
+    /// The size and time of the sessions' index then
+    index: (u64, Option<SystemTime>),
+    /// They are the index's, kept while it is unchanged; else every
+    /// `session.json`'s, kept for [`MARKERS_FOR`]
+    indexed: bool,
+    /// When they were read
+    at: Instant,
+    /// Newest first
+    list: Arc<Vec<Recorded>>,
+}
+
+/// A line of the sessions' index, as far as the markers go
+#[derive(Deserialize)]
+struct IndexLine {
+    /// The session's folder
+    name: String,
+    /// Its `session.json`
+    session: SessionInfo,
+}
+
 /// What the tools read besides the store, loaded on first use and kept
 /// between answers: the #vod-review corpus (read again when its file
-/// changes) and the markers of the recorded sessions (read again after
-/// [`MARKERS_FOR`])
+/// changes) and the markers of the recorded sessions: from their index
+/// ([`SESSIONS_INDEX`]), one file, read again when it changes, or without
+/// one from every `session.json`, read again after [`MARKERS_FOR`]
 pub struct Library {
     root: PathBuf,
     sessions: Option<PathBuf>,
     threads: Mutex<Option<Arc<Threads>>>,
-    markers: Mutex<Option<(Instant, Arc<Vec<Recorded>>)>>,
+    markers: Mutex<Option<Markers>>,
 }
 
 /// A file's size and time
@@ -212,34 +253,85 @@ impl Library {
         Ok(threads)
     }
 
-    /// Every technique marker of the sessions, newest first
+    /// Every technique marker of the sessions, newest first: the index's
+    /// while it is unchanged, else every `session.json`'s (see [`Library`])
     fn recorded(&self) -> Arc<Vec<Recorded>> {
+        let Some(sessions) = self.sessions.as_deref() else {
+            return Arc::default();
+        };
+        let index = sessions.join(SESSIONS_INDEX);
+        let stamp = stamp_of(&index);
         let mut kept = self.markers.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((at, markers)) = &*kept
-            && at.elapsed() < MARKERS_FOR
+        if let Some(markers) = &*kept
+            && markers.index == stamp
+            && (markers.indexed || markers.at.elapsed() < MARKERS_FOR)
         {
-            return Arc::clone(markers);
+            return Arc::clone(&markers.list);
         }
-        let mut found: Vec<Recorded> = Vec::new();
-        let dirs = self
-            .sessions
-            .as_deref()
-            .and_then(|d| std::fs::read_dir(d).ok());
-        for e in dirs.into_iter().flatten().flatten() {
-            let Ok(info) = SessionInfo::read(&e.path()) else {
-                continue;
-            };
-            let session = e.file_name().to_string_lossy().into_owned();
-            found.extend(info.markers.into_iter().map(|marker| Recorded {
-                session: session.clone(),
-                marker,
-            }));
-        }
+        // An index that does not read is none
+        let from_index = match stamp.1 {
+            Some(_) => indexed_markers(&index)
+                .inspect_err(|e| log::debug!("Reading every session.json's markers: {e:#}"))
+                .ok(),
+            None => None,
+        };
+        let indexed = from_index.is_some();
+        let mut found = from_index.unwrap_or_else(|| session_markers(sessions));
         found.sort_by_key(|r| core::cmp::Reverse(r.marker.t_start_ms));
-        let found = Arc::new(found);
-        *kept = Some((Instant::now(), Arc::clone(&found)));
-        found
+        let list = Arc::new(found);
+        *kept = Some(Markers {
+            index: stamp,
+            indexed,
+            at: Instant::now(),
+            list: Arc::clone(&list),
+        });
+        list
     }
+}
+
+/// The markers of every session in the sessions' index at `path` (see
+/// [`SESSIONS_INDEX`]); an error when it is of another version than
+/// [`SESSIONS_INDEX_VERSION`] or a line does not read
+fn indexed_markers(path: &Path) -> Result<Vec<Recorded>> {
+    let text = std::fs::read_to_string(path)
+        .with_context(|| alloc::format!("cannot read {}", path.display()))?;
+    let mut lines = text.lines();
+    let head: Value = serde_json::from_str(lines.next().context("the index is empty")?)
+        .with_context(|| alloc::format!("{}: its first line is no JSON", path.display()))?;
+    if head["version"].as_u64() != Some(SESSIONS_INDEX_VERSION) {
+        bail!(
+            "{} is of version {}, not {SESSIONS_INDEX_VERSION}",
+            path.display(),
+            head["version"]
+        );
+    }
+    let mut found = Vec::new();
+    for (i, line) in lines.enumerate() {
+        let IndexLine { name, session } = serde_json::from_str(line)
+            .with_context(|| alloc::format!("{}: line {} does not read", path.display(), i + 2))?;
+        found.extend(session.markers.into_iter().map(|marker| Recorded {
+            session: name.clone(),
+            marker,
+        }));
+    }
+    Ok(found)
+}
+
+/// The markers of every session folder under `sessions`, each from its
+/// `session.json`
+fn session_markers(sessions: &Path) -> Vec<Recorded> {
+    let mut found = Vec::new();
+    for e in std::fs::read_dir(sessions).into_iter().flatten().flatten() {
+        let Ok(info) = SessionInfo::read(&e.path()) else {
+            continue;
+        };
+        let session = e.file_name().to_string_lossy().into_owned();
+        found.extend(info.markers.into_iter().map(|marker| Recorded {
+            session: session.clone(),
+            marker,
+        }));
+    }
+    found
 }
 
 /// What a session has shown and done so far
@@ -249,7 +341,10 @@ struct State {
     first: usize,
     /// The sources shown, in order: the one at `i` is `S<first + i>`
     shown: Vec<SourceRef>,
+    /// Every lookup, the web tools' among them, in the order made
     lookups: Vec<Lookup>,
+    /// Calls of these tools so far, against [`MAX_CALLS`]
+    calls: usize,
 }
 
 /// Whether a source is a message (a #vod-review comment, a thread's
@@ -308,6 +403,17 @@ fn text_arg<'v>(args: &'v Value, key: &str) -> Result<&'v str> {
 pub fn kind_name(kind: SourceKind) -> String {
     kind.to_possible_value()
         .map_or_else(String::new, |v| String::from(v.get_name()))
+}
+
+/// A passage's kind as a result names it: the Overfishing Wiki's pages are
+/// `wiki (サーモンランNW乱獲Wiki)`, so the model can credit it
+fn kind_label(e: &Entry) -> String {
+    let kind = kind_name(e.source);
+    if e.url.as_deref().is_some_and(overfishing::is_page) {
+        alloc::format!("{kind} ({})", overfishing::NAME)
+    } else {
+        kind
+    }
 }
 
 /// Every source kind's name
@@ -492,6 +598,36 @@ impl<'a> Session<'a> {
         self.state().lookups.clone()
     }
 
+    /// The id of a web page the answer cites: a source like the store's,
+    /// titled as the web tools showed it (else `title`), each page once
+    pub fn cite_web(&self, url: &str, title: &str) -> String {
+        let mut state = self.state();
+        let seen = state
+            .lookups
+            .iter()
+            .filter(|l| l.tool.starts_with("web_"))
+            .flat_map(|l| &l.found)
+            .find(|f| f.id == url && f.title != url)
+            .map(|f| f.title.clone());
+        let host = url
+            .split("://")
+            .nth(1)
+            .and_then(|rest| rest.split('/').next())
+            .unwrap_or_default();
+        let source = SourceRef {
+            id: String::new(),
+            title: seen.unwrap_or_else(|| String::from(title.trim())),
+            heading: String::from(host),
+            url: Some(String::from(url)),
+            source: SourceKind::Web,
+            license: None,
+            expert: None,
+            doc: None,
+            ordinal: None,
+        };
+        state.cite(source)
+    }
+
     /// The sources shown that `text` cites as `[S4]`, in the order shown
     pub fn cited(&self, text: &str) -> Vec<SourceRef> {
         self.state()
@@ -569,7 +705,7 @@ impl<'a> Session<'a> {
             let _ = writeln!(
                 out,
                 "[{id}] {} · {where_}{}\n  {}",
-                kind_name(e.source),
+                kind_label(e),
                 era_note(e.game),
                 pedia::snippet(&e.text, &words, SNIPPET_CHARS)
             );
@@ -609,6 +745,11 @@ impl<'a> Session<'a> {
             return Ok(self.open_message(state, &threads, v, m));
         }
         match shown {
+            Some(s) if s.source == SourceKind::Web && s.doc.is_none() => bail!(
+                "{} is a web page ({}): read it with web_fetch",
+                s.id,
+                s.url.as_deref().unwrap_or_default()
+            ),
             Some(s) => bail!("{} ({}) is no longer in the store", s.id, source_place(&s)),
             None => bail!("no id {id} in this answer: give an id a tool showed, such as S1"),
         }
@@ -650,7 +791,7 @@ impl<'a> Session<'a> {
             let _ = write!(
                 out,
                 "{lead}[{id}] {} · {where_}{}",
-                kind_name(e.source),
+                kind_label(e),
                 era_note(e.game)
             );
             if from + i == at {
@@ -861,6 +1002,53 @@ impl<'a> Session<'a> {
                 let id = state.cite(source);
                 let _ = writeln!(out, "[{id}] {} (open it to read it)", e.title);
             }
+        }
+        // The Overfishing Wiki's page named after it, with the place of
+        // each of its sections
+        let mut wiki: BTreeMap<&str, Vec<&Entry>> = BTreeMap::new();
+        for e in store.index().entries() {
+            let about = e.url.as_deref().is_some_and(|u| {
+                overfishing::is_page(u)
+                    && overfishing::term_of_url(g, u).is_some_and(|x| x.id == t.id)
+            });
+            if about && store.is_evidence(e) {
+                wiki.entry(e.doc_id.as_str()).or_default().push(e);
+            }
+        }
+        if !wiki.is_empty() {
+            let _ = writeln!(
+                out,
+                "\nThe Overfishing Wiki ({}, in Japanese: high-level players' overfishing knowledge; name it when you use it):",
+                overfishing::NAME
+            );
+        }
+        for (doc, mut passages) in wiki {
+            passages.sort_by_key(|e| e.ordinal);
+            let first = passages[0];
+            let mut places: Vec<String> = Vec::new();
+            let mut last = None;
+            for e in &passages {
+                let heading = if e.heading.is_empty() {
+                    "(top)"
+                } else {
+                    e.heading.as_str()
+                };
+                if last != Some(heading) {
+                    places.push(alloc::format!("#{} {heading}", e.ordinal));
+                    last = Some(heading);
+                }
+            }
+            let source = SourceRef::of(first, String::new());
+            let where_ = source_place(&source);
+            let id = state.cite(source);
+            let _ = writeln!(
+                out,
+                "[{id}] {}, {} passages; open a section as {doc}#<n>:\n  {}",
+                first.title,
+                passages.len(),
+                places.join(" · ")
+            );
+            found.push(Found { id, title: where_ });
         }
         // The player's notes about it
         let notes: Vec<notes::Note> = notes::list(store.root())
@@ -1261,7 +1449,7 @@ impl mcp::Tools for Session<'_> {
     fn call(&self, name: &str, arguments: &Value) -> (String, bool) {
         let started = Instant::now();
         let mut state = self.state();
-        if state.lookups.len() >= MAX_CALLS {
+        if state.calls >= MAX_CALLS {
             return (
                 alloc::format!(
                     "That makes {MAX_CALLS} lookups for this answer: answer now with what you found."
@@ -1269,6 +1457,7 @@ impl mcp::Tools for Session<'_> {
                 true,
             );
         }
+        state.calls += 1;
         let result = match name {
             "search" => self.search(&mut state, arguments),
             "open" => self.open(&mut state, arguments),
@@ -1302,6 +1491,40 @@ impl mcp::Tools for Session<'_> {
             ms,
         });
         (text, failed)
+    }
+
+    /// A web search or page read of the API's web tools, kept as a lookup
+    /// (pages by their link and title)
+    fn heard(&self, used: &ServerUse) {
+        let page = |url: &str, title: &str| Found {
+            id: String::from(url),
+            title: String::from(title),
+        };
+        let lookup = match used {
+            ServerUse::Search {
+                query,
+                found,
+                error,
+            } => Lookup {
+                tool: String::from("web_search"),
+                input: json!({ "query": query }),
+                found: found.iter().map(|(url, title)| page(url, title)).collect(),
+                error: error.clone(),
+                ms: 0,
+            },
+            ServerUse::Fetch { url, title, error } => Lookup {
+                tool: String::from("web_fetch"),
+                input: json!({ "url": url }),
+                found: match error {
+                    None => alloc::vec![page(url, title.as_deref().unwrap_or(url))],
+                    Some(_) => Vec::new(),
+                },
+                error: error.clone(),
+                ms: 0,
+            },
+        };
+        log::debug!("web tool {} {}", lookup.tool, lookup.input);
+        self.state().lookups.push(lookup);
     }
 }
 
@@ -1581,9 +1804,34 @@ pub(crate) mod tests {
             .to_string(),
         )
         .unwrap();
+        // The Overfishing Wiki's page about it
+        let page = crate::pukiwiki::Page {
+            name: String::from("バクダン"),
+            updated: 1705185195,
+            source: alloc::format!(
+                "*基本知識 [#a]\n{}\n**ターゲットの決定 [#b]\n{}",
+                "ボムの威力は非常に強力で、投げる前のボムが唯一の弱点となる。".repeat(12),
+                "生存しているプレイヤーのうち、直線距離が最短のプレイヤーをターゲットにする。"
+                    .repeat(12)
+            ),
+        };
+        let wiki = overfishing::document(&page, store.read().unwrap().glossary()).unwrap();
+        store.write().unwrap().add(&wiki, &e).unwrap();
         let library = Library::new(&root, Some(sessions));
         let session = Session::new(&store, &e, &library, 1);
         let text = call(&session, "pedia", json!({"term": "炸弹鱼"}));
+        assert!(
+            text.contains("The Overfishing Wiki (サーモンランNW乱獲Wiki, in Japanese"),
+            "{text}"
+        );
+        assert!(
+            text.contains("バクダン (Steelhead, 炸弹鱼), 2 passages; open a section as "),
+            "{text}"
+        );
+        assert!(
+            text.contains("#0 基本知識 · #1 基本知識 > ターゲットの決定"),
+            "{text}"
+        );
         assert!(text.starts_with("Steelhead (term steelhead"), "{text}");
         assert!(
             text.contains("Official names: en Steelhead | ja バクダン | zh 炸弹鱼"),
@@ -1631,6 +1879,98 @@ pub(crate) mod tests {
         let none = call(&session, "names", json!({"text": "qwertyuiop"}));
         assert!(none.starts_with("No glossary term"), "{none}");
         assert_eq!(session.lookups()[2].found[0].id, "steelhead");
+        // A search names the wiki of its pages
+        let searched = call(&session, "search", json!({"query": "バクダン ターゲット"}));
+        assert!(
+            searched.contains("wiki (サーモンランNW乱獲Wiki)"),
+            "{searched}"
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A `session.json` with `markers` markers of the Steelhead, 10 ms
+    /// apart from `t` on
+    fn session_with_markers(t: u64, markers: u64) -> Value {
+        let markers: Vec<Value> = (0..markers)
+            .map(|m| {
+                json!({"kind": "technique", "label": "Steelhead", "term": "steelhead",
+                       "t_start_ms": t + 10 * m, "t_end_ms": t + 10 * m + 5,
+                       "created_ms": t + 10 * m + 5})
+            })
+            .collect();
+        json!({"controller": {"file": "controller.bin"}, "video": {"segments": []},
+               "markers": markers})
+    }
+
+    #[test]
+    fn recorded_examples_come_from_the_sessions_index() {
+        let root = std::env::temp_dir().join(alloc::format!(
+            "cuttlefish-tools-recorded-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let sessions = root.join("sessions");
+        let (a, b) = ("2026-10-01_10-00-00", "2026-10-02_10-00-00");
+        let write = |name: &str, markers: u64| {
+            let dir = sessions.join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            let t = if name == a { 1000 } else { 2000 };
+            let text = session_with_markers(t, markers).to_string();
+            std::fs::write(dir.join("session.json"), text).unwrap();
+        };
+        // The lab's index, its lines of the shape it writes
+        let index = |version: u64, lines: &[(&str, u64)]| {
+            let mut text = json!({ "version": version }).to_string() + "\n";
+            for &(name, markers) in lines {
+                let t = if name == a { 1000 } else { 2000 };
+                let line = json!({"name": name, "size": 1, "modified_ms": 1,
+                                  "session": session_with_markers(t, markers)});
+                text += &line.to_string();
+                text.push('\n');
+            }
+            std::fs::write(sessions.join(SESSIONS_INDEX), text).unwrap();
+        };
+        // How many markers of each session are recorded
+        let counts = |library: &Library| {
+            let recorded = library.recorded();
+            let of = |name: &str| recorded.iter().filter(|r| r.session == name).count();
+            (of(a), of(b))
+        };
+        write(a, 1);
+        write(b, 2);
+        let library = Library::new(&root, Some(sessions.clone()));
+        // Without an index: every session.json
+        assert_eq!(counts(&library), (1, 2));
+
+        // An index appears: it alone is read, at once
+        index(SESSIONS_INDEX_VERSION, &[(b, 4), (a, 3)]);
+        assert_eq!(counts(&library), (3, 4));
+        let recorded = library.recorded();
+        assert_eq!(recorded[0].session, b);
+        assert_eq!(recorded[0].marker.t_start_ms, 2030);
+        // A session.json changed: kept as the index has it, until the index
+        // changes
+        write(a, 5);
+        assert_eq!(counts(&library), (3, 4));
+        index(SESSIONS_INDEX_VERSION, &[(b, 4), (a, 5)]);
+        assert_eq!(counts(&library), (5, 4));
+
+        // An index of another version, or one that does not read: every
+        // session.json, at once
+        write(b, 6);
+        index(1, &[(a, 7)]);
+        assert_eq!(counts(&library), (5, 6));
+        write(a, 8);
+        let broken =
+            alloc::format!("{{\"version\":{SESSIONS_INDEX_VERSION}}}\n{{\"name\": \"2026-\n");
+        std::fs::write(sessions.join(SESSIONS_INDEX), broken).unwrap();
+        assert_eq!(counts(&library), (8, 6));
+        // The index gone: every session.json, kept for a while as before
+        std::fs::remove_file(sessions.join(SESSIONS_INDEX)).unwrap();
+        write(b, 9);
+        assert_eq!(counts(&library), (8, 9));
+        write(a, 2);
+        assert_eq!(counts(&library), (8, 9));
         std::fs::remove_dir_all(&root).unwrap();
     }
 

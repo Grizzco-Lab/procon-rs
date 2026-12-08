@@ -371,11 +371,25 @@ pub fn sync(store: &mut Store, embedder: &dyn Embedder) -> Result<Synced> {
             done.embedded += 1;
         }
     }
-    for old in store.documents()? {
-        if old.source == SourceKind::ExpertNote && !ids.contains(&old.id) {
-            store.delete(&old.id)?;
-            done.removed += 1;
-        }
+    // Note documents whose file is gone: the index's entries say which
+    // documents are notes; only those it lacks are read
+    let mut gone: BTreeSet<String> = store
+        .index()
+        .entries()
+        .iter()
+        .filter(|e| e.source == SourceKind::ExpertNote && !ids.contains(&e.doc_id))
+        .map(|e| e.doc_id.clone())
+        .collect();
+    gone.extend(
+        store
+            .unindexed_documents()?
+            .into_iter()
+            .filter(|d| d.source == SourceKind::ExpertNote && !ids.contains(&d.id))
+            .map(|d| d.id),
+    );
+    for id in &gone {
+        store.delete(id)?;
+        done.removed += 1;
     }
     Ok(done)
 }

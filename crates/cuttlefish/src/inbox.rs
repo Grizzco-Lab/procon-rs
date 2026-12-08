@@ -10,10 +10,10 @@
 //! - **a Discord export** (DiscordChatExporter JSON) or **a channel of a
 //!   Discord archive** (`<id>.messages.jsonl` of `cuttlefish fetch
 //!   discord`, with its `<id>.channel.json` beside it): its conversations;
-//! - **an X capture** (`x/<handle>/posts.jsonl` of `tools/capture`): one
+//! - **an X capture** (`x/<handle>/posts.jsonl`, of a capture tool kept outside this repository): one
 //!   document per post with its replies ([`crate::x`]);
 //! - **a Xiaohongshu capture** (`rednote/<user id>/notes.jsonl` of
-//!   `tools/capture`): one document per note with its comments
+//!   the same kind of tool): one document per note with its comments
 //!   ([`crate::rednote`]);
 //! - **a structured file** (JSON, YAML, TOML, CSV, TSV, `.po`,
 //!   `.properties`, and PHP files of a message folder such as stat.ink's
@@ -43,13 +43,13 @@
 //! deleted. Each import writes a [`Report`] to `<data>/reports/`.
 
 use crate::assets::{self, Asset, Catalogue};
-use crate::discord_media::{self, Manifest as MediaManifest};
 use crate::doc::{Document, SourceKind, doc_id};
 use crate::ingest::{Meta, Sink};
+use crate::media::{self, Manifest as MediaManifest};
 use crate::messages::{self, Category};
 use crate::store::{Store, write_atomic};
 use crate::tables::{self, Member};
-use crate::{discord, discord_fetch, image_text, rednote, x};
+use crate::{discord, image_text, rednote, x};
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -114,11 +114,11 @@ pub enum Route {
     Prose,
     /// A DiscordChatExporter JSON export
     Discord,
-    /// A channel or thread of a `cuttlefish fetch discord` archive
+    /// A channel or thread of an archive of raw messages ([`discord::FETCH_TOOL`])
     DiscordArchive,
-    /// An account's threads captured from X (`tools/capture`)
+    /// An account's threads captured from X
     X,
-    /// A creator's notes captured from Xiaohongshu (`tools/capture`)
+    /// A creator's notes captured from Xiaohongshu
     Rednote,
     /// A structured file, read for name tables
     Table,
@@ -235,12 +235,12 @@ pub fn classify(rel: &str, head: impl FnOnce() -> Vec<u8>) -> Route {
             let text = String::from_utf8_lossy(&head);
             if text.contains("\"guild\"") && text.contains("\"channel\"") {
                 Route::Discord
-            } else if text.contains(discord_fetch::TOOL) {
-                Route::Skip("state of cuttlefish fetch discord")
+            } else if text.contains(discord::FETCH_TOOL) {
+                Route::Skip("state of the Discord archive")
             } else if x::is_state_file(&text) {
-                Route::Skip("state of the X capture (tools/capture)")
+                Route::Skip("state of the X capture")
             } else if rednote::is_state_file(&text) {
-                Route::Skip("state of the Xiaohongshu capture (tools/capture)")
+                Route::Skip("state of the Xiaohongshu capture")
             } else {
                 Route::Table
             }
@@ -656,7 +656,7 @@ fn walk(dir: &Path, prefix: &str, out: &mut Vec<(String, PathBuf)>, notes: &mut 
 }
 
 /// The media folder of a fetched channel's file in the inbox
-/// (`discord/<guild>/<channel>/...`, see [`crate::discord_fetch`]):
+/// (`discord/<guild>/<channel>/...`, see [`crate::discord::read_archive`]):
 /// `<root>/media/discord/<guild>/<channel>`, and that path from the
 /// knowledge folder
 fn media_folder(root: &Path, rel: &str) -> Option<(PathBuf, String)> {
@@ -667,7 +667,7 @@ fn media_folder(root: &Path, rel: &str) -> Option<(PathBuf, String)> {
     if first != "discord" {
         return None;
     }
-    let below = alloc::format!("{}/discord/{guild}/{channel}", discord_media::MEDIA);
+    let below = alloc::format!("{}/discord/{guild}/{channel}", media::MEDIA);
     Some((root.join(&below), below))
 }
 
@@ -756,7 +756,7 @@ impl Import<'_> {
         let media = (route == Route::DiscordArchive)
             .then(|| media_folder(&self.root, &found.rel))
             .flatten()
-            .map(|(dir, _)| dir.join(discord_media::MANIFEST))
+            .map(|(dir, _)| dir.join(media::MANIFEST))
             .filter(|m| m.is_file());
         let quick = old
             .as_ref()
@@ -1659,7 +1659,7 @@ mod tests {
             classify("x/state.json", || {
                 br#"{"tool": "xcap", "version": 1, "day": {}}"#.to_vec()
             }),
-            Route::Skip("state of the X capture (tools/capture)")
+            Route::Skip("state of the X capture")
         );
         // A Xiaohongshu capture: the notes read, the state theirs
         assert_eq!(
@@ -1676,7 +1676,7 @@ mod tests {
             classify("rednote/state.json", || {
                 br#"{"tool": "rncap", "version": 1, "day": {}}"#.to_vec()
             }),
-            Route::Skip("state of the Xiaohongshu capture (tools/capture)")
+            Route::Skip("state of the Xiaohongshu capture")
         );
         assert_eq!(
             classify("discord/1/2/2.channel.json", none),
@@ -1686,7 +1686,7 @@ mod tests {
             classify("discord/1/2/state.json", || {
                 br#"{"tool": "cuttlefish fetch discord"}"#.to_vec()
             }),
-            Route::Skip("state of cuttlefish fetch discord")
+            Route::Skip("state of the Discord archive")
         );
         assert_eq!(classify("names.csv", none), Route::Table);
         assert_eq!(classify("icons/steelhead.SVG", none), Route::Image);
@@ -2195,7 +2195,7 @@ mod tests {
             "{reasons:?}"
         );
         assert!(
-            reasons.contains(&"state of cuttlefish fetch discord"),
+            reasons.contains(&"state of the Discord archive"),
             "{reasons:?}"
         );
         assert!(reasons.contains(&"no messages"), "{reasons:?}");
@@ -2234,7 +2234,7 @@ mod tests {
         std::fs::create_dir_all(media.join("12")).unwrap();
         std::fs::write(media.join("12/run.mp4"), b"12345").unwrap();
         std::fs::write(
-            media.join(discord_media::MANIFEST),
+            media.join(media::MANIFEST),
             r#"{"message_id": "12", "attachment_id": "700", "filename": "run.mp4", "size": 5, "content_type": "video/mp4", "path": "12/run.mp4", "sha256": "x"}
 "#,
         )
@@ -2270,7 +2270,7 @@ mod tests {
         );
         MediaManifest::load(&media)
             .unwrap()
-            .add(discord_media::Entry {
+            .add(media::Entry {
                 message_id: String::from("13"),
                 attachment_id: String::from("701"),
                 filename: String::from("map.png"),
@@ -2359,10 +2359,7 @@ mod tests {
             doc.text
         );
         let reasons: Vec<&str> = report.skipped.iter().map(|s| s.reason.as_str()).collect();
-        assert!(
-            reasons.contains(&"state of the X capture (tools/capture)"),
-            "{reasons:?}"
-        );
+        assert!(reasons.contains(&"state of the X capture"), "{reasons:?}");
         assert!(reasons.contains(&"no posts"), "{reasons:?}");
         assert!(report.summary().contains("1 X accounts"));
 
@@ -2435,7 +2432,7 @@ mod tests {
         assert!(doc.text.contains("  bob \u{21aa} alice: me too"));
         let reasons: Vec<&str> = report.skipped.iter().map(|s| s.reason.as_str()).collect();
         assert!(
-            reasons.contains(&"state of the Xiaohongshu capture (tools/capture)"),
+            reasons.contains(&"state of the Xiaohongshu capture"),
             "{reasons:?}"
         );
         assert!(report.summary().contains("1 Xiaohongshu creators"));

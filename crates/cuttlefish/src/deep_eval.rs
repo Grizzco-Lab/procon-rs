@@ -13,9 +13,12 @@
 //! the store as it is then, the notes written since included; each answer
 //! is kept beside the first in [`Entry::again`], with its own verdict.
 //!
-//! On the Claude CLI backend a question takes the agentic path
-//! ([`review::ask_with_tools`]): the model looks the store up itself, and
-//! the answer keeps what it looked up ([`Answered::lookups`]).
+//! A question takes the agentic path when the client has the knowledge
+//! tools (on the API, or the Claude CLI with its relay;
+//! [`review::ask_with_tools`]): the model looks the store up itself (on the
+//! API the web too), and the answer keeps what it looked up
+//! ([`Answered::lookups`]) and, on the API, what its calls used and cost
+//! (the `usage` of [`AnsweredBy`]).
 
 use crate::embed::Embedder;
 use crate::llm::{AnsweredBy, Client};
@@ -217,6 +220,7 @@ fn answer(asker: Asker<'_>, k: usize, question: &str) -> Answered {
             backend: Some(asker.client.backend()),
             model: Some(String::from(asker.client.model())),
             effort: Some(asker.client.settings.effort.clone()),
+            usage: None,
         },
         verdict: None,
     };
@@ -490,11 +494,12 @@ mod tests {
             ]),
             sent: sent.clone(),
         };
-        let client = Client::with_transport(
-            Box::new(fake),
-            String::from("test-key"),
-            Settings::default(),
-        );
+        // The one-shot path, which gives the excerpts retrieval picks
+        let settings = Settings {
+            tools: false,
+            ..Settings::default()
+        };
+        let client = Client::with_transport(Box::new(fake), String::from("test-key"), settings);
         let bank = Bank::seed();
         // Retrieval alone: every question of the bank, no model asked
         let found = retrieval(&store, &e, &bank, "en", 8).unwrap();
@@ -557,20 +562,30 @@ mod tests {
         assert_eq!(entries[0].answered.sources.len(), 1);
         assert_eq!(entries[0].answered.sources[0].title, "Drizzlers");
         assert!(entries[2].answered.error.is_some());
-        // Who answered, on every row, failed ones too
+        // Who answered, on every row, failed ones too; what the answers
+        // used, on the answered ones
         let by = AnsweredBy {
             backend: Some(crate::llm::Backend::Api),
             model: Some(String::from(crate::llm::DEFAULT_MODEL)),
             effort: Some(String::from(crate::llm::DEFAULT_EFFORT)),
+            usage: None,
         };
-        assert_eq!(entries[0].answered.by, by);
+        let usage = entries[0].answered.by.usage.unwrap();
+        assert_eq!((usage.calls, usage.input, usage.cache_read), (1, 10, 100));
+        assert!(usage.cost_usd.is_some());
+        assert_eq!(
+            AnsweredBy {
+                usage: None,
+                ..entries[0].answered.by.clone()
+            },
+            by
+        );
         assert_eq!(entries[2].answered.by, by);
         let line = std::fs::read_to_string(&out).unwrap();
         assert!(
-            line.contains(
-                "\"backend\":\"api\",\"model\":\"claude-opus-5-5\",\"effort\":\"medium\""
-            )
+            line.contains("\"backend\":\"api\",\"model\":\"claude-opus-5-5\",\"effort\":\"max\"")
         );
+        assert!(line.contains("\"usage\":{\"input\":10,"), "{line}");
         // The day's file exists now: the next run gets a timed name
         assert_ne!(new_file(&root, Utc::now()), out);
         let listed = list(&root);
@@ -599,7 +614,8 @@ mod tests {
         let first = entry(&root, &file, &entries[1].id).unwrap();
         let again = ask_again(asker, 8, &first);
         assert_eq!(again.answer, "The note says: away from the shooter [S1].");
-        assert_eq!(again.by, by);
+        assert_eq!(again.by.model, by.model);
+        assert_eq!(again.by.usage.unwrap().calls, 1);
         let kept = update(&root, &file, &first.id, |e| {
             e.again.push(again.clone());
             Ok(())

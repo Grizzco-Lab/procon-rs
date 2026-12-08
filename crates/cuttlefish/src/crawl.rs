@@ -1,6 +1,8 @@
 //! Polite web fetching.
 //!
-//! [`Fetcher`] identifies itself ([`user_agent`]), obeys each site's
+//! [`Fetcher`] sends the user's own browser's `User-Agent`
+//! ([`crate::env_file::browser_user_agent`], never a tool's own or a
+//! made-up one; none given, nothing goes out), obeys each site's
 //! `robots.txt` (rules for `Cuttlefish` or `*`; a `robots.txt` that fails
 //! with a server error blocks the site, as RFC 9309 asks) and waits between
 //! requests to the same site: the given delay or the site's `Crawl-delay`,
@@ -23,34 +25,20 @@ use ureq::ResponseExt;
 /// Product token matched against `robots.txt` user-agent lines
 pub const ROBOTS_TOKEN: &str = "Cuttlefish";
 
-/// The User-Agent header: product, purpose, and a contact from the
-/// `CUTTLEFISH_CONTACT` environment variable when set (a url or an email,
-/// so site admins can reach whoever runs the crawl)
-pub fn user_agent() -> String {
-    let contact = std::env::var("CUTTLEFISH_CONTACT").unwrap_or_default();
-    let contact = if contact.is_empty() {
-        String::new()
-    } else {
-        alloc::format!("; contact: {contact}")
-    };
-    alloc::format!(
-        "{ROBOTS_TOKEN}/{} (personal, non-commercial Salmon Run study notes{contact})",
-        env!("CARGO_PKG_VERSION")
-    )
-}
-
-fn agent(timeout: Duration) -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .user_agent(user_agent())
+/// An agent sending the user's browser's `User-Agent`; fails when none is
+/// given
+fn agent(timeout: Duration) -> Result<ureq::Agent> {
+    Ok(ureq::Agent::config_builder()
+        .user_agent(crate::env_file::browser_user_agent()?)
         .timeout_global(Some(timeout))
         .http_status_as_error(false)
         .build()
-        .into()
+        .into())
 }
 
 /// Downloads a file (streamed, any size) to `dest`
 pub fn download(url: &str, dest: &Path) -> Result<()> {
-    let mut resp = agent(Duration::from_secs(3600))
+    let mut resp = agent(Duration::from_secs(3600))?
         .get(url)
         .call()
         .with_context(|| alloc::format!("GET {url}"))?;
@@ -80,7 +68,7 @@ pub trait Http {
     }
 }
 
-/// Requests over the network, as [`user_agent`]
+/// Requests over the network, with the user's browser's `User-Agent`
 pub struct Network(ureq::Agent);
 
 impl Network {
@@ -140,9 +128,13 @@ pub struct Fetcher {
 }
 
 impl Fetcher {
-    /// A fetcher waiting at least `delay` between requests to one site
-    pub fn new(delay: Duration) -> Self {
-        Self::with_http(Box::new(Network(agent(Duration::from_secs(60)))), delay)
+    /// A fetcher waiting at least `delay` between requests to one site;
+    /// fails when no browser `User-Agent` is given
+    pub fn new(delay: Duration) -> Result<Self> {
+        Ok(Self::with_http(
+            Box::new(Network(agent(Duration::from_secs(60))?)),
+            delay,
+        ))
     }
 
     /// A fetcher sending its requests through `http`
@@ -662,10 +654,5 @@ mod tests {
         let r = Robot::new(ROBOTS_TOKEN, txt).unwrap();
         assert!(r.allowed("https://a.org/wiki/x"));
         assert!(!r.allowed("https://a.org/private/x"));
-    }
-
-    #[test]
-    fn user_agent_names_the_tool() {
-        assert!(user_agent().starts_with("Cuttlefish/"));
     }
 }
