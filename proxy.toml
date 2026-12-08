@@ -1,6 +1,10 @@
 [proxy]
 # Retry delay when HID gadget device fails to open (milliseconds)
 hidg_retry_delay_ms = 1000
+# A console on the USB gadget: it gets the reports, and its commands reach the
+# controller. false: the controller is only read and streamed, for a software
+# console, and a console in its dock neither sees it nor releases its USB link
+console = true
 
 [dump]
 # Local backup: record one session from launch until exit, besides what the lab records

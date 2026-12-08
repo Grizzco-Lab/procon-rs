@@ -275,7 +275,7 @@ mod tests {
     #[test]
     fn older_format() {
         let text = r#"{"controller": {"dropped": 0, "file": "controller.bin", "frame_size": 80, "frames": 1486},
-            "proxy": {"address": "192.168.4.94:7331", "clock_offset_ms": 14},
+            "proxy": {"address": "192.168.1.10:7331", "clock_offset_ms": 14},
             "started_at_unix_ms": 1790318208330, "stopped_at_unix_ms": 1790318229741,
             "video": {"input": "/dev/video0",
                       "segments": [{"file": "video-01.mkv", "start_unix_ms": 1790318210540}]}}"#;

@@ -49,17 +49,31 @@ impl ProController {
         Ok(ProController(device))
     }
 
+    /// Wait until the controller is there, however long that takes; says why
+    /// not once, and again when the reason changes (not there, not allowed)
+    pub fn wait() -> Self {
+        let mut said = String::new();
+        loop {
+            match Self::connect() {
+                Ok(controller) => return controller,
+                Err(e) => {
+                    let why = format!("{e:#}");
+                    if why != said {
+                        log::warn!("{why}; trying until it works");
+                        said = why;
+                    }
+                }
+            }
+            std::thread::sleep(RECONNECT_DELAY);
+        }
+    }
+
     /// Wait until the controller is back, however long that takes
     pub fn reconnect(&mut self) {
         log::info!("Waiting for the Pro Controller to come back...");
-        loop {
-            std::thread::sleep(RECONNECT_DELAY);
-            if let Ok(controller) = Self::connect() {
-                self.0 = controller.0;
-                log::info!("Pro Controller reconnected");
-                return;
-            }
-        }
+        std::thread::sleep(RECONNECT_DELAY);
+        *self = Self::wait();
+        log::info!("Pro Controller reconnected");
     }
 
     /// Read data from the controller with timeout

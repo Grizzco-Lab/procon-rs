@@ -27,6 +27,17 @@ pub struct Config {
 pub struct ProxyConfig {
     /// Retry delay when HID gadget device fails to open (milliseconds)
     pub hidg_retry_delay_ms: u64,
+    /// A console on the USB gadget, which gets the reports and whose commands
+    /// reach the controller. Off, the controller is only read and streamed
+    /// (a software console plays it): no console sees it or commands it, so
+    /// a console waking in its dock cannot release the controller's USB link
+    #[serde(default = "console_default")]
+    pub console: bool,
+}
+
+/// Configs from before there was a choice have a console
+fn console_default() -> bool {
+    true
 }
 
 /// Local backup recording on the proxy
@@ -68,5 +79,20 @@ impl Config {
     /// Validate configuration values
     pub fn validate(&self) -> Result<()> {
         self.logging.validate()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The `proxy.toml` a deploy copies to the Pi reads, and drives a console
+    #[test]
+    fn the_deployed_config_drives_a_console() {
+        let config =
+            Config::load_from_file(concat!(env!("CARGO_MANIFEST_DIR"), "/../../proxy.toml"))
+                .unwrap();
+        config.validate().unwrap();
+        assert!(config.proxy.console);
     }
 }

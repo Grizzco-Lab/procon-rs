@@ -79,13 +79,6 @@ fn main() -> anyhow::Result<()> {
         log::warn!("Could not reset the Pro Controller: {:#}", e);
     }
 
-    // Setup USB gadget programmatically
-    let mut usb_gadget = ProConGadget::new();
-    let hid_device_path = usb_gadget
-        .setup()
-        .context("Failed to setup USB gadget - ensure you have root privileges")?;
-    log::info!("USB gadget configured at: {}", hid_device_path);
-
     // Create multi-dumper for async processing
     let mut multi_dumper = MultiDumper::new();
 
@@ -105,6 +98,20 @@ fn main() -> anyhow::Result<()> {
     // Create and initialize proxy
     // Model or file actions sent here replace the controller's while connected
     let replay = Replay::listen(config.replay.port)?;
+
+    if !config.proxy.console {
+        log::info!("No console: the controller is only read and streamed");
+        let mut usb_gadget = ProConGadget::new();
+        usb_gadget.remove_leftovers();
+        return proxy::stream_only(Box::new(async_dumper), replay);
+    }
+
+    // Setup USB gadget programmatically
+    let mut usb_gadget = ProConGadget::new();
+    let hid_device_path = usb_gadget
+        .setup()
+        .context("Failed to setup USB gadget - ensure you have root privileges")?;
+    log::info!("USB gadget configured at: {}", hid_device_path);
 
     let mut proxy = Proxy::new(
         Box::new(async_dumper),

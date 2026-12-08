@@ -22,6 +22,14 @@ impl ProConGadget {
         Self { reg_gadget: None }
     }
 
+    /// Remove a gadget an earlier run left, so no console sees a controller
+    /// that nothing feeds
+    pub fn remove_leftovers(&mut self) {
+        if let Err(e) = remove_all() {
+            log::warn!("Failed to cleanup existing gadgets: {}", e);
+        }
+    }
+
     /// Setup and bind the Pro Controller USB gadget
     /// Returns the path to the created HID device (typically /dev/hidg0)
     pub fn setup(&mut self) -> Result<String> {

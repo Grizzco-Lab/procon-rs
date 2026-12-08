@@ -20,14 +20,14 @@
 //! - **each stick**: the controller's while it is pushed further than
 //!   [`STICK_DEADZONE`] from the centre, else the line's. The deadzone is
 //!   measured from 2048 and so has to hold a stick at rest, which reads its
-//!   calibrated centre, not 2048: the owner's controller rests 70 to 205 raw
+//!   calibrated centre, not 2048: a controller measured rests 70 to 205 raw
 //!   units off it (its sessions of 2026-09-25/27), a thumb on it adds some,
 //!   and past about 250 its readings are the stick on its way out;
 //! - **the gyro**: the controller's while it turns faster than
 //!   [`GYRO_DEADZONE_DPS`] in any of a report's three samples (all three are
 //!   then its own), else the line's. The person's turn wins over the line's
 //!   rather than adding to it: both raw readings carry the controller's rest
-//!   bias (2 to 3 °/s on the owner's), which the Switch subtracts once, so a
+//!   bias (2 to 3 °/s on the one measured), which the Switch subtracts once, so a
 //!   sum would drift; and a line that aims by what it sees (a policy) would
 //!   turn twice as far as the two meant when both turn towards the same
 //!   thing. Below the deadzone, hands holding the controller still, the
@@ -195,10 +195,7 @@ impl Action {
         }
         for (stick, at) in [(self.left_stick, 6), (self.right_stick, 9)] {
             let Some(stick) = stick else { continue };
-            let [x, y] = read_stick(&report[at..at + 3]);
-            let (dx, dy) = (x as i32 - STICK_CENTER, y as i32 - STICK_CENTER);
-            let pushed = dx * dx + dy * dy > STICK_DEADZONE * STICK_DEADZONE;
-            if !self.mix || !pushed {
+            if !self.mix || !stick_pushed(read_stick(&report[at..at + 3])) {
                 write_stick(&mut report[at..at + 3], stick);
             }
         }
@@ -206,15 +203,9 @@ impl Action {
             return;
         }
         let gyro_at = |sample: usize| IMU_OFFSET + sample * IMU_SAMPLE + 6;
-        // Squared raw units, to compare without roots
-        let deadzone = (GYRO_DEADZONE_DPS / GYRO_DPS_PER_LSB).powi(2);
         let turning = (0..3).any(|sample| {
             let at = gyro_at(sample);
-            let speed: f64 = read_axes(&report[at..at + 6])
-                .iter()
-                .map(|&v| f64::from(v).powi(2))
-                .sum();
-            speed > deadzone
+            gyro_turning(read_axes(&report[at..at + 6]))
         });
         for sample in 0..3 {
             let at = IMU_OFFSET + sample * IMU_SAMPLE;
@@ -230,6 +221,23 @@ impl Action {
             }
         }
     }
+}
+
+/// A stick (raw `[x, y]`) pushed further than [`STICK_DEADZONE`] from the
+/// centre: by the mix's rule, a person's (see the module docs)
+pub fn stick_pushed([x, y]: [u16; 2]) -> bool {
+    let (dx, dy) = (x as i32 - STICK_CENTER, y as i32 - STICK_CENTER);
+    dx * dx + dy * dy > STICK_DEADZONE * STICK_DEADZONE
+}
+
+/// A gyro reading (raw `[x, y, z]`) turning faster than
+/// [`GYRO_DEADZONE_DPS`]: by the mix's rule, a person's (see the module
+/// docs)
+pub fn gyro_turning(gyro: [i16; 3]) -> bool {
+    // Squared raw units, to compare without roots
+    let deadzone = (GYRO_DEADZONE_DPS / GYRO_DPS_PER_LSB).powi(2);
+    let speed: f64 = gyro.iter().map(|&v| f64::from(v).powi(2)).sum();
+    speed > deadzone
 }
 
 /// Read a recorded `controller.bin`, a session folder holding one, or a
@@ -472,6 +480,22 @@ mod tests {
                 before[6..IMU_OFFSET + 3 * IMU_SAMPLE]
             );
         }
+    }
+
+    #[test]
+    fn a_person_pushes_past_the_deadzones() {
+        // At rest: the centre, and off it as real sticks rest
+        for stick in [[2048, 2048], [2068, 1876], [2230, 2200], [2348, 2048]] {
+            assert!(!stick_pushed(stick), "{stick:?}");
+        }
+        for stick in [[2349, 2048], [2048, 1700], [100, 4000]] {
+            assert!(stick_pushed(stick), "{stick:?}");
+        }
+        // The rest bias, and just under 10 °/s; then just over it
+        assert!(!gyro_turning([21, -28, 4]));
+        assert!(!gyro_turning([142, 0, 0]));
+        assert!(gyro_turning([143, 0, 0]));
+        assert!(gyro_turning([0, -2000, 900]));
     }
 
     #[test]

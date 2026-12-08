@@ -1,12 +1,23 @@
 //! Process priority and CPU affinity management for real-time performance
+//!
+//! Real-time scheduling goes through `pthread_setschedparam`, never
+//! `sched_setscheduler`: musl, which the Pi's static binary is built with,
+//! makes the latter a stub that always fails with `ENOSYS` (POSIX means it
+//! for a whole process, Linux applies it to one thread). From the switch to
+//! musl on 2026-09-25 until this was found, the proxy ran without it.
 
-/// Set high priority and optionally CPU affinity for the current thread
+/// `SCHED_FIFO` priority of the proxy's threads (1–99)
+#[cfg(target_os = "linux")]
+const REALTIME_PRIORITY: i32 = 50;
+
+/// Set high priority and optionally CPU affinity for the current thread;
+/// threads it starts afterwards inherit both
 pub fn set_high_priority(enable_cpu_affinity: bool) {
     #[cfg(target_os = "linux")]
     {
         use libc::{
             CPU_SET, CPU_ZERO, PRIO_PROCESS, SCHED_FIFO, cpu_set_t, getpid, pthread_self,
-            pthread_setaffinity_np, sched_setaffinity, setpriority,
+            pthread_setaffinity_np, pthread_setschedparam, sched_setaffinity, setpriority,
         };
         use std::mem;
 
@@ -56,15 +67,19 @@ pub fn set_high_priority(enable_cpu_affinity: bool) {
                 log::warn!("Failed to set high process priority");
             }
 
-            // Attempt to set real-time scheduling (requires root)
+            // Real-time scheduling (requires root); see the module docs.
             // musl's sched_param has extra fields; start from zero on both libcs
             let mut param: libc::sched_param = core::mem::zeroed();
-            param.sched_priority = 50;
-            let result = libc::sched_setscheduler(0, SCHED_FIFO, &param);
-            if result == 0 {
-                log::info!("Set real-time scheduling (SCHED_FIFO, priority 50)");
-            } else {
-                log::debug!("Could not set real-time scheduling (requires root privileges)");
+            param.sched_priority = REALTIME_PRIORITY;
+            match pthread_setschedparam(pthread_self(), SCHED_FIFO, &param) {
+                0 => log::info!(
+                    "Set real-time scheduling (SCHED_FIFO, priority {REALTIME_PRIORITY})"
+                ),
+                // An error number, not -1 with errno
+                error => log::warn!(
+                    "Could not set real-time scheduling (SCHED_FIFO needs root): {}",
+                    std::io::Error::from_raw_os_error(error)
+                ),
             }
         }
     }

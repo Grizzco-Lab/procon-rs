@@ -14,3 +14,8 @@ num_cpus = "1.17.0"
 procon-core = { version = "0.1.0", path = "../procon-core" }
 serde = { version = "1.0.219", features = ["derive"] }
 usb-gadget = "0.7.5"
+
+# Its unit tests (DSU packets, the mapping to the virtual device) run with the crate's
+[[example]]
+name = "emu_proxy"
+test = true

@@ -1,7 +1,7 @@
 //! Stand-in for `procon-proxy`: streams a synthetic controller like it does
 //!
 //! ```sh
-//! cargo run -p procon-proxy --example fake_proxy [port] [--still]
+//! cargo run -p procon-proxy --example fake_proxy [port] [--still | --bursts]
 //! ```
 //!
 //! Then point `config.toml`'s `[proxy] address` at `localhost:7331` (or the given
@@ -12,6 +12,9 @@
 //! synthetic controller at rest, as if put down, so what a replay client
 //! (the Replay panel, AgentZero) sends is all that moves; otherwise its
 //! sticks circle and its buttons take turns, as a person playing would.
+//! `--bursts` does both: at rest, but for a second in every four
+//! ([`BURST_EVERY`]) in which it plays, as a person taking over from a
+//! replay client now and then would.
 
 use core::f64::consts::TAU;
 use core::time::Duration;
@@ -41,12 +44,20 @@ const BUTTONS: [(usize, u8); 18] = [
     (4, 0x04), // Right stick
 ];
 
+/// With `--bursts`, it plays for the first [`BURST_TICKS`] reports of
+/// every [`BURST_EVERY`] (4 s at 8 ms a report) and rests the rest
+const BURST_EVERY: u64 = 500;
+
+/// One second of reports
+const BURST_TICKS: u64 = 125;
+
 fn main() -> anyhow::Result<()> {
     env_logger::builder()
         .filter_level(log::LevelFilter::Info)
         .init();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let still = args.iter().any(|a| a == "--still");
+    let bursts = args.iter().any(|a| a == "--bursts");
     let port: u16 = match args.iter().find(|a| !a.starts_with("--")) {
         Some(port) => port.parse()?,
         None => 7331,
@@ -57,7 +68,8 @@ fn main() -> anyhow::Result<()> {
 
     // A wired Pro Controller reports every 8 ms
     for tick in 0u64.. {
-        let mut report = if still {
+        let resting = still || (bursts && tick % BURST_EVERY >= BURST_TICKS);
+        let mut report = if resting {
             still_report(tick)
         } else {
             fake_report(tick)

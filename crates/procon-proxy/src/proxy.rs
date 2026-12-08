@@ -178,6 +178,34 @@ impl Proxy {
     }
 }
 
+/// With no console on the gadget, read the controller and hand each report to
+/// the dumper, until the process ends. Nothing is ever written to the
+/// controller, so what the kernel's driver set up at the reset stays: full
+/// reports with the IMU, and no USB timeout
+pub fn stream_only(mut dumper: Box<dyn Dumper>, replay: Replay) -> Result<()> {
+    let mut controller = ProController::wait();
+    log::info!("Pro Controller connected");
+    let mut buffer = [0u8; 64];
+    let mut seq = 0u32;
+    loop {
+        let size = match controller.read_timeout(&mut buffer, READ_TIMEOUT_MS) {
+            Ok(0) => continue,
+            Ok(size) => size,
+            Err(e) => {
+                log::error!("Failed to read from Pro Controller: {}", e);
+                controller.reconnect();
+                continue;
+            }
+        };
+        replay.apply(&mut buffer[..size]);
+        let frame = stamped(seq, &buffer[..size]);
+        seq = seq.wrapping_add(1);
+        if let Err(e) = dumper.dump(&frame) {
+            log::warn!("Failed to dump input data: {}", e);
+        }
+    }
+}
+
 /// The Switch is not taking reports: the previous one still waits
 /// (`EAGAIN`), or it shut the endpoint down while asleep (`ESHUTDOWN`)
 fn host_gone(error: &std::io::Error) -> bool {
