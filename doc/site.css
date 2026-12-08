@@ -1807,3 +1807,310 @@ h3,
 .views dd:last-child {
   margin-bottom: 0;
 }
+
+/* ------------------------------------------------- the models, drawn */
+/* Drawings of the models (the field notes' "What the models look like",
+   the story's chapters 5 and 23): inline SVG on the site's tokens, so every
+   theme draws them, with one <text> per language and line. On a phone a
+   drawing keeps its type and scrolls sideways in its .chart-scroll. */
+.md {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.md text {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  fill: var(--ink-2);
+}
+.md .md-h {
+  font-size: 15px;
+  font-weight: 700;
+  fill: var(--ink);
+}
+.md .md-h-s {
+  font-size: 14px;
+}
+.md .md-n {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  fill: var(--muted);
+}
+.md .md-n-s {
+  font-size: 11px;
+}
+.md .md-e {
+  font-size: 12.5px;
+  fill: var(--muted);
+}
+.md .md-strong {
+  font-weight: 650;
+  fill: var(--ink-2);
+}
+.md .md-k {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  fill: var(--link);
+}
+.md .md-x {
+  font-size: 13px;
+  font-weight: 700;
+  fill: var(--no);
+}
+.md .md-tile-n {
+  font-size: 12px;
+  font-weight: 700;
+}
+.md .md-plus-t {
+  font-size: 19px;
+  font-weight: 700;
+  fill: var(--ink);
+}
+.md .md-box {
+  fill: var(--card);
+  stroke: var(--rule-strong);
+  stroke-width: 1.5;
+}
+.md .md-learn {
+  stroke: var(--c3);
+  stroke-width: 2;
+}
+.md .md-policy {
+  stroke: var(--c2);
+  stroke-width: 2;
+}
+.md .md-mind {
+  stroke: var(--gold);
+  stroke-width: 2;
+}
+.md .md-fixed {
+  stroke-dasharray: 6 4;
+}
+.md .md-ghost {
+  fill: none;
+  stroke: var(--axis);
+  stroke-dasharray: 6 4;
+}
+.md .md-group {
+  fill: none;
+  stroke: var(--rule-strong);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 5;
+}
+.md .md-lane {
+  fill: var(--bg-2);
+  stroke: var(--rule);
+}
+.md .md-hit {
+  fill: none;
+  stroke: none;
+}
+.md .md-frame {
+  fill: var(--bg-2);
+  stroke: var(--rule-strong);
+  stroke-width: 1.2;
+}
+.md .md-frame-t {
+  stroke: var(--accent);
+  stroke-width: 2.2;
+}
+.md .md-scene {
+  fill: none;
+  stroke: var(--axis);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.md .md-tile {
+  fill: var(--card);
+  stroke-width: 1.5;
+}
+.md .md-frozen {
+  stroke: var(--axis);
+  stroke-dasharray: 4 3;
+}
+.md .md-trained {
+  stroke: var(--c3);
+  fill: color-mix(in srgb, var(--c3) 14%, var(--card));
+}
+.md .md-cell {
+  fill: color-mix(in srgb, var(--c3) 18%, var(--card));
+  stroke: var(--c3);
+  stroke-width: 1;
+}
+.md .md-plus {
+  fill: var(--card);
+  stroke: var(--ink-2);
+  stroke-width: 1.5;
+}
+.md .md-token {
+  fill: color-mix(in srgb, var(--c3) 22%, var(--card));
+  stroke: var(--c3);
+  stroke-width: 1;
+}
+.md .md-token-t {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+.md .md-ask {
+  stroke: var(--ink-2);
+}
+.md .md-wire {
+  fill: none;
+  stroke: var(--axis);
+  stroke-width: 2;
+}
+.md .md-wire-t {
+  stroke: var(--accent);
+}
+.md .md-wire-learn {
+  stroke: var(--c3);
+}
+.md .md-wire-policy {
+  stroke: var(--c2);
+}
+.md .md-wire-mind {
+  stroke: var(--gold);
+}
+.md .md-road {
+  fill: none;
+  stroke: var(--axis);
+  stroke-width: 1.8;
+  stroke-dasharray: 5 5;
+}
+.md .md-short {
+  fill: none;
+  stroke: var(--no);
+  stroke-width: 4;
+}
+.md .md-attn {
+  fill: none;
+  stroke: var(--c3);
+  stroke-width: 1.6;
+}
+.md .md-axis {
+  fill: none;
+  stroke: var(--axis);
+  stroke-width: 1.5;
+}
+.md .md-win {
+  fill: color-mix(in srgb, var(--c3) 12%, transparent);
+  stroke: var(--c3);
+  stroke-width: 1.6;
+}
+.md .md-win-1 {
+  stroke-dasharray: 5 3;
+}
+.md .md-rule {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+.md .md-dot {
+  fill: var(--gold);
+}
+.md .md-dot-off {
+  fill: var(--axis);
+}
+.md .md-beam {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 1.6;
+}
+.md .md-beam-best {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 3.2;
+}
+.md .md-pruned {
+  fill: none;
+  stroke: var(--axis);
+  stroke-width: 1.2;
+  stroke-dasharray: 2 3;
+}
+.md .md-ray {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 1.5;
+}
+.md .md-ray-best {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 3.4;
+}
+.md .md-ray-dead {
+  fill: none;
+  stroke: var(--no);
+  stroke-width: 1.5;
+}
+.md .md-dead {
+  fill: none;
+  stroke: var(--no);
+  stroke-width: 2;
+}
+.md .md-tick {
+  stroke: var(--rule-strong);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+.md .md-ah,
+.md .md-ah-soft {
+  fill: var(--axis);
+}
+.md .md-ah-learn {
+  fill: var(--c3);
+}
+.md .md-ah-policy {
+  fill: var(--c2);
+}
+.md .md-ah-short {
+  fill: var(--no);
+}
+.md .md-ah-mind {
+  fill: var(--gold);
+}
+.md .md-ah-t {
+  fill: var(--accent);
+}
+.md .md-in {
+  font-size: 11px;
+  font-weight: 700;
+  fill: var(--accent-ink);
+}
+.md .md-bracket,
+.md .md-dim {
+  fill: none;
+  stroke: var(--axis);
+  stroke-width: 1.4;
+}
+
+/* The field notes' models section: a drawing per model, each under what it
+   is and why it matters. */
+section.models {
+  border-bottom: 1px solid var(--rule);
+}
+.model + .model {
+  margin-top: 56px;
+  padding-top: 48px;
+  border-top: 1px solid var(--rule);
+}
+.model h3 {
+  margin-bottom: 8px;
+}
+.model h4 {
+  margin: 44px 0 8px;
+  font-family: var(--font-ui);
+  font-size: var(--fs);
+  font-weight: 700;
+}
+.model .model-lede {
+  max-width: 860px;
+  margin: 0 0 20px;
+  color: var(--ink-2);
+}
+.model figure {
+  margin: 0;
+}
+.model figcaption {
+  max-width: 860px;
+}
+/* --------------------------------------------- the models, drawn: end */

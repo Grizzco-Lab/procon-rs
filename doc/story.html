@@ -4284,6 +4284,1543 @@ dy = torch.where(y &lt; h // 2, y, y - h) + fy</code></pre>
           </details>
         </figure>
 
+        <figure class="wide md-figure" id="fig-idm-model">
+          <div class="chart-scroll md-scroll">
+            <svg
+              class="md"
+              viewBox="0 0 1040 770"
+              style="min-width: 820px"
+              role="img"
+              aria-labelledby="md-idm-title"
+            >
+              <title id="md-idm-title">
+                IDM v4: 64 frames of 640 by 360 at 30 a second in, the
+                controller at every frame out. Each frame becomes one 512-wide
+                token: a 3D stem over 5 frames that also reads the change since
+                the frame before, ResNet-18&#x27;s four stages, the map averaged
+                into a 3 by 5 grid and projected, plus the picture&#x27;s shift
+                in a 4 by 4 grid, by phase correlation, through a small MLP. A
+                4-layer bidirectional transformer, width 512 with 8 heads, reads
+                the 64 tokens; heads give 22 buttons, 4 stick axes in 11 bins, 3
+                gyro axes in 21 bins and 2 camera-turn axes in 21 bins. A video
+                is read in windows every 32 frames, averaged with weights that
+                favour each window&#x27;s centre. 24.8 million parameters.
+              </title>
+              <defs>
+                <marker
+                  id="md-idm-ah"
+                  viewBox="0 0 10 10"
+                  refX="8.5"
+                  refY="5"
+                  markerWidth="9"
+                  markerHeight="9"
+                  markerUnits="userSpaceOnUse"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M0 0 L10 5 L0 10 Z" class="md-ah" />
+                </marker>
+                <marker
+                  id="md-idm-ah-learn"
+                  viewBox="0 0 10 10"
+                  refX="8.5"
+                  refY="5"
+                  markerWidth="9"
+                  markerHeight="9"
+                  markerUnits="userSpaceOnUse"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M0 0 L10 5 L0 10 Z" class="md-ah-learn" />
+                </marker>
+                <marker
+                  id="md-idm-ah-policy"
+                  viewBox="0 0 10 10"
+                  refX="8.5"
+                  refY="5"
+                  markerWidth="9"
+                  markerHeight="9"
+                  markerUnits="userSpaceOnUse"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M0 0 L10 5 L0 10 Z" class="md-ah-policy" />
+                </marker>
+                <marker
+                  id="md-idm-ah-short"
+                  viewBox="0 0 10 10"
+                  refX="8.5"
+                  refY="5"
+                  markerWidth="9"
+                  markerHeight="9"
+                  markerUnits="userSpaceOnUse"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M0 0 L10 5 L0 10 Z" class="md-ah-short" />
+                </marker>
+                <marker
+                  id="md-idm-ah-mind"
+                  viewBox="0 0 10 10"
+                  refX="8.5"
+                  refY="5"
+                  markerWidth="9"
+                  markerHeight="9"
+                  markerUnits="userSpaceOnUse"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M0 0 L10 5 L0 10 Z" class="md-ah-mind" />
+                </marker>
+                <marker
+                  id="md-idm-ah-t"
+                  viewBox="0 0 10 10"
+                  refX="8.5"
+                  refY="5"
+                  markerWidth="9"
+                  markerHeight="9"
+                  markerUnits="userSpaceOnUse"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M0 0 L10 5 L0 10 Z" class="md-ah-t" />
+                </marker>
+              </defs>
+              <text x="16" y="19" class="md-k" data-lang="en">
+                1 · EACH FRAME BECOMES ONE TOKEN, THE SAME WAY FOR ALL 64
+              </text>
+              <text x="16" y="19" class="md-k" data-lang="zh" lang="zh-Hans">
+                1 · 每一帧都变成一个 token，64 帧都一样
+              </text>
+              <rect
+                x="8"
+                y="30"
+                width="1024"
+                height="258"
+                rx="14"
+                class="md-group"
+              />
+              <rect
+                x="56"
+                y="46"
+                width="60"
+                height="34"
+                rx="3"
+                class="md-frame"
+              />
+              <path d="M60 70 L74 63 L86 68 L100 59 L112 66" class="md-scene" />
+              <text x="50" y="68" class="md-n" text-anchor="end">t − 2</text>
+              <rect
+                x="56"
+                y="92"
+                width="60"
+                height="34"
+                rx="3"
+                class="md-frame"
+              />
+              <path
+                d="M60 116 L74 109 L86 114 L100 105 L112 112"
+                class="md-scene"
+              />
+              <text x="50" y="114" class="md-n" text-anchor="end">t − 1</text>
+              <rect
+                x="56"
+                y="138"
+                width="60"
+                height="34"
+                rx="3"
+                class="md-frame md-frame-t"
+              />
+              <path
+                d="M60 162 L74 155 L86 160 L100 151 L112 158"
+                class="md-scene"
+              />
+              <text x="50" y="160" class="md-n" text-anchor="end">t</text>
+              <rect
+                x="56"
+                y="184"
+                width="60"
+                height="34"
+                rx="3"
+                class="md-frame"
+              />
+              <path
+                d="M60 208 L74 201 L86 206 L100 197 L112 204"
+                class="md-scene"
+              />
+              <text x="50" y="206" class="md-n" text-anchor="end">t + 1</text>
+              <rect
+                x="56"
+                y="230"
+                width="60"
+                height="34"
+                rx="3"
+                class="md-frame"
+              />
+              <path
+                d="M60 254 L74 247 L86 252 L100 243 L112 250"
+                class="md-scene"
+              />
+              <text x="50" y="252" class="md-n" text-anchor="end">t + 2</text>
+              <path d="M118 63 H124 V239 H118" class="md-bracket" />
+              <path
+                d="M124 112 H136"
+                class="md-wire"
+                marker-end="url(#md-idm-ah)"
+              />
+              <path
+                d="M124 240 H136"
+                class="md-wire"
+                marker-end="url(#md-idm-ah)"
+              />
+              <g class="md-node">
+                <rect
+                  x="140"
+                  y="44"
+                  width="236"
+                  height="150"
+                  rx="10"
+                  class="md-box md-learn"
+                />
+                <text x="154" y="67" class="md-h" data-lang="en">
+                  Stem: 3D convolution
+                </text>
+                <text x="154" y="67" class="md-h" data-lang="zh" lang="zh-Hans">
+                  第一层：3D 卷积
+                </text>
+                <text x="154" y="87" class="md-t" data-lang="en">
+                  ResNet-18&#x27;s first layer, stretched
+                </text>
+                <text x="154" y="104" class="md-t" data-lang="en">
+                  over 5 frames: it reads their
+                </text>
+                <text x="154" y="121" class="md-t" data-lang="en">
+                  colour and the change since
+                </text>
+                <text x="154" y="138" class="md-t" data-lang="en">
+                  the frame before
+                </text>
+                <text x="154" y="87" class="md-t" data-lang="zh" lang="zh-Hans">
+                  ResNet-18 的第一层，展开到
+                </text>
+                <text
+                  x="154"
+                  y="104"
+                  class="md-t"
+                  data-lang="zh"
+                  lang="zh-Hans"
+                >
+                  5 帧上：读它们的颜色，
+                </text>
+                <text
+                  x="154"
+                  y="121"
+                  class="md-t"
+                  data-lang="zh"
+                  lang="zh-Hans"
+                >
+                  和每一帧与上一帧之差
+                </text>
+                <text x="154" y="157" class="md-n">
+                  5 × 7 × 7 → 64 × 180 × 320
+                </text>
+              </g>
+              <path
+                d="M376 112 H394"
+                class="md-wire"
+                marker-end="url(#md-idm-ah)"
+              />
+              <g class="md-node">
+                <rect
+                  x="398"
+                  y="44"
+                  width="318"
+                  height="150"
+                  rx="10"
+                  class="md-box md-learn"
+                />
+                <text x="412" y="67" class="md-h" data-lang="en">
+                  ResNet-18, stages 1 to 4
+                </text>
+                <text x="412" y="67" class="md-h" data-lang="zh" lang="zh-Hans">
+                  ResNet-18，第 1 到 4 段
+                </text>
+                <rect
+                  x="412"
+                  y="80"
+                  width="68"
+                  height="24"
+                  rx="5"
+                  class="md-tile md-frozen"
+                />
+                <text x="446" y="97" class="md-tile-n" text-anchor="middle">
+                  1
+                </text>
+                <text x="446" y="121" class="md-n md-n-s" text-anchor="middle">
+                  64×90×160
+                </text>
+                <rect
+                  x="486"
+                  y="80"
+                  width="68"
+                  height="24"
+                  rx="5"
+                  class="md-tile md-frozen"
+                />
+                <text x="520" y="97" class="md-tile-n" text-anchor="middle">
+                  2
+                </text>
+                <text x="520" y="121" class="md-n md-n-s" text-anchor="middle">
+                  128×45×80
+                </text>
+                <rect
+                  x="560"
+                  y="80"
+                  width="68"
+                  height="24"
+                  rx="5"
+                  class="md-tile md-trained"
+                />
+                <text x="594" y="97" class="md-tile-n" text-anchor="middle">
+                  3
+                </text>
+                <text x="594" y="121" class="md-n md-n-s" text-anchor="middle">
+                  256×23×40
+                </text>
+                <rect
+                  x="634"
+                  y="80"
+                  width="68"
+                  height="24"
+                  rx="5"
+                  class="md-tile md-trained"
+                />
+                <text x="668" y="97" class="md-tile-n" text-anchor="middle">
+                  4
+                </text>
+                <text x="668" y="121" class="md-n md-n-s" text-anchor="middle">
+                  512×12×20
+                </text>
+                <text x="412" y="146" class="md-t" data-lang="en">
+                  from ImageNet&#x27;s weights; stages 1 and 2
+                </text>
+                <text x="412" y="163" class="md-t" data-lang="en">
+                  frozen (dashed), batch norms on its statistics
+                </text>
+                <text
+                  x="412"
+                  y="146"
+                  class="md-t"
+                  data-lang="zh"
+                  lang="zh-Hans"
+                >
+                  从 ImageNet 的权重起步；第 1、2 段冻结
+                </text>
+                <text
+                  x="412"
+                  y="163"
+                  class="md-t"
+                  data-lang="zh"
+                  lang="zh-Hans"
+                >
+                  （虚线），批归一化沿用它的统计量
+                </text>
+              </g>
+              <path
+                d="M716 112 H734"
+                class="md-wire"
+                marker-end="url(#md-idm-ah)"
+              />
+              <g class="md-node">
+                <rect
+                  x="738"
+                  y="44"
+                  width="196"
+                  height="150"
+                  rx="10"
+                  class="md-box md-learn"
+                />
+                <text x="752" y="67" class="md-h" data-lang="en">
+                  A 3 × 5 grid
+                </text>
+                <text x="752" y="67" class="md-h" data-lang="zh" lang="zh-Hans">
+                  3 × 5 网格
+                </text>
+                <rect
+                  x="752"
+                  y="80"
+                  width="15"
+                  height="11"
+                  rx="1.5"
+                  class="md-cell"
+                />
+                <rect
+                  x="769"
+                  y="80"
+                  width="15"
+                  height="11"
+                  rx="1.5"
+                  class="md-cell"
+                />
+                <rect
+                  x="786"
+                  y="80"
+                  width="15"
+                  height="11"
+                  rx="1.5"
+                  class="md-cell"
+                />
+                <rect
+                  x="803"
+                  y="80"
+                  width="15"
+                  height="11"
+                  rx="1.5"
+                  class="md-cell"
+                />
+                <rect
+                  x="820"
+                  y="80"
+                  width="15"
+                  height="11"
+                  rx="1.5"
+                  class="md-cell"
+                />
+                <rect
+                  x="752"
+                  y="93"
+                  width="15"
+                  height="11"
+                  rx="1.5"
+                  class="md-cell"
+                />
+                <rect
+                  x="769"
+                  y="93"
+                  width="15"
+                  height="11"
+                  rx="1.5"
+                  class="md-cell"
+                />
+                <rect
+                  x="786"
+                  y="93"
+                  width="15"
+                  height="11"
+                  rx="1.5"
+                  class="md-cell"
+                />
+                <rect
+                  x="803"
+                  y="93"
+                  width="15"
+                  height="11"
+                  rx="1.5"
+                  class="md-cell"
+                />
+                <rect
+                  x="820"
+                  y="93"
+                  width="15"
+                  height="11"
+                  rx="1.5"
+                  class="md-cell"
+                />
+                <rect
+                  x="752"
+                  y="106"
+                  width="15"
+                  height="11"
+                  rx="1.5"
+                  class="md-cell"
+                />
+                <rect
+                  x="769"
+                  y="106"
+                  width="15"
+                  height="11"
+                  rx="1.5"
+                  class="md-cell"
+                />
+                <rect
+                  x="786"
+                  y="106"
+                  width="15"
+                  height="11"
+                  rx="1.5"
+                  class="md-cell"
+                />
+                <rect
+                  x="803"
+                  y="106"
+                  width="15"
+                  height="11"
+                  rx="1.5"
+                  class="md-cell"
+                />
+                <rect
+                  x="820"
+                  y="106"
+                  width="15"
+                  height="11"
+                  rx="1.5"
+                  class="md-cell"
+                />
+                <text x="752" y="146" class="md-t" data-lang="en">
+                  12 × 20 averaged into 15
+                </text>
+                <text x="752" y="163" class="md-t" data-lang="en">
+                  cells of 64 channels: 960
+                </text>
+                <text
+                  x="752"
+                  y="146"
+                  class="md-t"
+                  data-lang="zh"
+                  lang="zh-Hans"
+                >
+                  12 × 20 平均成 15 格，
+                </text>
+                <text
+                  x="752"
+                  y="163"
+                  class="md-t"
+                  data-lang="zh"
+                  lang="zh-Hans"
+                >
+                  每格 64 通道：960 个数
+                </text>
+                <text x="752" y="184" class="md-n">→ linear → 512</text>
+              </g>
+              <path
+                d="M934 112 H952"
+                class="md-wire"
+                marker-end="url(#md-idm-ah)"
+              />
+              <circle cx="966" cy="112" r="12" class="md-plus" />
+              <text x="966" y="118" class="md-plus-t" text-anchor="middle">
+                +
+              </text>
+              <path
+                d="M978 112 H990"
+                class="md-wire"
+                marker-end="url(#md-idm-ah)"
+              />
+              <text
+                x="1008"
+                y="78"
+                class="md-e"
+                text-anchor="middle"
+                data-lang="en"
+              >
+                token
+              </text>
+              <text
+                x="1008"
+                y="78"
+                class="md-e"
+                text-anchor="middle"
+                data-lang="zh"
+                lang="zh-Hans"
+              >
+                token
+              </text>
+              <rect
+                x="994"
+                y="86"
+                width="28"
+                height="52"
+                rx="4"
+                class="md-token md-token-t"
+              />
+              <text x="1008" y="156" class="md-n" text-anchor="middle">
+                512
+              </text>
+              <g class="md-node">
+                <rect
+                  x="140"
+                  y="206"
+                  width="576"
+                  height="70"
+                  rx="10"
+                  class="md-box md-fixed"
+                />
+                <text x="154" y="228" class="md-h" data-lang="en">
+                  Cell motion: no weights
+                </text>
+                <text
+                  x="154"
+                  y="228"
+                  class="md-h"
+                  data-lang="zh"
+                  lang="zh-Hans"
+                >
+                  格子位移：没有参数
+                </text>
+                <text x="154" y="248" class="md-t" data-lang="en">
+                  the picture&#x27;s shift since the frame before, in each cell
+                  of a 4 × 4 grid,
+                </text>
+                <text x="154" y="265" class="md-t" data-lang="en">
+                  by phase correlation, sub-pixel, clipped at 20 px → 32 numbers
+                </text>
+                <text
+                  x="154"
+                  y="248"
+                  class="md-t"
+                  data-lang="zh"
+                  lang="zh-Hans"
+                >
+                  画面相对上一帧的位移，4 × 4 网格每格一个，
+                </text>
+                <text
+                  x="154"
+                  y="265"
+                  class="md-t"
+                  data-lang="zh"
+                  lang="zh-Hans"
+                >
+                  用相位相关算，亚像素，最多 20 像素 → 32 个数
+                </text>
+              </g>
+              <path
+                d="M716 240 H734"
+                class="md-wire"
+                marker-end="url(#md-idm-ah)"
+              />
+              <g class="md-node">
+                <rect
+                  x="738"
+                  y="206"
+                  width="196"
+                  height="70"
+                  rx="10"
+                  class="md-box md-learn"
+                />
+                <text x="752" y="233" class="md-h" data-lang="en">MLP</text>
+                <text
+                  x="752"
+                  y="233"
+                  class="md-h"
+                  data-lang="zh"
+                  lang="zh-Hans"
+                >
+                  MLP
+                </text>
+              </g>
+              <text x="752" y="254" class="md-n">32 → 512 → 512</text>
+              <path
+                d="M934 240 H966 V128"
+                class="md-wire"
+                marker-end="url(#md-idm-ah)"
+              />
+              <text x="16" y="322" class="md-k" data-lang="en">
+                2 · THE WINDOW, READ BOTH WAYS
+              </text>
+              <text x="16" y="322" class="md-k" data-lang="zh" lang="zh-Hans">
+                2 · 整个窗口，前后一起读
+              </text>
+              <text
+                x="1024"
+                y="322"
+                class="md-e"
+                text-anchor="end"
+                data-lang="en"
+              >
+                64 tokens, one per frame, each with a learned position added
+              </text>
+              <text
+                x="1024"
+                y="322"
+                class="md-e"
+                text-anchor="end"
+                data-lang="zh"
+                lang="zh-Hans"
+              >
+                64 个 token，每帧一个，各加上一个学出来的位置
+              </text>
+              <rect
+                x="16.0"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="31.8"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="47.5"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="63.2"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="79.0"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="94.8"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="110.5"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="126.2"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="142.0"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="157.8"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="173.5"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="189.2"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="205.0"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="220.8"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="236.5"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="252.2"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="268.0"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="283.8"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="299.5"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="315.2"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="331.0"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="346.8"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="362.5"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="378.2"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="394.0"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="409.8"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="425.5"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="441.2"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="457.0"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="472.8"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="488.5"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="504.2"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="520.0"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="535.8"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="551.5"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="567.2"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="583.0"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="598.8"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="614.5"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="630.2"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="646.0"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token md-token-t"
+              />
+              <rect
+                x="661.8"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="677.5"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="693.2"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="709.0"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="724.8"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="740.5"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="756.2"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="772.0"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="787.8"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="803.5"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="819.2"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="835.0"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="850.8"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="866.5"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="882.2"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="898.0"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="913.8"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="929.5"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="945.2"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="961.0"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="976.8"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="992.5"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <rect
+                x="1008.2"
+                y="332"
+                width="13.2"
+                height="20"
+                rx="2"
+                class="md-token"
+              />
+              <path
+                d="M1008 166 V304 H652.6 V330"
+                class="md-wire md-wire-t"
+                marker-end="url(#md-idm-ah-t)"
+              />
+              <text x="19" y="368" class="md-n" text-anchor="middle">1</text>
+              <text x="652.625" y="346.5" class="md-in" text-anchor="middle">
+                t
+              </text>
+              <text x="1016" y="368" class="md-n" text-anchor="middle">64</text>
+              <rect
+                x="8"
+                y="376"
+                width="1024"
+                height="106"
+                rx="12"
+                class="md-box md-learn"
+              />
+              <path d="M652.6 354 Q463.6 494.0 274.6 354" class="md-attn" />
+              <path d="M652.6 354 Q542.4 453.2 432.1 354" class="md-attn" />
+              <path d="M652.6 354 Q597.5 419.6 542.4 354" class="md-attn" />
+              <path d="M652.6 354 Q629.0 400.4 605.4 354" class="md-attn" />
+              <path d="M652.6 354 Q676.2 400.4 699.9 354" class="md-attn" />
+              <path d="M652.6 354 Q707.8 419.6 762.9 354" class="md-attn" />
+              <path d="M652.6 354 Q755.0 448.4 857.4 354" class="md-attn" />
+              <path d="M652.6 354 Q802.2 477.2 951.9 354" class="md-attn" />
+              <g class="md-node">
+                <rect
+                  x="8"
+                  y="376"
+                  width="1024"
+                  height="106"
+                  rx="12"
+                  class="md-hit"
+                />
+                <text x="24" y="402" class="md-h" data-lang="en">
+                  Transformer, 4 layers
+                </text>
+                <text x="24" y="402" class="md-h" data-lang="zh" lang="zh-Hans">
+                  Transformer，4 层
+                </text>
+                <text x="24" y="423" class="md-t" data-lang="en">
+                  width 512, 8 heads, MLP 2048; no mask:
+                </text>
+                <text x="24" y="440" class="md-t" data-lang="en">
+                  each frame reads all 64, the frames
+                </text>
+                <text x="24" y="457" class="md-t" data-lang="en">
+                  after it too
+                </text>
+                <text x="24" y="423" class="md-t" data-lang="zh" lang="zh-Hans">
+                  宽 512，8 个头，MLP 2048；不加掩码：
+                </text>
+                <text x="24" y="440" class="md-t" data-lang="zh" lang="zh-Hans">
+                  每一帧都读全部 64 帧，
+                </text>
+                <text x="24" y="457" class="md-t" data-lang="zh" lang="zh-Hans">
+                  也读它之后的帧
+                </text>
+                <text
+                  x="1016"
+                  y="470"
+                  class="md-e"
+                  text-anchor="end"
+                  data-lang="en"
+                >
+                  a press shows on screen 6 to 12 frames later
+                </text>
+                <text
+                  x="1016"
+                  y="470"
+                  class="md-e"
+                  text-anchor="end"
+                  data-lang="zh"
+                  lang="zh-Hans"
+                >
+                  一次按键要过 6 到 12 帧才在画面上显出来
+                </text>
+              </g>
+              <text x="144" y="504" class="md-e" data-lang="en">
+                heads, at every frame
+              </text>
+              <text x="144" y="504" class="md-e" data-lang="zh" lang="zh-Hans">
+                输出头，每一帧都有
+              </text>
+              <path
+                d="M130.8 482 V516"
+                class="md-wire md-wire-learn"
+                marker-end="url(#md-idm-ah-learn)"
+              />
+              <g class="md-node">
+                <rect
+                  x="8.0"
+                  y="520"
+                  width="245.5"
+                  height="62"
+                  rx="10"
+                  class="md-box md-learn"
+                />
+                <text x="22.0" y="544" class="md-h" data-lang="en">
+                  22 buttons
+                </text>
+                <text
+                  x="22.0"
+                  y="544"
+                  class="md-h"
+                  data-lang="zh"
+                  lang="zh-Hans"
+                >
+                  22 个按键
+                </text>
+                <text x="22.0" y="564" class="md-t" data-lang="en">
+                  on or off: a chance for each
+                </text>
+                <text
+                  x="22.0"
+                  y="564"
+                  class="md-t"
+                  data-lang="zh"
+                  lang="zh-Hans"
+                >
+                  按着与否，每个各有一个概率
+                </text>
+              </g>
+              <path
+                d="M390.2 482 V516"
+                class="md-wire md-wire-learn"
+                marker-end="url(#md-idm-ah-learn)"
+              />
+              <g class="md-node">
+                <rect
+                  x="267.5"
+                  y="520"
+                  width="245.5"
+                  height="62"
+                  rx="10"
+                  class="md-box md-learn"
+                />
+                <text x="281.5" y="544" class="md-h" data-lang="en">
+                  4 stick axes
+                </text>
+                <text
+                  x="281.5"
+                  y="544"
+                  class="md-h"
+                  data-lang="zh"
+                  lang="zh-Hans"
+                >
+                  4 个摇杆轴
+                </text>
+                <text x="281.5" y="564" class="md-t" data-lang="en">
+                  11 bins each
+                </text>
+                <text
+                  x="281.5"
+                  y="564"
+                  class="md-t"
+                  data-lang="zh"
+                  lang="zh-Hans"
+                >
+                  每个 11 个分箱
+                </text>
+              </g>
+              <path
+                d="M649.8 482 V516"
+                class="md-wire md-wire-learn"
+                marker-end="url(#md-idm-ah-learn)"
+              />
+              <g class="md-node">
+                <rect
+                  x="527.0"
+                  y="520"
+                  width="245.5"
+                  height="62"
+                  rx="10"
+                  class="md-box md-learn"
+                />
+                <text x="541.0" y="544" class="md-h" data-lang="en">
+                  3 gyro axes
+                </text>
+                <text
+                  x="541.0"
+                  y="544"
+                  class="md-h"
+                  data-lang="zh"
+                  lang="zh-Hans"
+                >
+                  3 个陀螺仪轴
+                </text>
+                <text x="541.0" y="564" class="md-t" data-lang="en">
+                  21 bins each; roll is not trained
+                </text>
+                <text
+                  x="541.0"
+                  y="564"
+                  class="md-t"
+                  data-lang="zh"
+                  lang="zh-Hans"
+                >
+                  每个 21 个分箱；横滚不训练
+                </text>
+              </g>
+              <path
+                d="M909.2 482 V516"
+                class="md-wire md-wire-learn"
+                marker-end="url(#md-idm-ah-learn)"
+              />
+              <g class="md-node">
+                <rect
+                  x="786.5"
+                  y="520"
+                  width="245.5"
+                  height="62"
+                  rx="10"
+                  class="md-box md-learn"
+                />
+                <text x="800.5" y="544" class="md-h" data-lang="en">
+                  2 camera-turn axes
+                </text>
+                <text
+                  x="800.5"
+                  y="544"
+                  class="md-h"
+                  data-lang="zh"
+                  lang="zh-Hans"
+                >
+                  2 个镜头转动轴
+                </text>
+                <text x="800.5" y="564" class="md-t" data-lang="en">
+                  21 bins: sideways, up and down
+                </text>
+                <text
+                  x="800.5"
+                  y="564"
+                  class="md-t"
+                  data-lang="zh"
+                  lang="zh-Hans"
+                >
+                  每个 21 个分箱：左右、上下
+                </text>
+              </g>
+              <text x="16" y="606" class="md-e" data-lang="en">
+                Bins are narrow near rest and wide at the ends (mu-law):
+                classes, not one number, so a model torn between left and right
+                can say so.
+              </text>
+              <text x="16" y="606" class="md-e" data-lang="zh" lang="zh-Hans">
+                分箱在静止附近细、两端宽（mu-law）：是分类而不是一个数，模型在左右之间拿不准时，就能说出来。
+              </text>
+              <text x="16" y="644" class="md-k" data-lang="en">
+                3 · A WHOLE VIDEO, WINDOW BY WINDOW
+              </text>
+              <text x="16" y="644" class="md-k" data-lang="zh" lang="zh-Hans">
+                3 · 整段视频，一个窗口接一个窗口
+              </text>
+              <path d="M24 736 L120 682 L216 736" class="md-win md-win-0" />
+              <path d="M120 736 L216 682 L312 736" class="md-win md-win-1" />
+              <path d="M216 736 L312 682 L408 736" class="md-win md-win-0" />
+              <path d="M312 736 L408 682 L504 736" class="md-win md-win-1" />
+              <path d="M16 736 H508" class="md-axis" />
+              <path
+                d="M24 744 V750 M24 747 H216 M216 744 V750"
+                class="md-dim"
+              />
+              <text
+                x="120"
+                y="763"
+                class="md-n"
+                text-anchor="middle"
+                data-lang="en"
+              >
+                a window: 64 frames
+              </text>
+              <text
+                x="120"
+                y="763"
+                class="md-n"
+                text-anchor="middle"
+                data-lang="zh"
+                lang="zh-Hans"
+              >
+                一个窗口：64 帧
+              </text>
+              <path
+                d="M120 676 V670 M120 673 H216 M216 676 V670"
+                class="md-dim"
+              />
+              <text
+                x="168"
+                y="666"
+                class="md-n"
+                text-anchor="middle"
+                data-lang="en"
+              >
+                every 32
+              </text>
+              <text
+                x="168"
+                y="666"
+                class="md-n"
+                text-anchor="middle"
+                data-lang="zh"
+                lang="zh-Hans"
+              >
+                每隔 32 帧
+              </text>
+              <text x="548" y="674" class="md-t" data-lang="en">
+                Each frame&#x27;s chances are averaged over the windows that
+                hold it,
+              </text>
+              <text x="548" y="693" class="md-t" data-lang="en">
+                weighted 1 at a window&#x27;s centre and nearly 0 at its edges.
+              </text>
+              <text x="548" y="712" class="md-t" data-lang="en">
+                Buttons: pressed above a threshold tuned for each (0.1 to 0.8).
+              </text>
+              <text x="548" y="731" class="md-t" data-lang="en">
+                Sticks: the likeliest bin. Gyro and camera turn: the expected
+                value.
+              </text>
+              <text x="548" y="674" class="md-t" data-lang="zh" lang="zh-Hans">
+                每一帧的概率，在包含它的几个窗口之间取平均，
+              </text>
+              <text x="548" y="693" class="md-t" data-lang="zh" lang="zh-Hans">
+                窗口正中权重为 1，两端接近 0。
+              </text>
+              <text x="548" y="712" class="md-t" data-lang="zh" lang="zh-Hans">
+                按键：超过为它调好的阈值（0.1 到 0.8）就算按下。
+              </text>
+              <text x="548" y="731" class="md-t" data-lang="zh" lang="zh-Hans">
+                摇杆：取最可能的分箱。陀螺仪和镜头转动：取期望值。
+              </text>
+              <text
+                x="1024"
+                y="760"
+                class="md-e md-strong"
+                text-anchor="end"
+                data-lang="en"
+              >
+                24.8 million parameters: frame encoder 11.8 M, transformer 12.6
+                M, the rest 0.4 M
+              </text>
+              <text
+                x="1024"
+                y="760"
+                class="md-e md-strong"
+                text-anchor="end"
+                data-lang="zh"
+                lang="zh-Hans"
+              >
+                共 2,480 万个参数：帧编码器 1,180 万，Transformer 1,260 万，其余
+                40 万
+              </text>
+            </svg>
+          </div>
+          <figcaption>
+            <span data-lang="en"
+              ><b>The IDM as it was released: v4, on v2's design.</b> Each frame
+              becomes one token (top), the transformer reads the 64 tokens both
+              ways (middle), and a video is read window by window (bottom),
+              which the next picture plays out. Green parts were trained; the
+              dashed ones have no weights of their own or stayed as ImageNet
+              left them. 24.8 million parameters, counted in the released
+              weights; the sizes are the constants at the top of AgentZero's
+              <code>model.py</code> and <code>actions.py</code>.</span
+            ><span data-lang="zh" lang="zh-Hans"
+              ><b>最终发布的 IDM：v4，用的是 v2 的设计。</b>每一帧变成一个
+              token（上），Transformer 前后一起读这 64 个
+              token（中），整段视频一个窗口接一个窗口地读（下），下一张图演示的就是这一步。绿色的部分是训练出来的；虚线的部分要么没有自己的参数，要么保持
+              ImageNet 训练好的样子。2,480
+              万个参数，是从发布的权重里数出来的；各处的尺寸，就是 AgentZero 的
+              <code>model.py</code> 和
+              <code>actions.py</code> 开头那些常量。</span
+            >
+          </figcaption>
+        </figure>
         <figure class="scene wide" data-scene="window">
           <div class="screen">
             <video
@@ -9124,6 +10661,455 @@ LEAD_FRAMES = lead_frames()
             5
             秒），最后变成一行动作，和回放端口收的是同一种。每一个决定都连同它选了什么、放弃了什么一起记进日志，留下来的任何一局都能拿任何一个版本重放。
           </p>
+        </div>
+
+        <figure class="wide md-figure" id="fig-bot-loop">
+          <div class="chart-scroll md-scroll">
+            <svg
+              class="md"
+              viewBox="0 0 1040 592"
+              style="min-width: 840px"
+              role="img"
+              aria-labelledby="md-bot-title"
+            >
+              <title id="md-bot-title">
+                Coach Grizz&#x27;s decision loop, one pass each time the game
+                presents a frame: the game&#x27;s state row, the world, the
+                danger forecast, the plan (a beam search over the next
+                minute&#x27;s kills, lures, fetches and banks), the
+                tactics&#x27; proposals, the brain&#x27;s choice by layer, the
+                forward check that plays every candidate move five seconds on in
+                the mind, and the controller&#x27;s action line, which goes back
+                to the game.
+              </title>
+              <defs>
+                <marker
+                  id="md-bot-ah"
+                  viewBox="0 0 10 10"
+                  refX="8.5"
+                  refY="5"
+                  markerWidth="9"
+                  markerHeight="9"
+                  markerUnits="userSpaceOnUse"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M0 0 L10 5 L0 10 Z" class="md-ah" />
+                </marker>
+                <marker
+                  id="md-bot-ah-learn"
+                  viewBox="0 0 10 10"
+                  refX="8.5"
+                  refY="5"
+                  markerWidth="9"
+                  markerHeight="9"
+                  markerUnits="userSpaceOnUse"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M0 0 L10 5 L0 10 Z" class="md-ah-learn" />
+                </marker>
+                <marker
+                  id="md-bot-ah-policy"
+                  viewBox="0 0 10 10"
+                  refX="8.5"
+                  refY="5"
+                  markerWidth="9"
+                  markerHeight="9"
+                  markerUnits="userSpaceOnUse"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M0 0 L10 5 L0 10 Z" class="md-ah-policy" />
+                </marker>
+                <marker
+                  id="md-bot-ah-short"
+                  viewBox="0 0 10 10"
+                  refX="8.5"
+                  refY="5"
+                  markerWidth="9"
+                  markerHeight="9"
+                  markerUnits="userSpaceOnUse"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M0 0 L10 5 L0 10 Z" class="md-ah-short" />
+                </marker>
+                <marker
+                  id="md-bot-ah-mind"
+                  viewBox="0 0 10 10"
+                  refX="8.5"
+                  refY="5"
+                  markerWidth="9"
+                  markerHeight="9"
+                  markerUnits="userSpaceOnUse"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M0 0 L10 5 L0 10 Z" class="md-ah-mind" />
+                </marker>
+                <marker
+                  id="md-bot-ah-t"
+                  viewBox="0 0 10 10"
+                  refX="8.5"
+                  refY="5"
+                  markerWidth="9"
+                  markerHeight="9"
+                  markerUnits="userSpaceOnUse"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M0 0 L10 5 L0 10 Z" class="md-ah-t" />
+                </marker>
+              </defs>
+              <text x="16" y="19" class="md-k" data-lang="en">
+                COACH GRIZZ: ONE PASS EACH TIME THE GAME PRESENTS A FRAME, ABOUT
+                60 A SECOND
+              </text>
+              <text x="16" y="19" class="md-k" data-lang="zh" lang="zh-Hans">
+                熊教练：游戏每出一帧画面就走一遍，每秒约 60 次
+              </text>
+              <g class="md-node">
+                <rect
+                  x="56"
+                  y="34"
+                  width="200"
+                  height="52"
+                  rx="9"
+                  class="md-box"
+                />
+                <text x="70" y="57" class="md-h" data-lang="en">
+                  Game state
+                </text>
+                <text x="70" y="57" class="md-h" data-lang="zh" lang="zh-Hans">
+                  游戏状态
+                </text>
+                <text x="70" y="76" class="md-e" data-lang="en">
+                  a row a present
+                </text>
+                <text x="70" y="76" class="md-e" data-lang="zh" lang="zh-Hans">
+                  每帧一行
+                </text>
+              </g>
+              <text x="274" y="65" class="md-t" data-lang="en">
+                the player, every Salmonid, the eggs, the attacks in flight
+              </text>
+              <text x="274" y="65" class="md-t" data-lang="zh" lang="zh-Hans">
+                玩家、每条鲑鱼、蛋、正在飞的攻击
+              </text>
+              <path
+                d="M156 86 V98"
+                class="md-wire"
+                marker-end="url(#md-bot-ah)"
+              />
+              <g class="md-node">
+                <rect
+                  x="56"
+                  y="100"
+                  width="200"
+                  height="52"
+                  rx="9"
+                  class="md-box"
+                />
+                <text x="70" y="123" class="md-h" data-lang="en">World</text>
+                <text x="70" y="123" class="md-h" data-lang="zh" lang="zh-Hans">
+                  世界
+                </text>
+                <text x="70" y="142" class="md-n">world.rs</text>
+              </g>
+              <text x="274" y="131" class="md-t" data-lang="en">
+                what is where, as the bot thinks of it: tracked Salmonids with
+                their speeds, eggs, attacks
+              </text>
+              <text x="274" y="131" class="md-t" data-lang="zh" lang="zh-Hans">
+                bot 眼里什么在哪：跟踪中的鲑鱼和它们的速度、蛋、攻击
+              </text>
+              <path
+                d="M156 152 V164"
+                class="md-wire"
+                marker-end="url(#md-bot-ah)"
+              />
+              <g class="md-node">
+                <rect
+                  x="56"
+                  y="166"
+                  width="200"
+                  height="52"
+                  rx="9"
+                  class="md-box"
+                />
+                <text x="70" y="189" class="md-h" data-lang="en">Danger</text>
+                <text x="70" y="189" class="md-h" data-lang="zh" lang="zh-Hans">
+                  危险
+                </text>
+                <text x="70" y="208" class="md-n">danger.rs</text>
+              </g>
+              <text x="274" y="197" class="md-t" data-lang="en">
+                the forecast: zones with a centre, a radius and a time to hit,
+                and what chases the player
+              </text>
+              <text x="274" y="197" class="md-t" data-lang="zh" lang="zh-Hans">
+                预报：每个危险区都有中心、半径和打到的时间，还有什么在追玩家
+              </text>
+              <path
+                d="M156 218 V230"
+                class="md-wire"
+                marker-end="url(#md-bot-ah)"
+              />
+              <g class="md-node">
+                <rect
+                  x="56"
+                  y="232"
+                  width="200"
+                  height="66"
+                  rx="9"
+                  class="md-box md-mind"
+                />
+                <text x="70" y="260" class="md-h" data-lang="en">The plan</text>
+                <text x="70" y="260" class="md-h" data-lang="zh" lang="zh-Hans">
+                  计划
+                </text>
+                <text x="70" y="279" class="md-n">schedule.rs</text>
+              </g>
+              <text x="274" y="259" class="md-t" data-lang="en">
+                a beam search over the next minute&#x27;s kills, lures, fetches
+                and banks,
+              </text>
+              <text x="274" y="278" class="md-t" data-lang="en">
+                each weighed by the eggs it would bank and the odds of living to
+                it
+              </text>
+              <text x="274" y="259" class="md-t" data-lang="zh" lang="zh-Hans">
+                对接下来一分钟的击杀、引怪、捡蛋、交蛋做束搜索，
+              </text>
+              <text x="274" y="278" class="md-t" data-lang="zh" lang="zh-Hans">
+                按能交的蛋和活到那时的几率来权衡
+              </text>
+              <circle cx="896" cy="265" r="3.5" class="md-dot" />
+              <path d="M896 265 L934 245" class="md-beam" />
+              <circle cx="934" cy="245" r="3" class="md-dot" />
+              <path d="M934 245 L972 238" class="md-beam" />
+              <circle cx="972" cy="238" r="2.6" class="md-dot" />
+              <path d="M934 245 L972 245" class="md-beam-best" />
+              <circle cx="972" cy="245" r="2.6" class="md-dot" />
+              <path d="M934 245 L972 252" class="md-pruned" />
+              <circle cx="972" cy="252" r="2.6" class="md-dot-off" />
+              <path d="M896 265 L934 265" class="md-beam" />
+              <circle cx="934" cy="265" r="3" class="md-dot" />
+              <path d="M934 265 L972 258" class="md-beam" />
+              <circle cx="972" cy="258" r="2.6" class="md-dot" />
+              <path d="M934 265 L972 265" class="md-beam" />
+              <circle cx="972" cy="265" r="2.6" class="md-dot" />
+              <path d="M934 265 L972 272" class="md-pruned" />
+              <circle cx="972" cy="272" r="2.6" class="md-dot-off" />
+              <path d="M896 265 L934 285" class="md-pruned" />
+              <circle cx="934" cy="285" r="3" class="md-dot-off" />
+              <text x="984" y="262" class="md-n" data-lang="en">a minute</text>
+              <text x="984" y="276" class="md-n" data-lang="en">ahead</text>
+              <text x="984" y="262" class="md-n" data-lang="zh" lang="zh-Hans">
+                往后
+              </text>
+              <text x="984" y="276" class="md-n" data-lang="zh" lang="zh-Hans">
+                一分钟
+              </text>
+              <path
+                d="M156 298 V310"
+                class="md-wire"
+                marker-end="url(#md-bot-ah)"
+              />
+              <g class="md-node">
+                <rect
+                  x="56"
+                  y="312"
+                  width="200"
+                  height="52"
+                  rx="9"
+                  class="md-box"
+                />
+                <text x="70" y="335" class="md-h" data-lang="en">Tactics</text>
+                <text x="70" y="335" class="md-h" data-lang="zh" lang="zh-Hans">
+                  战术
+                </text>
+                <text x="70" y="354" class="md-n">tactics.rs</text>
+              </g>
+              <text x="274" y="343" class="md-t" data-lang="en">
+                what each thing asks for: moves for the feet and the gun, the
+                same whatever else is on
+              </text>
+              <text x="274" y="343" class="md-t" data-lang="zh" lang="zh-Hans">
+                每样东西各提各的：给脚和枪的动作，不管别的在做什么都一样
+              </text>
+              <path
+                d="M156 364 V376"
+                class="md-wire"
+                marker-end="url(#md-bot-ah)"
+              />
+              <g class="md-node">
+                <rect
+                  x="56"
+                  y="378"
+                  width="200"
+                  height="52"
+                  rx="9"
+                  class="md-box"
+                />
+                <text x="70" y="401" class="md-h" data-lang="en">Brain</text>
+                <text x="70" y="401" class="md-h" data-lang="zh" lang="zh-Hans">
+                  大脑
+                </text>
+                <text x="70" y="420" class="md-n">brain.rs</text>
+              </g>
+              <text x="274" y="409" class="md-t" data-lang="en">
+                the choice, by layer: the plan&#x27;s next task first among the
+                work; feet, gun and hands apart
+              </text>
+              <text x="274" y="409" class="md-t" data-lang="zh" lang="zh-Hans">
+                按层来选：工作里计划的下一件事排第一；脚、枪、手分开决定
+              </text>
+              <path
+                d="M156 430 V442"
+                class="md-wire"
+                marker-end="url(#md-bot-ah)"
+              />
+              <g class="md-node">
+                <rect
+                  x="56"
+                  y="444"
+                  width="200"
+                  height="66"
+                  rx="9"
+                  class="md-box md-mind"
+                />
+                <text x="70" y="472" class="md-h" data-lang="en">
+                  Forward check
+                </text>
+                <text x="70" y="472" class="md-h" data-lang="zh" lang="zh-Hans">
+                  前瞻检查
+                </text>
+                <text x="70" y="491" class="md-n">rollout.rs</text>
+              </g>
+              <text x="274" y="471" class="md-t" data-lang="en">
+                every candidate move played 5 s on in the mind (45 + 90 + 165
+                frames), then on
+              </text>
+              <text x="274" y="490" class="md-t" data-lang="en">
+                to eggs, shooting or getting away; one sum of eggs, HP and a
+                death picks the best
+              </text>
+              <text x="274" y="471" class="md-t" data-lang="zh" lang="zh-Hans">
+                每个候选动作都在脑子里往后推演 5 秒（45 + 90 + 165
+                帧），再接着去捡蛋、
+              </text>
+              <text x="274" y="490" class="md-t" data-lang="zh" lang="zh-Hans">
+                开枪或撤离；蛋、血量和倒下合成一个分数，挑最好的
+              </text>
+              <path d="M886 449 V505" class="md-tick" />
+              <path d="M922 449 V505" class="md-tick" />
+              <path
+                d="M868 477 L886 472.2 L922 463.8 L988 453"
+                class="md-ray"
+              />
+              <path
+                d="M868 477 L886 474.6 L922 470.4 L988 465"
+                class="md-ray"
+              />
+              <path
+                d="M868 477 L886 477.0 L922 477.0 L988 477"
+                class="md-ray-best"
+              />
+              <path
+                d="M868 477 L886 479.4 L922 483.6 L988 489"
+                class="md-ray"
+              />
+              <path
+                d="M868 477 L886 481.8 L922 490.2 L988 501"
+                class="md-ray-dead"
+              />
+              <path d="M985 496 l8 8 M993 496 l-8 8" class="md-dead" />
+              <circle cx="868" cy="477" r="3.5" class="md-dot" />
+              <text x="1002" y="474" class="md-n" data-lang="en">5 s</text>
+              <text x="1002" y="488" class="md-n" data-lang="en">ahead</text>
+              <text x="1002" y="474" class="md-n" data-lang="zh" lang="zh-Hans">
+                往后
+              </text>
+              <text x="1002" y="488" class="md-n" data-lang="zh" lang="zh-Hans">
+                5 秒
+              </text>
+              <path
+                d="M156 510 V522"
+                class="md-wire"
+                marker-end="url(#md-bot-ah)"
+              />
+              <g class="md-node">
+                <rect
+                  x="56"
+                  y="524"
+                  width="200"
+                  height="52"
+                  rx="9"
+                  class="md-box"
+                />
+                <text x="70" y="547" class="md-h" data-lang="en">
+                  Controller
+                </text>
+                <text x="70" y="547" class="md-h" data-lang="zh" lang="zh-Hans">
+                  手柄
+                </text>
+                <text x="70" y="566" class="md-n">brain::drive</text>
+              </g>
+              <text x="274" y="555" class="md-t" data-lang="en">
+                measured chains (swims, shots, jumps, rolls, the camera law)
+                into one action line
+              </text>
+              <text x="274" y="555" class="md-t" data-lang="zh" lang="zh-Hans">
+                实测出来的动作链（游、射、跳、翻滚、镜头规律），合成一行动作
+              </text>
+              <path
+                d="M56 550 H30 V60 H52"
+                class="md-wire md-wire-back"
+                marker-end="url(#md-bot-ah)"
+              />
+              <text
+                x="22"
+                y="305.0"
+                class="md-e"
+                text-anchor="middle"
+                transform="rotate(-90 22 305.0)"
+                data-lang="en"
+              >
+                to the game; the next present comes back
+              </text>
+              <text
+                x="22"
+                y="305.0"
+                class="md-e"
+                text-anchor="middle"
+                transform="rotate(-90 22 305.0)"
+                data-lang="zh"
+                lang="zh-Hans"
+              >
+                交给游戏；下一帧回到这里
+              </text>
+            </svg>
+          </div>
+          <figcaption>
+            <span data-lang="en"
+              ><b>One pass of Coach Grizz, as the bot stood at the end.</b> Each
+              time the game presents a frame, about 60 times a second, the row
+              goes down this ladder and comes out as one line for the replay
+              port; the next frame's row brings back what it did. Gold marks
+              what is played out in the mind: a minute ahead in the plan, five
+              seconds in the forward check. Under each name is where the step
+              lives in <code>crates/grizzco-bot</code>. The field notes also
+              draw the
+              <a href="notes.html#model-planner">two-level planner</a> of its
+              last days.</span
+            ><span data-lang="zh" lang="zh-Hans"
+              ><b>熊教练走一遍，按它最后的样子。</b>游戏每出一帧画面（每秒约 60
+              次），状态行就顺着这把梯子走一遍，变成发给回放端口的一行动作；下一帧的状态行再把它做了什么带回来。金色的是在脑子里推演的部分：计划往后看一分钟，前瞻检查往后看五秒。每个名字下面，是这一步在
+              <code>crates/grizzco-bot</code> 里的位置。它最后几天的<a
+                href="notes.html#model-planner"
+                >两层规划器</a
+              >，实验手记里也画出来了。</span
+            >
+          </figcaption>
+        </figure>
+
+        <div class="prose">
           <p data-lang="en">
             At 23:27 that night it cleared wave 1 for the first time, on seed 5:
             three eggs, alive 170.6 seconds, dead in wave 2. The next day it was
