@@ -15,16 +15,13 @@
   <a href="https://article.cjr.host/grizzco-lab/">Homepage</a> ·
   <a href="https://article.cjr.host/grizzco-lab/notes.html">Field notes</a> ·
   <a href="https://article.cjr.host/grizzco-lab/story.html">Story</a> ·
-  <a href="https://cjr.host/download/grizzco-lab/idm/">IDM download</a> ·
+  <a href="https://apps.cjr.host/grizzco-lab/download/idm/">IDM download</a> ·
   <a href="doc/manual.md">Manual</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
 <p>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="doc/images/studio-salmon.webp">
-  <img src="doc/images/studio-joy.webp" width="100%" alt="The Studio: a wave of Salmon Run playing live with the controller's sticks, buttons and turns drawn over it, a 3D Pro Controller, the recording clock and the Techniques panel open on Salmon Run's weapons">
-</picture>
+<img src="doc/images/studio-salmon.webp" width="100%" alt="The Studio: a wave of Salmon Run playing live with the controller's sticks, buttons and turns drawn over it, a 3D Pro Controller, the recording clock and the Techniques panel open on Salmon Run's weapons">
 </p>
 
 A Raspberry Pi sits between the Pro Controller and the Switch, so the console
@@ -99,7 +96,7 @@ through two months of approaches and what we measured in each:
 - The IDM reads the controller off the picture: on three jobs it never saw,
   the camera's turn at r 0.84 and swimming at frame F1 0.92. It learned from
   1.49 hours of our own recordings, and it is
-  [free to download](https://cjr.host/download/grizzco-lab/idm/).
+  [free to download](https://apps.cjr.host/grizzco-lab/download/idm/).
 - No policy we trained has learned to play. Imitation of top players' video
   copied the picture's motion instead of deciding, and policies trained by
   reinforcement learning on the real game banked no egg of their own in 2,165
