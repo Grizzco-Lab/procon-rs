@@ -1,4 +1,4 @@
-# Publish doc/ (the setup and dashboard write-up) to GitHub Pages
+# Publish doc/ (the features page, the field notes and the story) to GitHub Pages
 name: Deploy docs to Pages
 
 on:
@@ -23,10 +23,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  # Upload and deploy are two jobs: deploy-pages run right after the upload in the same job
+  # often finds no artifact yet (actions/deploy-pages#451).
+  upload:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -38,6 +37,13 @@ jobs:
         with:
           # Only the docs; the site root is doc/index.html
           path: "doc"
+  deploy:
+    needs: upload
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
