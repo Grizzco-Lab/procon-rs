@@ -8200,8 +8200,9 @@ LEAD_FRAMES = lead_frames()
             within half a second at an AUC of 0.679, no better than the policy's
             own state (0.672). And a Salmon Run detector, stuck at an mAP50 of
             0.097 until a fault in the loss's wiring turned up that had trained
-            the very queries used at inference as background. As D-FINE-X it
-            reached 0.444 and has served the Vision app since 7 October; on
+            the very queries used at inference as background. Trained again as
+            the larger D-FINE-X, on boxes made from masks the player had named,
+            it reached 0.444 and has served the Vision app since 7 October; on
             boxes people made or checked it is precise (0.71) and misses most
             things (recall 0.25).
           </p>
@@ -8212,8 +8213,8 @@ LEAD_FRAMES = lead_frames()
             1,454 局里的 4,345 波。可它最好的特征预报半秒内开枪，AUC 也只有
             0.679，并不比策略自己的状态（0.672）强。另一个是鲑鱼跑目标检测器：mAP50
             一直卡在
-            0.097，直到查出损失函数接错了线，把推理时真正要用的那些查询当成背景来训练。换成
-            D-FINE-X 之后到了 0.444，从 10 月 7
+            0.097，直到查出损失函数接错了线，把推理时真正要用的那些查询当成背景来训练。后来换成更大的
+            D-FINE-X，用玩家命名过的蒙版生成的框来训练，到了 0.444，从 10 月 7
             日起一直给视觉应用提供检测；在人画过或核对过的框上，它很准（精确率
             0.71），可大部分东西都漏掉了（召回率 0.25）。
           </p>
