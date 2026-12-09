@@ -2083,6 +2083,48 @@ h3,
   stroke-width: 1.4;
 }
 
+.md .md-chip {
+  stroke-width: 1.3;
+}
+.md .md-chip-new {
+  fill: color-mix(in srgb, var(--c2) 14%, var(--card));
+  stroke: var(--c2);
+}
+.md .md-chip-old {
+  fill: var(--card);
+  stroke: var(--rule-strong);
+}
+.md .md-chip-gone {
+  fill: none;
+  stroke: var(--axis);
+  stroke-dasharray: 3 3;
+}
+.md .md-chip-t {
+  font-size: 11.5px;
+}
+.md .md-chip-t-new {
+  font-weight: 650;
+  fill: var(--ink);
+}
+.md .md-chip-t-gone {
+  fill: var(--muted);
+}
+.md .md-strike {
+  stroke: var(--no);
+  stroke-width: 1.5;
+}
+.md .md-result {
+  font-weight: 650;
+}
+.md .md-t-s {
+  font-size: 12.5px;
+}
+.md .md-wire-thin {
+  stroke-width: 1.5;
+}
+.md .md-n:lang(zh-Hans) {
+  font-family: var(--font-ui);
+}
 /* The field notes' models section: a drawing per model, each under what it
    is and why it matters. */
 section.models {

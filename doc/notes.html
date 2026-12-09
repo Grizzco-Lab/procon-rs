@@ -3218,6 +3218,2395 @@
                 >
               </figcaption>
             </figure>
+            <h4 id="model-lineage">
+              <span data-lang="en"
+                >Before ev13, and after: the policies' family tree</span
+              ><span data-lang="zh" lang="zh-Hans"
+                >ev13 之前和之后：策略的家谱</span
+              >
+            </h4>
+            <p class="model-lede" data-lang="en">
+              ev13 was the last of a line. From 27 September each generation
+              kept most of the one before and changed a part of it; none of them
+              played, and neither did the reinforcement-learning actors that
+              started from ev13 in November.
+            </p>
+            <p class="model-lede" data-lang="zh" lang="zh-Hans">
+              ev13 是一条线上的最后一个。从 9 月 27
+              日起，每一代都留下上一代的大部分，只改其中一部分；没有一个会打，11
+              月从 ev13 出发的强化学习 actor 也一样。
+            </p>
+            <figure>
+              <div class="chart-scroll md-scroll">
+                <svg
+                  class="md"
+                  viewBox="0 0 1040 944"
+                  style="min-width: 860px"
+                  role="img"
+                  aria-labelledby="md-tree-title"
+                >
+                  <title id="md-tree-title">
+                    The policies&#x27; family tree, from the frame policies of
+                    27 September to the RL actors of 7 November: what each
+                    generation added, kept or took out, its parameters, and how
+                    it did when it played; beside it, the foresee experiment,
+                    the state encoder and the detector.
+                  </title>
+                  <defs>
+                    <marker
+                      id="md-tree-ah"
+                      viewBox="0 0 10 10"
+                      refX="8.5"
+                      refY="5"
+                      markerWidth="9"
+                      markerHeight="9"
+                      markerUnits="userSpaceOnUse"
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M0 0 L10 5 L0 10 Z" class="md-ah" />
+                    </marker>
+                    <marker
+                      id="md-tree-ah-learn"
+                      viewBox="0 0 10 10"
+                      refX="8.5"
+                      refY="5"
+                      markerWidth="9"
+                      markerHeight="9"
+                      markerUnits="userSpaceOnUse"
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M0 0 L10 5 L0 10 Z" class="md-ah-learn" />
+                    </marker>
+                    <marker
+                      id="md-tree-ah-policy"
+                      viewBox="0 0 10 10"
+                      refX="8.5"
+                      refY="5"
+                      markerWidth="9"
+                      markerHeight="9"
+                      markerUnits="userSpaceOnUse"
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M0 0 L10 5 L0 10 Z" class="md-ah-policy" />
+                    </marker>
+                    <marker
+                      id="md-tree-ah-short"
+                      viewBox="0 0 10 10"
+                      refX="8.5"
+                      refY="5"
+                      markerWidth="9"
+                      markerHeight="9"
+                      markerUnits="userSpaceOnUse"
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M0 0 L10 5 L0 10 Z" class="md-ah-short" />
+                    </marker>
+                    <marker
+                      id="md-tree-ah-mind"
+                      viewBox="0 0 10 10"
+                      refX="8.5"
+                      refY="5"
+                      markerWidth="9"
+                      markerHeight="9"
+                      markerUnits="userSpaceOnUse"
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M0 0 L10 5 L0 10 Z" class="md-ah-mind" />
+                    </marker>
+                    <marker
+                      id="md-tree-ah-t"
+                      viewBox="0 0 10 10"
+                      refX="8.5"
+                      refY="5"
+                      markerWidth="9"
+                      markerHeight="9"
+                      markerUnits="userSpaceOnUse"
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M0 0 L10 5 L0 10 Z" class="md-ah-t" />
+                    </marker>
+                  </defs>
+                  <text x="16" y="19" class="md-k" data-lang="en">
+                    THE POLICIES&#x27; FAMILY TREE: WHAT EACH GENERATION
+                    CHANGED, AND HOW IT DID LIVE
+                  </text>
+                  <text
+                    x="16"
+                    y="19"
+                    class="md-k"
+                    data-lang="zh"
+                    lang="zh-Hans"
+                  >
+                    策略的家谱：每一代改了什么，实机上怎么样
+                  </text>
+                  <rect
+                    x="16"
+                    y="28"
+                    width="26"
+                    height="14"
+                    rx="4"
+                    class="md-chip md-chip-new"
+                  />
+                  <text x="48" y="39.5" class="md-e" data-lang="en">
+                    new in this generation
+                  </text>
+                  <text
+                    x="48"
+                    y="39.5"
+                    class="md-e"
+                    data-lang="zh"
+                    lang="zh-Hans"
+                  >
+                    这一代新加的
+                  </text>
+                  <rect
+                    x="183.625"
+                    y="28"
+                    width="26"
+                    height="14"
+                    rx="4"
+                    class="md-chip md-chip-old"
+                  />
+                  <text x="215.625" y="39.5" class="md-e" data-lang="en">
+                    kept
+                  </text>
+                  <text
+                    x="215.625"
+                    y="39.5"
+                    class="md-e"
+                    data-lang="zh"
+                    lang="zh-Hans"
+                  >
+                    沿用的
+                  </text>
+                  <rect
+                    x="275.125"
+                    y="28"
+                    width="26"
+                    height="14"
+                    rx="4"
+                    class="md-chip md-chip-gone"
+                  />
+                  <path d="M279.125 35 H297.125" class="md-strike" />
+                  <text x="307.125" y="39.5" class="md-e" data-lang="en">
+                    taken out
+                  </text>
+                  <text
+                    x="307.125"
+                    y="39.5"
+                    class="md-e"
+                    data-lang="zh"
+                    lang="zh-Hans"
+                  >
+                    去掉的
+                  </text>
+                  <g class="md-node">
+                    <rect
+                      x="16"
+                      y="50"
+                      width="684"
+                      height="88"
+                      rx="10"
+                      class="md-box md-policy"
+                    />
+                    <text x="30" y="71" class="md-h md-h-s" data-lang="en">
+                      Frame policies v0, v1
+                    </text>
+                    <text
+                      x="30"
+                      y="71"
+                      class="md-h md-h-s"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      帧策略 v0、v1
+                    </text>
+                    <text
+                      x="169.77239999999995"
+                      y="71"
+                      class="md-n"
+                      data-lang="en"
+                    >
+                      12.7M trained, beside the IDM&#x27;s frozen 12.1M
+                    </text>
+                    <text
+                      x="169.77239999999995"
+                      y="71"
+                      class="md-n"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      训练 1,270 万，IDM 的 1,210 万冻结在旁
+                    </text>
+                    <text
+                      x="686"
+                      y="71"
+                      class="md-n md-when"
+                      text-anchor="end"
+                      data-lang="en"
+                    >
+                      27–28 Sep
+                    </text>
+                    <text
+                      x="686"
+                      y="71"
+                      class="md-n md-when"
+                      text-anchor="end"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      9 月 27–28 日
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="30"
+                      y="82"
+                      width="121.5"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="90.7"
+                      y="98"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      IDM tokens, frozen
+                    </text>
+                    <text
+                      x="90.7"
+                      y="98"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      IDM 的 token，冻结
+                    </text>
+                  </g>
+                  <path
+                    d="M157.5 94.0 H171.5"
+                    class="md-wire md-wire-thin"
+                    marker-end="url(#md-tree-ah)"
+                  />
+                  <g class="md-node">
+                    <rect
+                      x="177.5"
+                      y="82"
+                      width="143.4"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="249.1"
+                      y="98"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      causal transformer, 2 s
+                    </text>
+                    <text
+                      x="249.1"
+                      y="98"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      因果 Transformer，2 秒
+                    </text>
+                  </g>
+                  <path
+                    d="M326.8 94.0 H340.8"
+                    class="md-wire md-wire-thin"
+                    marker-end="url(#md-tree-ah)"
+                  />
+                  <g class="md-node">
+                    <rect
+                      x="346.8"
+                      y="82"
+                      width="180.5"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="437.1"
+                      y="98"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      the action 4 frames ahead (v0: 6)
+                    </text>
+                    <text
+                      x="437.1"
+                      y="98"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      4 帧之后的动作（v0：6 帧）
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="533.3"
+                      y="82"
+                      width="125.9"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="596.3"
+                      y="98"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      v1: Azu&#x27;s labels first
+                    </text>
+                    <text
+                      x="596.3"
+                      y="98"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      v1：先学 Azu 的标签
+                    </text>
+                  </g>
+                  <text x="30" y="127" class="md-e md-live" data-lang="en">
+                    Live · On the Switch, 28 Sep: a steady camera, round
+                    obstacles, into the water at each wave&#x27;s start
+                  </text>
+                  <text
+                    x="30"
+                    y="127"
+                    class="md-e md-live"
+                    data-lang="zh"
+                    lang="zh-Hans"
+                  >
+                    实机 · 9 月 28 日上
+                    Switch：镜头很稳，会绕开障碍，每波开头都往水里冲
+                  </text>
+                  <path
+                    d="M44 138 V158"
+                    class="md-wire md-wire-policy"
+                    marker-end="url(#md-tree-ah-policy)"
+                  />
+                  <g class="md-node">
+                    <rect
+                      x="16"
+                      y="160"
+                      width="684"
+                      height="88"
+                      rx="10"
+                      class="md-box md-policy"
+                    />
+                    <text x="30" y="181" class="md-h md-h-s" data-lang="en">
+                      f12-yes
+                    </text>
+                    <text
+                      x="30"
+                      y="181"
+                      class="md-h md-h-s"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      f12-yes
+                    </text>
+                    <text x="91.714" y="181" class="md-n" data-lang="en">
+                      14.7M trained
+                    </text>
+                    <text
+                      x="91.714"
+                      y="181"
+                      class="md-n"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      训练 1,470 万
+                    </text>
+                    <text
+                      x="686"
+                      y="181"
+                      class="md-n md-when"
+                      text-anchor="end"
+                      data-lang="en"
+                    >
+                      28–29 Sep
+                    </text>
+                    <text
+                      x="686"
+                      y="181"
+                      class="md-n md-when"
+                      text-anchor="end"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      9 月 28–29 日
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="30"
+                      y="192"
+                      width="80.1"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-old"
+                    />
+                    <text
+                      x="70.0"
+                      y="208"
+                      class="md-chip-t md-chip-t-old"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      IDM tokens
+                    </text>
+                    <text
+                      x="70.0"
+                      y="208"
+                      class="md-chip-t md-chip-t-old"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      IDM 的 token
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="116.1"
+                      y="192"
+                      width="181.9"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="207.0"
+                      y="208"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      SigLIP 2 scene, 10 a second
+                    </text>
+                    <text
+                      x="207.0"
+                      y="208"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      SigLIP 2 场景特征，每秒 10 次
+                    </text>
+                  </g>
+                  <path
+                    d="M303.9 204.0 H317.9"
+                    class="md-wire md-wire-thin"
+                    marker-end="url(#md-tree-ah)"
+                  />
+                  <g class="md-node">
+                    <rect
+                      x="323.9"
+                      y="192"
+                      width="156.3"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="402.1"
+                      y="208"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      transformer, 8 s of memory
+                    </text>
+                    <text
+                      x="402.1"
+                      y="208"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      Transformer，8 秒记忆
+                    </text>
+                  </g>
+                  <path
+                    d="M486.2 204.0 H500.2"
+                    class="md-wire md-wire-thin"
+                    marker-end="url(#md-tree-ah)"
+                  />
+                  <g class="md-node">
+                    <rect
+                      x="506.2"
+                      y="192"
+                      width="138.7"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-old"
+                    />
+                    <text
+                      x="575.6"
+                      y="208"
+                      class="md-chip-t md-chip-t-old"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      the action 4 frames ahead
+                    </text>
+                    <text
+                      x="575.6"
+                      y="208"
+                      class="md-chip-t md-chip-t-old"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      4 帧之后的动作
+                    </text>
+                  </g>
+                  <text x="30" y="237" class="md-e md-live" data-lang="en">
+                    Live · 30 plays, 29–30 Sep: motion without purpose, no aimed
+                    shot, never A at the basket
+                  </text>
+                  <text
+                    x="30"
+                    y="237"
+                    class="md-e md-live"
+                    data-lang="zh"
+                    lang="zh-Hans"
+                  >
+                    实机 · 9 月 29–30 日打了 30
+                    次：动来动去没有目的，没有一枪是瞄着打的，从没在蛋筐按过 A
+                  </text>
+                  <path
+                    d="M44 248 V268"
+                    class="md-wire md-wire-policy"
+                    marker-end="url(#md-tree-ah-policy)"
+                  />
+                  <g class="md-node">
+                    <rect
+                      x="16"
+                      y="270"
+                      width="684"
+                      height="88"
+                      rx="10"
+                      class="md-box md-policy"
+                    />
+                    <text x="30" y="291" class="md-h md-h-s" data-lang="en">
+                      ev1, the event policy
+                    </text>
+                    <text
+                      x="30"
+                      y="291"
+                      class="md-h md-h-s"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      ev1：事件策略
+                    </text>
+                    <text
+                      x="168.43679999999995"
+                      y="291"
+                      class="md-n"
+                      data-lang="en"
+                    >
+                      13.0M trained
+                    </text>
+                    <text
+                      x="168.43679999999995"
+                      y="291"
+                      class="md-n"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      训练 1,300 万
+                    </text>
+                    <text
+                      x="686"
+                      y="291"
+                      class="md-n md-when"
+                      text-anchor="end"
+                      data-lang="en"
+                    >
+                      1 Oct
+                    </text>
+                    <text
+                      x="686"
+                      y="291"
+                      class="md-n md-when"
+                      text-anchor="end"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      10 月 1 日
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="30"
+                      y="302"
+                      width="80.1"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-old"
+                    />
+                    <text
+                      x="70.0"
+                      y="318"
+                      class="md-chip-t md-chip-t-old"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      IDM tokens
+                    </text>
+                    <text
+                      x="70.0"
+                      y="318"
+                      class="md-chip-t md-chip-t-old"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      IDM 的 token
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="116.1"
+                      y="302"
+                      width="97.1"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="164.6"
+                      y="318"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      encoder&#x27;s state
+                    </text>
+                    <text
+                      x="164.6"
+                      y="318"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      编码器的状态
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="219.1"
+                      y="302"
+                      width="94.6"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="266.5"
+                      y="318"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      12 object slots
+                    </text>
+                    <text
+                      x="266.5"
+                      y="318"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      12 个物体槽
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="319.8"
+                      y="302"
+                      width="77.5"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="358.5"
+                      y="318"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      own actions
+                    </text>
+                    <text
+                      x="358.5"
+                      y="318"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      自己的动作
+                    </text>
+                  </g>
+                  <path
+                    d="M403.3 314.0 H417.3"
+                    class="md-wire md-wire-thin"
+                    marker-end="url(#md-tree-ah)"
+                  />
+                  <g class="md-node">
+                    <rect
+                      x="423.3"
+                      y="302"
+                      width="109.6"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-old"
+                    />
+                    <text
+                      x="478.1"
+                      y="318"
+                      class="md-chip-t md-chip-t-old"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      transformer, 8 s
+                    </text>
+                    <text
+                      x="478.1"
+                      y="318"
+                      class="md-chip-t md-chip-t-old"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      Transformer，8 秒
+                    </text>
+                  </g>
+                  <path
+                    d="M538.9 314.0 H552.9"
+                    class="md-wire md-wire-thin"
+                    marker-end="url(#md-tree-ah)"
+                  />
+                  <g class="md-node">
+                    <rect
+                      x="558.9"
+                      y="302"
+                      width="117.0"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="617.4"
+                      y="318"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      start, stop hazards
+                    </text>
+                    <text
+                      x="617.4"
+                      y="318"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      开始、停止的风险
+                    </text>
+                  </g>
+                  <text x="30" y="347" class="md-e md-live" data-lang="en">
+                    Live · In the tutorial, 1 Oct: Azu&#x27;s rhythm, no
+                    purpose; it stood still while a Scrapper ran it over
+                  </text>
+                  <text
+                    x="30"
+                    y="347"
+                    class="md-e md-live"
+                    data-lang="zh"
+                    lang="zh-Hans"
+                  >
+                    实机 · 10 月 1 日在教学关：节奏像
+                    Azu，却没有目的；铁铲鱼冲过来时它站着不动
+                  </text>
+                  <path
+                    d="M44 358 V378"
+                    class="md-wire md-wire-policy"
+                    marker-end="url(#md-tree-ah-policy)"
+                  />
+                  <g class="md-node">
+                    <rect
+                      x="16"
+                      y="380"
+                      width="684"
+                      height="120"
+                      rx="10"
+                      class="md-box md-policy"
+                    />
+                    <text x="30" y="401" class="md-h md-h-s" data-lang="en">
+                      ev3 to ev7
+                    </text>
+                    <text
+                      x="30"
+                      y="401"
+                      class="md-h md-h-s"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      ev3 到 ev7
+                    </text>
+                    <text x="105.812" y="401" class="md-n" data-lang="en">
+                      13.0 to 24.6M trained
+                    </text>
+                    <text
+                      x="105.812"
+                      y="401"
+                      class="md-n"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      训练 1,300 万到 2,460 万
+                    </text>
+                    <text
+                      x="686"
+                      y="401"
+                      class="md-n md-when"
+                      text-anchor="end"
+                      data-lang="en"
+                    >
+                      2–8 Oct
+                    </text>
+                    <text
+                      x="686"
+                      y="401"
+                      class="md-n md-when"
+                      text-anchor="end"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      10 月 2–8 日
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="30"
+                      y="412"
+                      width="146.6"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-old"
+                    />
+                    <text
+                      x="103.3"
+                      y="428"
+                      class="md-chip-t md-chip-t-old"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      IDM tokens, state, slots
+                    </text>
+                    <text
+                      x="103.3"
+                      y="428"
+                      class="md-chip-t md-chip-t-old"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      IDM token、状态、物体槽
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="182.6"
+                      y="412"
+                      width="113.2"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-gone"
+                    />
+                    <text
+                      x="239.2"
+                      y="428"
+                      class="md-chip-t md-chip-t-gone"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      its own actions (ev3)
+                    </text>
+                    <text
+                      x="239.2"
+                      y="428"
+                      class="md-chip-t md-chip-t-gone"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      自己的动作（ev3）
+                    </text>
+                  </g>
+                  <path d="M188.6 424 H289.8" class="md-strike" />
+                  <g class="md-node">
+                    <rect
+                      x="301.8"
+                      y="412"
+                      width="116.5"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="360.1"
+                      y="428"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      a 9 × 16 grid (ev4)
+                    </text>
+                    <text
+                      x="360.1"
+                      y="428"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      9 × 16 网格（ev4）
+                    </text>
+                  </g>
+                  <path
+                    d="M424.3 424.0 H438.3"
+                    class="md-wire md-wire-thin"
+                    marker-end="url(#md-tree-ah)"
+                  />
+                  <g class="md-node">
+                    <rect
+                      x="444.3"
+                      y="412"
+                      width="145.6"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="517.1"
+                      y="428"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      + 11 weapon experts (ev5)
+                    </text>
+                    <text
+                      x="517.1"
+                      y="428"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      + 11 个武器专家（ev5）
+                    </text>
+                  </g>
+                  <path
+                    d="M595.9 424.0 H609.9"
+                    class="md-wire md-wire-thin"
+                    marker-end="url(#md-tree-ah)"
+                  />
+                  <g class="md-node">
+                    <rect
+                      x="615.9"
+                      y="412"
+                      width="53.8"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-old"
+                    />
+                    <text
+                      x="642.8"
+                      y="428"
+                      class="md-chip-t md-chip-t-old"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      hazards
+                    </text>
+                    <text
+                      x="642.8"
+                      y="428"
+                      class="md-chip-t md-chip-t-old"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      风险
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="30"
+                      y="444"
+                      width="137.3"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="98.7"
+                      y="460"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      11 more players (ev5)
+                    </text>
+                    <text
+                      x="98.7"
+                      y="460"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      再加 11 位玩家（ev5）
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="173.3"
+                      y="444"
+                      width="108.3"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="227.5"
+                      y="460"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      still windows (ev6)
+                    </text>
+                    <text
+                      x="227.5"
+                      y="460"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      静止窗口（ev6）
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="287.6"
+                      y="444"
+                      width="139.8"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="357.5"
+                      y="460"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      returns as weights (ev7)
+                    </text>
+                    <text
+                      x="357.5"
+                      y="460"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      按回报加权（ev7）
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="433.4"
+                      y="444"
+                      width="104.2"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="485.5"
+                      y="460"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      24k to 48k steps
+                    </text>
+                    <text
+                      x="485.5"
+                      y="460"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      2.4 万到 4.8 万步
+                    </text>
+                  </g>
+                  <text x="30" y="489" class="md-e md-live" data-lang="en">
+                    Live · Offline, better shot choice; live on 7 Oct, the
+                    still-trained ev6 was useless
+                  </text>
+                  <text
+                    x="30"
+                    y="489"
+                    class="md-e md-live"
+                    data-lang="zh"
+                    lang="zh-Hans"
+                  >
+                    实机 · 离线时挑目标开枪更准；10 月 7
+                    日实机，用静止窗口训练的 ev6 毫无用处
+                  </text>
+                  <path
+                    d="M44 500 V520"
+                    class="md-wire md-wire-policy"
+                    marker-end="url(#md-tree-ah-policy)"
+                  />
+                  <g class="md-node">
+                    <rect
+                      x="16"
+                      y="522"
+                      width="684"
+                      height="120"
+                      rx="10"
+                      class="md-box md-policy"
+                    />
+                    <text x="30" y="543" class="md-h md-h-s" data-lang="en">
+                      ev8 to ev12
+                    </text>
+                    <text
+                      x="30"
+                      y="543"
+                      class="md-h md-h-s"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      ev8 到 ev12
+                    </text>
+                    <text x="113.232" y="543" class="md-n" data-lang="en">
+                      13.8 to 28.4M trained
+                    </text>
+                    <text
+                      x="113.232"
+                      y="543"
+                      class="md-n"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      训练 1,380 万到 2,840 万
+                    </text>
+                    <text
+                      x="686"
+                      y="543"
+                      class="md-n md-when"
+                      text-anchor="end"
+                      data-lang="en"
+                    >
+                      8–11 Oct
+                    </text>
+                    <text
+                      x="686"
+                      y="543"
+                      class="md-n md-when"
+                      text-anchor="end"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      10 月 8–11 日
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="30"
+                      y="554"
+                      width="146.6"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-old"
+                    />
+                    <text
+                      x="103.3"
+                      y="570"
+                      class="md-chip-t md-chip-t-old"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      IDM tokens, state, slots
+                    </text>
+                    <text
+                      x="103.3"
+                      y="570"
+                      class="md-chip-t md-chip-t-old"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      IDM token、状态、物体槽
+                    </text>
+                  </g>
+                  <path
+                    d="M182.6 566.0 H196.6"
+                    class="md-wire md-wire-thin"
+                    marker-end="url(#md-tree-ah)"
+                  />
+                  <g class="md-node">
+                    <rect
+                      x="202.6"
+                      y="554"
+                      width="109.6"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-old"
+                    />
+                    <text
+                      x="257.4"
+                      y="570"
+                      class="md-chip-t md-chip-t-old"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      transformer, 8 s
+                    </text>
+                    <text
+                      x="257.4"
+                      y="570"
+                      class="md-chip-t md-chip-t-old"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      Transformer，8 秒
+                    </text>
+                  </g>
+                  <path
+                    d="M318.2 566.0 H332.2"
+                    class="md-wire md-wire-thin"
+                    marker-end="url(#md-tree-ah)"
+                  />
+                  <g class="md-node">
+                    <rect
+                      x="338.2"
+                      y="554"
+                      width="152.7"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="414.6"
+                      y="570"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      the next 60 frames at once
+                    </text>
+                    <text
+                      x="414.6"
+                      y="570"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      一次写出之后 60 帧
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="30"
+                      y="586"
+                      width="159.4"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="109.7"
+                      y="602"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      ev11: 8 plans, a score each
+                    </text>
+                    <text
+                      x="109.7"
+                      y="602"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      ev11：8 套计划，各有分数
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="195.4"
+                      y="586"
+                      width="116.2"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="253.4"
+                      y="602"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      ev11: a weapon head
+                    </text>
+                    <text
+                      x="253.4"
+                      y="602"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      ev11：武器头
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="317.5"
+                      y="586"
+                      width="155.9"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="395.5"
+                      y="602"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      ev12: its own image encoder
+                    </text>
+                    <text
+                      x="395.5"
+                      y="602"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      ev12：自己的图像编码器
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="479.4"
+                      y="586"
+                      width="118.8"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-gone"
+                    />
+                    <text
+                      x="538.8"
+                      y="602"
+                      class="md-chip-t md-chip-t-gone"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      ev12: state and slots
+                    </text>
+                    <text
+                      x="538.8"
+                      y="602"
+                      class="md-chip-t md-chip-t-gone"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      ev12：状态和物体槽
+                    </text>
+                  </g>
+                  <path d="M485.4 598 H592.2" class="md-strike" />
+                  <text x="30" y="631" class="md-e md-live" data-lang="en">
+                    Live · 12 Oct: ev11 and ev12 stood still; no shots at bombs,
+                    no eggs, never A
+                  </text>
+                  <text
+                    x="30"
+                    y="631"
+                    class="md-e md-live"
+                    data-lang="zh"
+                    lang="zh-Hans"
+                  >
+                    实机 · 10 月 12 日：ev11 和 ev12
+                    站着不动；不打炸弹，不拿蛋，从不按 A
+                  </text>
+                  <path
+                    d="M44 642 V662"
+                    class="md-wire md-wire-policy"
+                    marker-end="url(#md-tree-ah-policy)"
+                  />
+                  <g class="md-node">
+                    <rect
+                      x="16"
+                      y="664"
+                      width="684"
+                      height="88"
+                      rx="10"
+                      class="md-box md-policy"
+                    />
+                    <text x="30" y="685" class="md-h md-h-s" data-lang="en">
+                      ev13
+                    </text>
+                    <text
+                      x="30"
+                      y="685"
+                      class="md-h md-h-s"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      ev13
+                    </text>
+                    <text
+                      x="70.78960000000001"
+                      y="685"
+                      class="md-n"
+                      data-lang="en"
+                    >
+                      49.0M, all trained; drawn in full above
+                    </text>
+                    <text
+                      x="70.78960000000001"
+                      y="685"
+                      class="md-n"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      4,900 万，全部训练；上面有完整的图
+                    </text>
+                    <text
+                      x="686"
+                      y="685"
+                      class="md-n md-when"
+                      text-anchor="end"
+                      data-lang="en"
+                    >
+                      11–25 Oct
+                    </text>
+                    <text
+                      x="686"
+                      y="685"
+                      class="md-n md-when"
+                      text-anchor="end"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      10 月 11–25 日
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="30"
+                      y="696"
+                      width="125.0"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="92.5"
+                      y="712"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      ResNet-18, stride 16
+                    </text>
+                    <text
+                      x="92.5"
+                      y="712"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      ResNet-18，步长 16
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="161.0"
+                      y="696"
+                      width="94.9"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="208.5"
+                      y="712"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      3-frame motion
+                    </text>
+                    <text
+                      x="208.5"
+                      y="712"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      3 帧运动
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="261.9"
+                      y="696"
+                      width="102.9"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="313.3"
+                      y="712"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      32 reader tokens
+                    </text>
+                    <text
+                      x="313.3"
+                      y="712"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      32 个读取 token
+                    </text>
+                  </g>
+                  <path
+                    d="M370.8 708.0 H384.8"
+                    class="md-wire md-wire-thin"
+                    marker-end="url(#md-tree-ah)"
+                  />
+                  <g class="md-node">
+                    <rect
+                      x="390.8"
+                      y="696"
+                      width="111.4"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="446.5"
+                      y="712"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      + ev5&#x27;s 11 experts
+                    </text>
+                    <text
+                      x="446.5"
+                      y="712"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      + ev5 的 11 个专家
+                    </text>
+                  </g>
+                  <path
+                    d="M508.1 708.0 H522.1"
+                    class="md-wire md-wire-thin"
+                    marker-end="url(#md-tree-ah)"
+                  />
+                  <g class="md-node">
+                    <rect
+                      x="528.1"
+                      y="696"
+                      width="135.5"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="595.9"
+                      y="712"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      8 plans, committed
+                    </text>
+                    <text
+                      x="595.9"
+                      y="712"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      8 套计划，定下就执行
+                    </text>
+                  </g>
+                  <text x="30" y="741" class="md-e md-live" data-lang="en">
+                    Live · 12 Oct, it stood still too; on the console, 180 jobs
+                    and no egg
+                  </text>
+                  <text
+                    x="30"
+                    y="741"
+                    class="md-e md-live"
+                    data-lang="zh"
+                    lang="zh-Hans"
+                  >
+                    实机 · 10 月 12 日它也站着不动；在模拟器上 180
+                    局，一个蛋也没交
+                  </text>
+                  <path
+                    d="M44 752 V772"
+                    class="md-wire md-wire-policy"
+                    marker-end="url(#md-tree-ah-policy)"
+                  />
+                  <g class="md-node">
+                    <rect
+                      x="16"
+                      y="774"
+                      width="684"
+                      height="152"
+                      rx="10"
+                      class="md-box md-policy"
+                    />
+                    <text x="30" y="795" class="md-h md-h-s" data-lang="en">
+                      The RL actors
+                    </text>
+                    <text
+                      x="30"
+                      y="795"
+                      class="md-h md-h-s"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      强化学习的 actor
+                    </text>
+                    <text
+                      x="154.19039999999998"
+                      y="795"
+                      class="md-n"
+                      data-lang="en"
+                    >
+                      0.35M to 28.3M trained
+                    </text>
+                    <text
+                      x="154.19039999999998"
+                      y="795"
+                      class="md-n"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      训练 35 万到 2,830 万
+                    </text>
+                    <text
+                      x="686"
+                      y="795"
+                      class="md-n md-when"
+                      text-anchor="end"
+                      data-lang="en"
+                    >
+                      4–7 Nov
+                    </text>
+                    <text
+                      x="686"
+                      y="795"
+                      class="md-n md-when"
+                      text-anchor="end"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      11 月 4–7 日
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="30"
+                      y="806"
+                      width="75.2"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-old"
+                    />
+                    <text
+                      x="67.6"
+                      y="822"
+                      class="md-chip-t md-chip-t-old"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      frozen ev13
+                    </text>
+                    <text
+                      x="67.6"
+                      y="822"
+                      class="md-chip-t md-chip-t-old"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      冻结的 ev13
+                    </text>
+                  </g>
+                  <path
+                    d="M111.2 818.0 H125.2"
+                    class="md-wire md-wire-thin"
+                    marker-end="url(#md-tree-ah)"
+                  />
+                  <g class="md-node">
+                    <rect
+                      x="131.2"
+                      y="806"
+                      width="132.3"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="197.4"
+                      y="822"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      a residual actor, 0.35M
+                    </text>
+                    <text
+                      x="197.4"
+                      y="822"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      残差 actor，35 万
+                    </text>
+                  </g>
+                  <text
+                    x="271.50725"
+                    y="822"
+                    class="md-t md-result"
+                    data-lang="en"
+                  >
+                    = 650 jobs, no egg
+                  </text>
+                  <text
+                    x="271.50725"
+                    y="822"
+                    class="md-t md-result"
+                    data-lang="zh"
+                    lang="zh-Hans"
+                  >
+                    = 650 局，没交一个蛋
+                  </text>
+                  <g class="md-node">
+                    <rect
+                      x="30"
+                      y="838"
+                      width="145.2"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="102.6"
+                      y="854"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      game state, vision tokens
+                    </text>
+                    <text
+                      x="102.6"
+                      y="854"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      游戏状态、视觉 token
+                    </text>
+                  </g>
+                  <path
+                    d="M181.2 850.0 H195.2"
+                    class="md-wire md-wire-thin"
+                    marker-end="url(#md-tree-ah)"
+                  />
+                  <g class="md-node">
+                    <rect
+                      x="201.2"
+                      y="838"
+                      width="169.6"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="286.0"
+                      y="854"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      a small actor from zero, 0.81M
+                    </text>
+                    <text
+                      x="286.0"
+                      y="854"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      从零开始的小 actor，81 万
+                    </text>
+                  </g>
+                  <text
+                    x="378.76890000000003"
+                    y="854"
+                    class="md-t md-result"
+                    data-lang="en"
+                  >
+                    = 422 jobs, no egg
+                  </text>
+                  <text
+                    x="378.76890000000003"
+                    y="854"
+                    class="md-t md-result"
+                    data-lang="zh"
+                    lang="zh-Hans"
+                  >
+                    = 422 局，没交一个蛋
+                  </text>
+                  <g class="md-node">
+                    <rect
+                      x="30"
+                      y="870"
+                      width="158.4"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="109.2"
+                      y="886"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      ev13&#x27;s weights + game state
+                    </text>
+                    <text
+                      x="109.2"
+                      y="886"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      ev13 的权重 + 游戏状态
+                    </text>
+                  </g>
+                  <path
+                    d="M194.4 882.0 H208.4"
+                    class="md-wire md-wire-thin"
+                    marker-end="url(#md-tree-ah)"
+                  />
+                  <g class="md-node">
+                    <rect
+                      x="214.4"
+                      y="870"
+                      width="122.2"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="275.5"
+                      y="886"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      rl-v2, v3: 27.5M
+                    </text>
+                    <text
+                      x="275.5"
+                      y="886"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      rl-v2、v3：2,750 万
+                    </text>
+                  </g>
+                  <g class="md-node">
+                    <rect
+                      x="342.6"
+                      y="870"
+                      width="167.2"
+                      height="24"
+                      rx="6"
+                      class="md-chip md-chip-new"
+                    />
+                    <text
+                      x="426.2"
+                      y="886"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="en"
+                    >
+                      rl-big: + 8 s memory, 28.3M
+                    </text>
+                    <text
+                      x="426.2"
+                      y="886"
+                      class="md-chip-t md-chip-t-new"
+                      text-anchor="middle"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      rl-big：+ 8 秒记忆，2,830 万
+                    </text>
+                  </g>
+                  <text
+                    x="517.78945"
+                    y="886"
+                    class="md-t md-result"
+                    data-lang="en"
+                  >
+                    = 827 jobs, no egg
+                  </text>
+                  <text
+                    x="517.78945"
+                    y="886"
+                    class="md-t md-result"
+                    data-lang="zh"
+                    lang="zh-Hans"
+                  >
+                    = 827 局，没交蛋
+                  </text>
+                  <text x="30" y="915" class="md-e md-live" data-lang="en">
+                    Live · Coach Grizz taught some of them; rl-big killed 1 boss
+                    in 377 jobs. Stopped on 7 Nov.
+                  </text>
+                  <text
+                    x="30"
+                    y="915"
+                    class="md-e md-live"
+                    data-lang="zh"
+                    lang="zh-Hans"
+                  >
+                    实机 · 其中有的由熊教练来教；rl-big 在 377 局里打倒过 1
+                    个头目。11 月 7 日停下。
+                  </text>
+                  <g class="md-node">
+                    <rect
+                      x="732"
+                      y="62"
+                      width="300"
+                      height="105"
+                      rx="10"
+                      class="md-box md-side md-fixed"
+                    />
+                    <text x="744" y="83" class="md-h md-h-s" data-lang="en">
+                      v2: foresee, then act
+                    </text>
+                    <text
+                      x="744"
+                      y="83"
+                      class="md-h md-h-s"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      v2：先预见，再动手
+                    </text>
+                    <text
+                      x="1020"
+                      y="83"
+                      class="md-n md-when"
+                      text-anchor="end"
+                      data-lang="en"
+                    >
+                      28 Sep
+                    </text>
+                    <text
+                      x="1020"
+                      y="83"
+                      class="md-n md-when"
+                      text-anchor="end"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      9 月 28 日
+                    </text>
+                    <text x="744" y="102" class="md-t md-t-s" data-lang="en">
+                      a predictor of the next 12 frames&#x27;
+                    </text>
+                    <text x="744" y="119" class="md-t md-t-s" data-lang="en">
+                      tokens (16.5M), then the IDM&#x27;s
+                    </text>
+                    <text x="744" y="136" class="md-t md-t-s" data-lang="en">
+                      time model reads past and future (12.7M)
+                    </text>
+                    <text
+                      x="744"
+                      y="102"
+                      class="md-t md-t-s"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      先预测之后 12 帧的 token（1,650 万），
+                    </text>
+                    <text
+                      x="744"
+                      y="119"
+                      class="md-t md-t-s"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      再让 IDM 的时间模型读过去和
+                    </text>
+                    <text
+                      x="744"
+                      y="136"
+                      class="md-t md-t-s"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      预测出的未来（1,270 万）
+                    </text>
+                    <text x="744" y="157" class="md-e" data-lang="en">
+                      It played as v1 did; more of Azu&#x27;s video helped
+                      instead
+                    </text>
+                    <text
+                      x="744"
+                      y="157"
+                      class="md-e"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      打法和 v1 一样；有用的是更多 Azu 的录像
+                    </text>
+                  </g>
+                  <path
+                    d="M700 90 H728"
+                    class="md-road"
+                    marker-end="url(#md-tree-ah)"
+                  />
+                  <g class="md-node">
+                    <rect
+                      x="732"
+                      y="244"
+                      width="300"
+                      height="157"
+                      rx="10"
+                      class="md-box md-side"
+                    />
+                    <text x="744" y="265" class="md-h md-h-s" data-lang="en">
+                      The state encoder
+                    </text>
+                    <text
+                      x="744"
+                      y="265"
+                      class="md-h md-h-s"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      状态编码器
+                    </text>
+                    <text
+                      x="1020"
+                      y="265"
+                      class="md-n md-when"
+                      text-anchor="end"
+                      data-lang="en"
+                    >
+                      30 Sep–6 Oct
+                    </text>
+                    <text
+                      x="1020"
+                      y="265"
+                      class="md-n md-when"
+                      text-anchor="end"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      9 月 30 日至 10 月 6 日
+                    </text>
+                    <text x="744" y="284" class="md-t md-t-s" data-lang="en">
+                      DINOv2 ViT-S/14, fine-tuned, and a
+                    </text>
+                    <text x="744" y="301" class="md-t md-t-s" data-lang="en">
+                      transformer over 1.6 s; heads for the
+                    </text>
+                    <text x="744" y="318" class="md-t md-t-s" data-lang="en">
+                      HUD, its own state, what comes next, ink.
+                    </text>
+                    <text x="744" y="335" class="md-t md-t-s" data-lang="en">
+                      It fed ev1 to ev11 the state and the
+                    </text>
+                    <text x="744" y="352" class="md-t md-t-s" data-lang="en">
+                      object slots, and ev4 its grid
+                    </text>
+                    <text
+                      x="744"
+                      y="284"
+                      class="md-t md-t-s"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      微调过的 DINOv2 ViT-S/14，加一个读
+                    </text>
+                    <text
+                      x="744"
+                      y="301"
+                      class="md-t md-t-s"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      1.6 秒的 Transformer；输出头读 HUD、
+                    </text>
+                    <text
+                      x="744"
+                      y="318"
+                      class="md-t md-t-s"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      自己的状态、接下来会发生什么、墨。
+                    </text>
+                    <text
+                      x="744"
+                      y="335"
+                      class="md-t md-t-s"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      它给 ev1 到 ev11 提供状态和物体槽，
+                    </text>
+                    <text
+                      x="744"
+                      y="352"
+                      class="md-t md-t-s"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      给 ev4 提供网格
+                    </text>
+                    <text x="744" y="371" class="md-n" data-lang="en">
+                      29.3M (v6)
+                    </text>
+                    <text
+                      x="744"
+                      y="371"
+                      class="md-n"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      2,930 万（v6）
+                    </text>
+                    <text x="744" y="391" class="md-e" data-lang="en">
+                      A shot&#x27;s start: AUC 0.68, the policy&#x27;s own state
+                      0.67
+                    </text>
+                    <text
+                      x="744"
+                      y="391"
+                      class="md-e"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      预测开枪：AUC 0.68，策略自己的状态是 0.67
+                    </text>
+                  </g>
+                  <path
+                    d="M732 322 H704"
+                    class="md-wire md-wire-side"
+                    marker-end="url(#md-tree-ah)"
+                  />
+                  <g class="md-node">
+                    <rect
+                      x="732"
+                      y="406"
+                      width="300"
+                      height="106"
+                      rx="10"
+                      class="md-box md-side"
+                    />
+                    <text x="744" y="427" class="md-h md-h-s" data-lang="en">
+                      The Salmon Run detector
+                    </text>
+                    <text
+                      x="744"
+                      y="427"
+                      class="md-h md-h-s"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      鲑鱼跑检测器
+                    </text>
+                    <text
+                      x="1020"
+                      y="427"
+                      class="md-n md-when"
+                      text-anchor="end"
+                      data-lang="en"
+                    >
+                      1–7 Oct
+                    </text>
+                    <text
+                      x="1020"
+                      y="427"
+                      class="md-n md-when"
+                      text-anchor="end"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      10 月 1–7 日
+                    </text>
+                    <text x="744" y="446" class="md-t md-t-s" data-lang="en">
+                      D-FINE-X on our labels; its boss
+                    </text>
+                    <text x="744" y="463" class="md-t md-t-s" data-lang="en">
+                      kills weighted ev7&#x27;s imitation
+                    </text>
+                    <text
+                      x="744"
+                      y="446"
+                      class="md-t md-t-s"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      在我们的标注上训练的 D-FINE-X；
+                    </text>
+                    <text
+                      x="744"
+                      y="463"
+                      class="md-t md-t-s"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      它认出的头目击杀，给 ev7 的模仿加权
+                    </text>
+                    <text x="744" y="482" class="md-n" data-lang="en">
+                      62.6M
+                    </text>
+                    <text
+                      x="744"
+                      y="482"
+                      class="md-n"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      6,260 万
+                    </text>
+                    <text x="744" y="502" class="md-e" data-lang="en">
+                      mAP50 0.44; it finds 1 in 4 of the boxes people checked
+                    </text>
+                    <text
+                      x="744"
+                      y="502"
+                      class="md-e"
+                      data-lang="zh"
+                      lang="zh-Hans"
+                    >
+                      mAP50 0.44；人核对过的框，它只找到四分之一
+                    </text>
+                  </g>
+                  <path
+                    d="M732 459 H704"
+                    class="md-wire md-wire-side"
+                    marker-end="url(#md-tree-ah)"
+                  />
+                </svg>
+              </div>
+
+              <figcaption>
+                <span data-lang="en"
+                  ><b>The policies, 27 September to 7 November.</b> Each card is
+                  a generation: what it reads, its core and what it writes, with
+                  what was new in orange, and under it what happened when it
+                  played. Parameters are counted in each generation's
+                  checkpoints; the frame and event policies also carry the IDM's
+                  frozen 12.1M, and the state encoder and the detector ran
+                  beside them. Learned policies played 2,165 jobs on the
+                  software console and banked no egg of their own.</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  ><b>策略，9 月 27 日到 11 月 7 日。</b
+                  >每张卡是一代：它读什么、核心是什么、写出什么，新加的部分画成橙色；下面一行是它真正上场时的样子。参数个数都是从各代的检查点里数出来的；帧策略和事件策略还带着
+                  IDM 冻结的 1,210
+                  万，状态编码器和检测器在旁边另外跑。学出来的策略在模拟器上一共打了
+                  2,165 局，自己没交过一个蛋。</span
+                >
+              </figcaption>
+            </figure>
           </article>
           <article class="model" id="model-bot">
             <h3>
@@ -3544,13 +5933,13 @@
                   <circle cx="972" cy="272" r="2.6" class="md-dot-off" />
                   <path d="M896 265 L934 285" class="md-pruned" />
                   <circle cx="934" cy="285" r="3" class="md-dot-off" />
-                  <text x="984" y="262" class="md-n" data-lang="en">
+                  <text x="984" y="261" class="md-n" data-lang="en">
                     a minute
                   </text>
-                  <text x="984" y="276" class="md-n" data-lang="en">ahead</text>
+                  <text x="984" y="277" class="md-n" data-lang="en">ahead</text>
                   <text
                     x="984"
-                    y="262"
+                    y="261"
                     class="md-n"
                     data-lang="zh"
                     lang="zh-Hans"
@@ -3559,7 +5948,7 @@
                   </text>
                   <text
                     x="984"
-                    y="276"
+                    y="277"
                     class="md-n"
                     data-lang="zh"
                     lang="zh-Hans"
@@ -3727,13 +6116,13 @@
                   />
                   <path d="M985 496 l8 8 M993 496 l-8 8" class="md-dead" />
                   <circle cx="868" cy="477" r="3.5" class="md-dot" />
-                  <text x="1002" y="474" class="md-n" data-lang="en">5 s</text>
-                  <text x="1002" y="488" class="md-n" data-lang="en">
+                  <text x="1002" y="473" class="md-n" data-lang="en">5 s</text>
+                  <text x="1002" y="489" class="md-n" data-lang="en">
                     ahead
                   </text>
                   <text
                     x="1002"
-                    y="474"
+                    y="473"
                     class="md-n"
                     data-lang="zh"
                     lang="zh-Hans"
@@ -3742,7 +6131,7 @@
                   </text>
                   <text
                     x="1002"
-                    y="488"
+                    y="489"
                     class="md-n"
                     data-lang="zh"
                     lang="zh-Hans"
