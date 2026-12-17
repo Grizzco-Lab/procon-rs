@@ -2273,8 +2273,10 @@ fn recording_args(config: &VideoConfig, path: &Path, with_audio: bool) -> Vec<St
         .to_vec();
     args.extend(raw_input(config.fps));
     if with_audio {
-        // Raw sound on fd 3, starting with the first frame
-        args.extend(["-thread_queue_size", "256", "-f", "s16le", "-ar"].map(String::from));
+        // Raw sound on fd 3, starting with the first frame. No `-thread_queue_size`
+        // here: since ffmpeg 9.1 it is a muxer's option only, and given to an input
+        // it stops ffmpeg before the first frame, so no video is recorded
+        args.extend(["-f", "s16le", "-ar"].map(String::from));
         args.push(audio::SAMPLE_RATE.to_string());
         args.extend(["-ch_layout", "stereo"].map(String::from));
         args.extend(["-i", "pipe:3", "-map", "0:v", "-map", "1:a"].map(String::from));
@@ -2362,6 +2364,15 @@ mod tests {
         let end = args.iter().position(|a| a == output).unwrap();
         let start = args[..end].iter().rposition(|a| a == "-map").unwrap();
         &args[start..end]
+    }
+
+    #[test]
+    fn the_sounds_input_takes_no_muxer_option() {
+        // ffmpeg 9.1 refuses -thread_queue_size on an input, and then records nothing
+        let args = recording_args(&config(), Path::new("video-01.mkv"), true);
+        let video = args.iter().position(|a| a == "pipe:0").unwrap();
+        let sound = args.iter().position(|a| a == "pipe:3").unwrap();
+        assert!(!args[video..sound].iter().any(|a| a == "-thread_queue_size"));
     }
 
     #[test]
