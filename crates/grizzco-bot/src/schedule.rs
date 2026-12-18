@@ -771,7 +771,7 @@ struct Scene {
     ring_lure: [f32; 3],
     time: f32,
     kills: Vec<Kill>,
-    /// First-leg route estimates, indexed by kill, empty without navigation.
+    /// Route estimates from `me`, indexed by kill, empty without navigation.
     approaches: Vec<Option<f32>>,
     eggs: Vec<[f32; 3]>,
     comers: Vec<[f32; 3]>,
@@ -815,7 +815,9 @@ impl Scene {
             };
             if throws && THROW_TAKES < by_foot {
                 n.ink -= THROW_INK;
-            } else {
+            } else if by_foot > 0.0 || self.approaches.is_empty() {
+                // An in-range deposit leaves the route origin unchanged, even
+                // when the basket's placement is above the player's feet.
                 let to = toward(n.at, self.basket);
                 let walked = (off - BANK_NEAR).max(0.0);
                 n.at = [
@@ -926,9 +928,9 @@ impl Scene {
             let (walk, to) = match k.at {
                 Some(q) => {
                     let mut walk = flat(o.at, q) / speed;
-                    // Both beams can propose the same first task. Charge
-                    // the same approach before merging identical orders.
-                    if o.tasks.is_empty()
+                    // Both beams must charge the same route from these feet,
+                    // including after a task that did not move the player.
+                    if o.at == self.me
                         && let Some(&Some(t)) = self.approaches.get(i)
                     {
                         walk = walk.max(t);
@@ -2200,6 +2202,31 @@ mod tests {
         assert!(!s.best_with(start(me), false).1.is_empty());
         s.approaches = vec![Some(90.0)];
         assert!(s.best_with(start(me), true).1.is_empty());
+    }
+
+    #[test]
+    fn banking_without_moving_preserves_the_route_from_the_feet() {
+        let me = [1.0, 14.5, 0.0];
+        let target = Kill {
+            at: Some([2.0, 17.0, 0.0]),
+            every: 0.0,
+            after_arrival: 0.0,
+            needs: 20.0,
+            ..lid_kill([3.0, 17.0, 0.0])
+        };
+        let task = Task::Kill(target.key);
+        let mut s = scene(me, vec![target], vec![]);
+        let mut holding = start(me);
+        holding.holding = true;
+        s.time = 100.0;
+        assert!(s.best_with(holding.clone(), false).0.tasks.contains(&task));
+
+        s.approaches = vec![Some(90.0)];
+        assert_eq!(s.best_with(holding.clone(), true).0.tasks, [Task::Bank]);
+        s.time = 110.0;
+        let best = s.best_with(holding, true).0;
+        assert_eq!(best.tasks, [Task::Bank, task]);
+        assert_eq!(best.t, 110.0);
     }
 
     #[test]
