@@ -94,6 +94,7 @@ impl Agenda {
         windows: &[Window],
         i: usize,
         travel: &impl Fn(Point, Point) -> f32,
+        first: &[Option<f32>],
     ) -> Option<Self> {
         let w = windows[i];
         match w.effect {
@@ -110,9 +111,17 @@ impl Agenda {
             return None;
         }
         let from = self.steps.last().map_or(root.at, |s| windows[s.window].at);
-        let moving = travel(from, w.at);
+        let mut moving = travel(from, w.at);
         if !nonnegative(moving) {
             return None;
+        }
+        if self.steps.is_empty()
+            && let Some(&Some(bound)) = first.get(i)
+        {
+            if !nonnegative(bound) {
+                return None;
+            }
+            moving = moving.max(bound);
         }
         let arrival = self.time() + moving;
         let ink = (self.ink + moving * root.moving_refill).min(1.0);
@@ -129,7 +138,9 @@ impl Agenda {
             return None;
         }
         let mut next = self.clone();
-        next.ink = ((ink + (start - arrival) * root.waiting_refill).min(1.0) - w.ink).max(0.0);
+        // As in the scheduler, wait only for the missing ink. A later
+        // opening need not leave the player submerged until it arrives.
+        next.ink = (ink - w.ink).max(0.0);
         next.held = match w.effect {
             Effect::Kill => self.held,
             Effect::Pickup => true,
@@ -170,6 +181,16 @@ pub(crate) fn propose(
     windows: &[Window],
     travel: impl Fn(Point, Point) -> f32,
 ) -> Vec<Agenda> {
+    propose_with_approaches(root, windows, travel, &[])
+}
+
+/// Optional travel floors by window, from the observed position only.
+pub(crate) fn propose_with_approaches(
+    root: Start,
+    windows: &[Window],
+    travel: impl Fn(Point, Point) -> f32,
+    first: &[Option<f32>],
+) -> Vec<Agenda> {
     if !(root.horizon.is_finite() && root.horizon > 0.0)
         || !root.at.into_iter().all(f32::is_finite)
         || !(0.0..=1.0).contains(&root.ink)
@@ -203,12 +224,12 @@ pub(crate) fn propose(
                 continue;
             }
             for &i in &available {
-                let Some(child) = plan.extend(root, windows, i, &travel) else {
+                let Some(child) = plan.extend(root, windows, i, &travel, first) else {
                     continue;
                 };
                 if windows[i].effect == Effect::Pickup && child.steps.len() < DEPTH {
                     for &j in &deposits {
-                        if let Some(bank) = child.extend(root, windows, j, &travel) {
+                        if let Some(bank) = child.extend(root, windows, j, &travel, first) {
                             next.push(bank);
                         }
                     }
@@ -220,7 +241,17 @@ pub(crate) fn propose(
             break;
         }
         beam = diverse(next);
-        proposals.extend(beam.iter().filter(|p| p.priority > 0.0).cloned());
+        // Even a kill with no measured threat can open a route. Let the
+        // scheduler value its actual drops, but never count a pickup alone.
+        proposals.extend(
+            beam.iter()
+                .filter(|p| {
+                    p.steps
+                        .iter()
+                        .any(|s| windows[s.window].effect != Effect::Pickup)
+                })
+                .cloned(),
+        );
     }
     diverse(proposals)
 }
@@ -295,8 +326,36 @@ mod tests {
         };
         let best = &propose(start(), &[w], travel)[0];
         assert_eq!((best.steps[0].start, best.time()), (60.0, 70.0));
-        assert!((best.ink - 0.1).abs() < 1e-5);
+        assert_eq!(best.ink, 0.0);
         assert!(propose(start(), &[Window { closes: 69.0, ..w }], travel).is_empty());
+    }
+
+    #[test]
+    fn waiting_for_an_opening_cannot_finance_a_second_kill() {
+        let a = Window {
+            opens: 60.0,
+            closes: 70.0,
+            ink: 0.3,
+            ..goal(0, 0.0, Effect::Kill)
+        };
+        let b = Window {
+            opens: 70.0,
+            closes: 80.0,
+            ink: 0.2,
+            ..goal(1, 0.0, Effect::Kill)
+        };
+        let plans = propose(start(), &[a, b], travel);
+        assert_eq!(plans.len(), 2);
+        assert!(plans.iter().all(|p| p.steps.len() == 1));
+    }
+
+    #[test]
+    fn a_route_from_the_current_feet_does_not_price_later_legs() {
+        let a = goal(0, 5.0, Effect::Kill);
+        let b = goal(1, 6.0, Effect::Kill);
+        let plans = propose_with_approaches(start(), &[a, b], travel, &[Some(30.0), Some(95.0)]);
+        assert!(plans.iter().all(|p| p.steps[0].window == 0));
+        assert_eq!(plans[0].time(), 51.0);
     }
 
     #[test]

@@ -1019,6 +1019,36 @@ impl Nav {
         }
     }
 
+    /// A single bounded spread for the fixed stands in a new schedule. An
+    /// unvisited stand is beyond the budget in this model. A missing grid
+    /// node gives no estimate, including when the feet have left the map.
+    pub(crate) fn stand_times(
+        &mut self,
+        from: [f32; 3],
+        frame: u64,
+        stands: &[Option<[f32; 3]>],
+        limit: f32,
+        speed: f32,
+    ) -> Vec<Option<f32>> {
+        if limit <= 0.0 || !stands.iter().any(Option::is_some) || self.node_at(from).is_none() {
+            return Vec::new();
+        }
+        self.blocked.retain(|_, until| *until > frame);
+        self.up_failed.retain(|_, until| *until > frame);
+        self.spread(from, limit, true, &|_| speed, &|_, _| true, &mut |_, _| {});
+        stands
+            .iter()
+            .map(|&stand| {
+                let i = self.node_at(stand?)? as usize;
+                Some(if self.stamp[i] == self.round {
+                    self.best[i]
+                } else {
+                    limit
+                })
+            })
+            .collect()
+    }
+
     fn walk_back(&self, mut node: u32) -> Vec<[f32; 3]> {
         let mut out = Vec::new();
         while node != NONE {
@@ -1178,6 +1208,19 @@ mod tests {
         let near = |q: [f32; 3], _: f32| crate::geom::flat(q, goal) < 0.8 && q[1] > 15.6;
         let none = |_: [f32; 3]| 0.0;
         n.route([5.0, 15.5, 5.0], 1, 1000.0, &walk, &free, &near, &none)
+    }
+
+    #[test]
+    fn stand_times_account_for_the_climb_and_do_not_reuse_an_old_spread() {
+        let mut n = Nav::new(Grid::flat(40, 40, 15.5).raised(20, 19.5), 15.0);
+        let start = [5.0, 15.5, 5.0];
+        let stands = [None, Some([5.0, 19.5, 15.0])];
+        let times = n.stand_times(start, 1, &stands, 500.0, 0.1);
+        assert_eq!(times[0], None);
+        assert!(times[1].unwrap() > 100.0);
+        assert!(n.stand_times(start, 2, &[None], 100.0, 0.1).is_empty());
+        assert_eq!(n.stand_times(start, 3, &stands, 80.0, 0.1)[1], Some(80.0));
+        assert!(n.stand_times([-50.0; 3], 4, &stands, 500.0, 0.1).is_empty());
     }
 
     #[test]
