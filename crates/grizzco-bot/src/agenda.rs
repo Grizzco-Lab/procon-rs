@@ -115,7 +115,8 @@ impl Agenda {
         if !nonnegative(moving) {
             return None;
         }
-        if self.steps.is_empty()
+        // Stationary work spends time without paying any of the approach.
+        if from == root.at
             && let Some(&Some(bound)) = first.get(i)
         {
             if !nonnegative(bound) {
@@ -350,12 +351,46 @@ mod tests {
     }
 
     #[test]
-    fn a_route_from_the_current_feet_does_not_price_later_legs() {
+    fn a_route_from_the_current_feet_does_not_price_legs_from_elsewhere() {
         let a = goal(0, 5.0, Effect::Kill);
         let b = goal(1, 6.0, Effect::Kill);
         let plans = propose_with_approaches(start(), &[a, b], travel, &[Some(30.0), Some(95.0)]);
         assert!(plans.iter().all(|p| p.steps[0].window == 0));
         assert_eq!(plans[0].time(), 51.0);
+    }
+
+    #[test]
+    fn a_pickup_at_the_feet_does_not_skip_the_approach() {
+        let pickup = Window {
+            work: 0.0,
+            ..goal(0, 0.0, Effect::Pickup)
+        };
+        let target = goal(1, 1.0, Effect::Kill);
+        let windows = [pickup, target];
+        let plans = propose_with_approaches(start(), &windows, travel, &[None, Some(91.0)]);
+        assert!(plans.is_empty());
+    }
+
+    #[test]
+    fn stationary_work_and_a_route_are_sequential_even_at_the_deadline() {
+        let work = goal(0, 0.0, Effect::Kill);
+        let target = goal(1, 1.0, Effect::Kill);
+        let finish = |first| {
+            propose_with_approaches(start(), &[first, target], travel, &[None, Some(80.0)])
+                .iter()
+                .find(|p| p.steps.len() == 2 && p.steps[0].window == 0)
+                .unwrap()
+                .time()
+        };
+        assert_eq!(finish(work), 100.0);
+        // Even at the same horizontal coordinates a different level invalidates the route.
+        assert_eq!(
+            finish(Window {
+                at: [0.0, 1.0, 0.0],
+                ..work
+            }),
+            21.0
+        );
     }
 
     #[test]
