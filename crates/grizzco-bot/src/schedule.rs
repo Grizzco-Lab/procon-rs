@@ -11,6 +11,12 @@
 //! with ink when it comes. Boss arrivals are the seed's for a first wave (R: the external analysis of the scheduler, 53 of 53 in
 //! ten jobs) and the fixed anchors for the others, how many a local table's, read at run time.
 //!
+//! Set `GB_AGENDA=1` to also propose joint time windows before enumerating
+//! actions. This experimental pass considers up to four outcomes at once,
+//! including kills while carrying an egg. The ordinary scheduler checks
+//! each proposed prefix again and retains its own alternatives. Opening
+//! times and refill rates are estimates. The pass is off by default.
+//!
 //! Constants are marked as in [`crate::tactics`]: F fitted on rows, R read, G a guess.
 
 use crate::brain::{Feet, GunClass, Layer, Name, Proposal, SWIM, WADE_TAPPED, WALK};
@@ -784,8 +790,9 @@ impl Scene {
             * CROWD_FRAMES
     }
 
-    /// An order with one task more, each way there is to go on from here
-    fn go_on(&self, o: &Order, out: &mut Vec<Order>) {
+    /// An order with one task more. Replaying a proposed order must also reach
+    /// targets that the ordinary beam drops by distance.
+    fn go_on<const ALL: bool>(&self, o: &Order, out: &mut Vec<Order>) {
         if o.holding {
             let mut n = o.clone();
             let off = flat(n.at, self.basket);
@@ -815,7 +822,11 @@ impl Scene {
                 n.tasks.push(Task::Bank);
                 out.push(n);
             }
-            return;
+            // A proposed kill can precede the bank. The egg stays on the
+            // player's back throughout it and prevents another pickup.
+            if !ALL {
+                return;
+            }
         }
         // The nearest eggs, those there are and those a kill of this order has brought down
         let mut eggs: Vec<(f32, usize, [f32; 3], bool)> = self
@@ -832,7 +843,14 @@ impl Scene {
             )
             .collect();
         eggs.sort_by(|a, b| a.0.total_cmp(&b.0));
-        for (takes, i, e, down) in eggs.into_iter().take(EGGS_TRIED) {
+        let egg_limit = if o.holding {
+            0
+        } else if ALL {
+            eggs.len()
+        } else {
+            EGGS_TRIED
+        };
+        for (takes, i, e, down) in eggs.into_iter().take(egg_limit) {
             let mut n = o.clone();
             n.t += takes
                 + if o.tasks.is_empty() {
@@ -864,7 +882,8 @@ impl Scene {
             .map(|(i, k)| (way(o.at, k.place), i))
             .collect();
         kills.sort_by(|a, b| a.0.total_cmp(&b.0));
-        for (_, i) in kills.into_iter().take(KILLS_TRIED) {
+        let kill_limit = if ALL { kills.len() } else { KILLS_TRIED };
+        for (_, i) in kills.into_iter().take(kill_limit) {
             let k = &self.kills[i];
             // What throws its ring where the feet are: killed where they are when it throws, or at the basket's edge if they are there by
             // then, or on the way there, its eggs down wherever that is (its next dive follows the feet, so they can be at the basket for it)
@@ -1006,16 +1025,137 @@ impl Scene {
         out.push(n);
     }
 
+    /// Sketch opportunities before enumerating actions. A stand is an estimate
+    /// from the current feet. The ordinary scheduler checks it again at each leg.
+    fn agenda_orders(&self, start: &Order) -> [Vec<Order>; DEPTH] {
+        use crate::agenda::{Effect, Start, Window, propose};
+
+        let mut windows = Vec::new();
+        let mut tasks = Vec::new();
+        let mut add = |task, window| {
+            tasks.push(task);
+            windows.push(window);
+        };
+        for (subject, k) in self.kills.iter().enumerate() {
+            let stand = k.at.unwrap_or_else(|| {
+                let d = toward(k.place, start.at);
+                let off = flat(start.at, k.place).min(k.stand);
+                [k.place[0] + off * d[0], k.place[1], k.place[2] + off * d[1]]
+            });
+            // A fixed opening can close. A window triggered by arrival starts
+            // its clock at the stand, so the wind-up is part of the work.
+            let closes = if k.every > 0.0 && k.after_arrival == 0.0 {
+                self.time.min(k.opens + k.lasts)
+            } else {
+                self.time
+            };
+            let kill = |at, opens| Window {
+                subject,
+                at,
+                opens,
+                closes,
+                work: k.needs + k.after_arrival,
+                ink: k.ink,
+                value: self.kill_odds * (k.eggs * KILL_EGG_SHARE + k.threat * self.time),
+                effect: Effect::Kill,
+            };
+            add(Task::Kill(k.key), kill(stand, k.ring_in.unwrap_or(k.opens)));
+            // A walking pursuer can approach while the player does other work.
+            // The separate flight and ring rules remain in the ordinary beam.
+            let distance = flat(k.place, self.home) - k.stand;
+            if k.follows
+                && k.flies.is_none()
+                && k.ring_in.is_none()
+                && k.comes > 0.0
+                && distance > 0.0
+            {
+                add(
+                    Task::Lure(k.key),
+                    kill(self.home, k.opens.max(distance / k.comes)),
+                );
+            }
+        }
+        for (i, &at) in self.eggs.iter().enumerate() {
+            add(
+                Task::Fetch(at),
+                Window {
+                    subject: self.kills.len() + i,
+                    at,
+                    opens: 0.0,
+                    closes: self.time,
+                    work: 0.0,
+                    ink: 0.0,
+                    value: 0.0,
+                    effect: Effect::Pickup,
+                },
+            );
+        }
+        add(
+            Task::Bank,
+            Window {
+                subject: self.kills.len() + self.eggs.len(),
+                at: self.basket,
+                opens: 0.0,
+                closes: self.time,
+                work: 0.0,
+                ink: 0.0,
+                value: 1.0,
+                effect: Effect::Deposit,
+            },
+        );
+        let initial = Start {
+            at: start.at,
+            ink: start.ink,
+            held: start.holding,
+            horizon: self.time,
+            moving_refill: INK_ABOUT,
+            waiting_refill: INK_SITTING,
+        };
+        let mut extra: [Vec<Order>; DEPTH] = core::array::from_fn(|_| Vec::new());
+        let mut choices = Vec::new();
+        for plan in propose(initial, &windows, way) {
+            let mut order = start;
+            for (step, layer) in plan.steps.iter().zip(&mut extra) {
+                debug_assert!(step.start >= windows[step.window].opens);
+                choices.clear();
+                self.go_on::<true>(order, &mut choices);
+                let Some(next) = choices.drain(..).find(|n| {
+                    n.tasks.last() == Some(&tasks[step.window])
+                        && n.t <= windows[step.window].closes
+                }) else {
+                    break;
+                };
+                layer.push(next);
+                order = layer.last().unwrap();
+            }
+        }
+        extra
+    }
+
     /// The best order of tasks there is, and the best with each first task
     fn best(&self, start: Order) -> (Order, Vec<(Task, f32)>) {
+        self.best_with(start, crate::agenda::enabled())
+    }
+
+    fn best_with(&self, start: Order, agenda: bool) -> (Order, Vec<(Task, f32)>) {
+        let mut extra = agenda.then(|| self.agenda_orders(&start));
         let mut beam = vec![start.clone()];
         let mut best = start;
         let mut firsts: Vec<(Task, f32)> = Vec::new();
         let basket = self.basket;
-        for _ in 0..DEPTH {
+        for depth in 0..DEPTH {
             let mut next = Vec::with_capacity(BEAM * 8);
             for o in &beam {
-                self.go_on(o, &mut next);
+                self.go_on::<false>(o, &mut next);
+            }
+            // Score all prefixes by the same worth, including the value of
+            // eggs actually dropped on a kill and any continuation to the bank.
+            if let Some(layers) = &mut extra {
+                for order in layers[depth].drain(..) {
+                    if !next.iter().any(|n| n.tasks == order.tasks) {
+                        next.push(order);
+                    }
+                }
             }
             if next.is_empty() {
                 break;
@@ -1904,6 +2044,39 @@ mod tests {
         let (best, _) = s.best(start(s.me));
         assert!(matches!(best.tasks[0], Task::Kill(_)), "{:?}", best.tasks);
         assert!(best.banked >= 2.0, "{:?} {}", best.tasks, best.banked);
+    }
+
+    #[test]
+    fn a_short_window_outside_the_nearest_kills_can_win_but_still_needs_a_clear_way() {
+        let me = [0.0, 15.5, 0.0];
+        let nearby = (0..KILLS_TRIED).map(|i| Kill {
+            key: (i as u16, 1),
+            eggs: 1.0,
+            ..lid_kill([-(i as f32 + 1.0), 15.5, 0.0])
+        });
+        let urgent = Kill {
+            key: (100, 1),
+            at: Some([12.0, 15.5, 0.0]),
+            opens: 100.0,
+            lasts: 50.0,
+            needs: 20.0,
+            after_arrival: 0.0,
+            ..lid_kill([16.0, 15.5, 0.0])
+        };
+        let task = Task::Kill(urgent.key);
+        let mut s = scene(me, nearby.chain([urgent]).collect(), vec![]);
+        s.time = 190.0;
+        let (_, original) = s.best_with(start(me), false);
+        assert!(!original.iter().any(|(first, _)| *first == task));
+        let (chosen, firsts) = s.best_with(start(me), true);
+        assert_eq!(chosen.tasks.first(), Some(&task));
+        assert!(firsts.iter().any(|(first, _)| *first == task));
+
+        // The stand looks reachable in the proposal. The crowd on the
+        // actual first leg makes the next opening too late for this wave.
+        s.comers.push([8.0, 15.5, 0.0]);
+        let (_, blocked) = s.best_with(start(me), true);
+        assert!(!blocked.iter().any(|(first, _)| *first == task));
     }
 
     #[test]

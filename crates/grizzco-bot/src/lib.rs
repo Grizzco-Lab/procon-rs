@@ -20,6 +20,7 @@
 
 extern crate alloc;
 
+mod agenda;
 pub mod brain;
 pub mod control;
 pub mod danger;
