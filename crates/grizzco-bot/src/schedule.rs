@@ -40,6 +40,8 @@ const DEPTH: usize = 9;
 /// How many eggs and things to kill are looked at from each place: the nearest
 const EGGS_TRIED: usize = 4;
 const KILLS_TRIED: usize = 5;
+/// Only estimate the first approach in detail, for at most eight seconds.
+const APPROACH_FRAMES: f32 = 480.0;
 /// Another first task has to bank this many eggs more than the one it is at: a plan that swings is none (F: b101, a change
 /// of task 6 times a second)
 const KEEP: f32 = 0.7;
@@ -763,6 +765,8 @@ struct Scene {
     ring_lure: [f32; 3],
     time: f32,
     kills: Vec<Kill>,
+    /// First-leg route estimates, indexed by kill, empty without navigation.
+    approaches: Vec<Option<f32>>,
     eggs: Vec<[f32; 3]>,
     comers: Vec<[f32; 3]>,
     /// How much the first way costs on top, by where it goes
@@ -914,7 +918,17 @@ impl Scene {
             // Go to its place, or to it: it meets the feet part of the way if it comes
             let speed = SPEED / DETOUR;
             let (walk, to) = match k.at {
-                Some(q) => (flat(o.at, q) / speed, q),
+                Some(q) => {
+                    let mut walk = flat(o.at, q) / speed;
+                    // Both beams can propose the same first task. Charge
+                    // the same approach before merging identical orders.
+                    if o.tasks.is_empty()
+                        && let Some(&Some(t)) = self.approaches.get(i)
+                    {
+                        walk = walk.max(t);
+                    }
+                    (walk, q)
+                }
                 None => (
                     (flat(o.at, k.place) - k.stand).max(0.0) / (speed + k.comes),
                     k.place,
@@ -1056,7 +1070,9 @@ impl Scene {
                 closes,
                 work: k.needs + k.after_arrival,
                 ink: k.ink,
-                value: self.kill_odds * (k.eggs * KILL_EGG_SHARE + k.threat * self.time),
+                // The kill removes a threat. Its future drops are neither
+                // pickups nor deposits in the proposal.
+                value: self.kill_odds * k.threat * self.time,
                 effect: Effect::Kill,
             };
             add(Task::Kill(k.key), kill(stand, k.ring_in.unwrap_or(k.opens)));
@@ -1113,7 +1129,20 @@ impl Scene {
         };
         let mut extra: [Vec<Order>; DEPTH] = core::array::from_fn(|_| Vec::new());
         let mut choices = Vec::new();
-        for plan in propose(initial, &windows, way) {
+        let proposals = if self.approaches.is_empty() {
+            propose(initial, &windows, way)
+        } else {
+            let first: Vec<_> = tasks
+                .iter()
+                .zip(&windows)
+                .map(|(task, w)| match task {
+                    Task::Kill(_) => self.approaches[w.subject],
+                    _ => None,
+                })
+                .collect();
+            crate::agenda::propose_with_approaches(initial, &windows, way, &first)
+        };
+        for plan in proposals {
             let mut order = start;
             for (step, layer) in plan.steps.iter().zip(&mut extra) {
                 debug_assert!(step.start >= windows[step.window].opens);
@@ -1479,7 +1508,8 @@ impl crate::brain::Brain {
         let Some(basket) = w.basket else { return };
         let p = w.pos();
         let high = w.quota >= HIGH_QUOTA + w.wave;
-        let scene = Scene {
+        let mut scene = Scene {
+            approaches: Vec::new(),
             basket,
             home: if self.home[0].is_finite() {
                 self.home
@@ -1530,6 +1560,13 @@ impl crate::brain::Brain {
             down: Vec::new(),
             tasks: Vec::new(),
         };
+        if crate::agenda::enabled()
+            && let Some(nav) = self.nav.as_mut()
+        {
+            let stands: Vec<_> = scene.kills.iter().map(|k| k.at).collect();
+            scene.approaches =
+                nav.stand_times(p, w.f, &stands, scene.time.min(APPROACH_FRAMES), SPEED);
+        }
         let (best, firsts) = scene.best(start);
         // Stays with what it is at unless another is plainly better
         let worth = best.worth(basket);
@@ -1978,6 +2015,7 @@ mod tests {
 
     fn scene(me: [f32; 3], kills: Vec<Kill>, eggs: Vec<[f32; 3]>) -> Scene {
         Scene {
+            approaches: Vec::new(),
             basket: [0.0, 15.5, 0.0],
             home: [5.0, 15.5, 0.0],
             ring_lure: [3.5, 15.5, 0.0],
@@ -2072,11 +2110,34 @@ mod tests {
         assert_eq!(chosen.tasks.first(), Some(&task));
         assert!(firsts.iter().any(|(first, _)| *first == task));
 
+        s.approaches = vec![None; s.kills.len()];
+        s.approaches[KILLS_TRIED] = Some(160.0);
+        let (_, late) = s.best_with(start(me), true);
+        assert!(!late.iter().any(|(first, _)| *first == task));
+        s.approaches.clear();
+
         // The stand looks reachable in the proposal. The crowd on the
         // actual first leg makes the next opening too late for this wave.
         s.comers.push([8.0, 15.5, 0.0]);
         let (_, blocked) = s.best_with(start(me), true);
         assert!(!blocked.iter().any(|(first, _)| *first == task));
+    }
+
+    #[test]
+    fn a_shared_first_task_cannot_bypass_the_approach_in_the_ordinary_beam() {
+        let me = [0.0, 15.5, 0.0];
+        let target = Kill {
+            at: Some(me),
+            needs: 20.0,
+            every: 0.0,
+            after_arrival: 0.0,
+            ..lid_kill([2.0, 15.5, 0.0])
+        };
+        let mut s = scene(me, vec![target], vec![]);
+        s.time = 100.0;
+        assert!(!s.best_with(start(me), false).1.is_empty());
+        s.approaches = vec![Some(90.0)];
+        assert!(s.best_with(start(me), true).1.is_empty());
     }
 
     #[test]
