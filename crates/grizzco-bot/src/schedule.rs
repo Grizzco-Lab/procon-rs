@@ -450,32 +450,26 @@ const FLIPPER_ROUND: f32 = 476.0;
 const RING_LURE_OFF: f32 = LID_ENDS_OFF;
 const RING_LURE_NEAR: f32 = 1.5;
 
+/// Start and end of the first usable firing window, in frames from now.
+fn first_window(k: &Kill, there: f32) -> (f32, f32) {
+    if k.every <= 0.0 {
+        return (there + k.after_arrival, f32::INFINITY);
+    }
+    if k.after_arrival > 0.0 {
+        let open = k.opens.max(there + k.after_arrival);
+        return (open, open + k.lasts);
+    }
+    let mut at = k.opens;
+    while at + k.lasts < there + SHOT_SETTLE {
+        at += k.every;
+    }
+    (at.max(there), at + k.lasts)
+}
+
 /// Frames a kill is done in, from a frame the feet are there
 fn done_at(k: &Kill, there: f32) -> f32 {
-    if k.every <= 0.0 {
-        return there + k.after_arrival + k.needs;
-    }
-    let mut open = k.opens.max(there + k.after_arrival);
-    if k.after_arrival <= 0.0 {
-        // The first window from when the feet are there that has anything left
-        let mut at = k.opens;
-        while at + k.lasts < there + SHOT_SETTLE {
-            at += k.every;
-        }
-        open = at.max(there);
-    }
+    let (mut end, mut window_end) = first_window(k, there);
     let mut left = k.needs;
-    let mut end = open;
-    let mut window_end = if k.after_arrival > 0.0 {
-        open + k.lasts
-    } else {
-        // The window it fell in
-        let mut at = k.opens;
-        while at + k.lasts < open {
-            at += k.every;
-        }
-        at + k.lasts
-    };
     for _ in 0..8 {
         let fits = (window_end - end).max(0.0);
         if left <= fits {
@@ -486,6 +480,18 @@ fn done_at(k: &Kill, there: f32) -> f32 {
         window_end = end + k.lasts;
     }
     end + left
+}
+
+/// Only the wait before the first burst is available for a detour. Time at
+/// the stand to trigger an opening and gaps between bursts are already spoken for.
+fn paint_before(k: &Kill, there: f32) -> f32 {
+    let (open, close) = first_window(k, there);
+    let by = if k.after_arrival > 0.0 {
+        open - k.after_arrival
+    } else {
+        open.min(close - SHOT_SETTLE)
+    };
+    (by - there).max(0.0)
 }
 
 /// Frames to settle the aim on what is to be shot
@@ -1335,7 +1341,7 @@ impl crate::brain::Brain {
                     Some(q) => flat(p, q) / (SPEED / DETOUR),
                     None => (flat(p, k.place) - k.stand).max(0.0) / (SPEED / DETOUR + k.comes),
                 };
-                (done_at(&k, there) - k.needs - there).clamp(0.0, due.max(0.0))
+                paint_before(&k, there).min(due.max(0.0))
             }),
             Some(Task::Lure(key)) => kill(key).map_or(0.0, |k| {
                 if let Some(ring_in) = k.ring_in {
@@ -2074,6 +2080,62 @@ mod tests {
             ..steel
         };
         assert_eq!(done_at(&open, 40.0), 104.0);
+    }
+
+    #[test]
+    fn a_gap_between_bursts_cannot_pay_for_paint_before_the_first_shot() {
+        let target = Kill {
+            opens: 0.0,
+            every: 428.0,
+            lasts: 40.0,
+            needs: 64.0,
+            after_arrival: 0.0,
+            ..lid_kill([0.0; 3])
+        };
+        assert_eq!(done_at(&target, 0.0), 452.0);
+        assert_eq!(done_at(&target, PAINT_SPARE_LEAST), 880.0);
+        assert_eq!(paint_before(&target, 0.0), 0.0);
+        assert_eq!(paint_before(&target, 40.0 - SHOT_SETTLE), 0.0);
+        // Too late to settle on this pass, so the next opening is free to wait for.
+        assert_eq!(paint_before(&target, 31.0), 397.0);
+        let later = Kill {
+            opens: 190.0,
+            ..target
+        };
+        assert_eq!(paint_before(&later, 20.0), 170.0);
+    }
+
+    #[test]
+    fn mandatory_time_at_the_stand_cannot_be_spent_elsewhere() {
+        let mut target = lid_kill([0.0; 3]);
+        target.opens = 0.0;
+        assert_eq!(paint_before(&target, 10.0), 0.0);
+        target.opens = 250.0;
+        assert_eq!(paint_before(&target, 10.0), 240.0 - target.after_arrival);
+        target.every = 0.0;
+        assert_eq!(paint_before(&target, 10.0), 0.0);
+    }
+
+    #[test]
+    fn spending_the_whole_paint_budget_preserves_the_first_burst() {
+        for lasts in [3.0, SHOT_SETTLE, 96.0] {
+            let target = Kill {
+                opens: 200.0,
+                every: 428.0,
+                lasts,
+                needs: 64.0,
+                after_arrival: 0.0,
+                ..lid_kill([0.0; 3])
+            };
+            for arrival in [0.0, 190.0, 200.0, 286.0, 290.0, 627.0] {
+                let delayed = arrival + paint_before(&target, arrival);
+                assert_eq!(
+                    first_window(&target, arrival),
+                    first_window(&target, delayed)
+                );
+                assert_eq!(done_at(&target, arrival), done_at(&target, delayed));
+            }
+        }
     }
 
     #[test]
