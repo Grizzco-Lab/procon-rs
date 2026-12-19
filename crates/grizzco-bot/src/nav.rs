@@ -966,6 +966,13 @@ impl Nav {
                     if self.grid.surface(nx, nz, l).is_nan() {
                         break;
                     }
+                    let n = self.node(nx, nz, l);
+                    let i = n as usize;
+                    // Walking and climbing only add time. Skip the terrain and ink
+                    // queries when even a free step could not improve this arrival.
+                    if self.stamp[i] == round && self.best[i] <= cost {
+                        continue;
+                    }
                     let up = if self.step_cost(y, nx, nz, l).is_some() {
                         0.0
                     } else if climbs && (dx == 0 || dz == 0) {
@@ -976,13 +983,11 @@ impl Nav {
                     } else {
                         continue;
                     };
-                    let n = self.node(nx, nz, l);
                     if self.blocked.contains_key(&n) {
                         continue;
                     }
                     let q = self.grid.centre(nx, nz, self.grid.surface(nx, nz, l));
                     let t = cost + len * self.grid.cell / speed(q).max(0.01) + up;
-                    let i = n as usize;
                     // A wall is climbed from its foot: that has to stay free until the climb is done
                     let foot_free = up == 0.0 || allow(self.grid.centre(ix, iz, y), t);
                     if t <= limit
@@ -1136,6 +1141,33 @@ mod tests {
 
     fn free(_: [f32; 3], _: f32) -> f32 {
         0.0
+    }
+
+    #[test]
+    fn spread_can_improve_a_slow_diagonal_and_start_a_new_search() {
+        let mut n = nav();
+        let start = n.grid.centre(10, 10, 15.5);
+        let goal = n.grid.centre(11, 11, 15.5);
+        let cell = n.grid.cell;
+        // Entering the slow tile diagonally costs more than two axial steps.
+        let speed = |q| {
+            assert_ne!(q, start, "a return to the origin cannot save time");
+            if q == goal { 0.05 } else { 0.2 }
+        };
+        let mut arrival = None;
+        n.spread(start, 100.0, false, &speed, &|_, _| true, &mut |q, t| {
+            if q == goal {
+                arrival = Some(t);
+            }
+        });
+        assert_eq!(arrival, Some(cell / 0.2 + cell / 0.05));
+
+        // A zero arrival from the previous search must not block the return.
+        let mut reached = false;
+        n.spread(goal, 100.0, false, &walk, &|_, _| true, &mut |q, _| {
+            reached |= q == start;
+        });
+        assert!(reached);
     }
 
     #[test]
