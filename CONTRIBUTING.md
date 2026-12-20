@@ -43,7 +43,8 @@ Switch HDMI ──capture card──> Linux PC (grizzco-lab) ──> dashboard :
 - Raspberry Pi 4 (or another Linux board with a USB device controller), with
   USB gadget support
 - Nintendo Switch or Switch 2, docked, and a wired Pro Controller
-- A Linux PC with `ffmpeg` and a capture card (tested with the Elgato 4K X); an
+- A Linux PC with `ffmpeg` and a capture card (tested with the Elgato 4K X and
+  the AVerMedia Live Gamer Ultra 2.1); an
   NVIDIA GPU for the default NVENC encoders, or libx264 (see `config.example.toml`).
   PulseAudio for recording sound
 - Rust (stable; `rust-toolchain.toml` adds the `aarch64-unknown-linux-musl`
@@ -211,9 +212,13 @@ as with Tailscale Funnel).
   has been plugged into the console itself). The proxy resets it at start to
   force USB; if it happens while running, replug it and restart the proxy.
 - **No video**: a capture card can only be opened by one program; close OBS.
-- **"No frames from /dev/video0 in 1500 ms, reopening it"** at start: the
-  Elgato 4K X streams only on every other start, so the lab reopens it; it
-  goes on while the console sends no picture.
+- **"No frames from /dev/video0 in 1500 ms, reopening it"** at start: a card
+  may give no frame on a start (the Elgato 4K X on every other one, the
+  AVerMedia Live Gamer Ultra 2.1 on its first after a while), so the lab
+  reopens it; it goes on while the console sends no picture. The lab opens
+  the card only while something needs its picture (a page showing the
+  preview, a recording, AgentZero's live policy) and lets it go 15 s after,
+  so this line comes with every page that starts watching.
 - **"The capture card lost N frames … skipped"**: the first loss is logged
   at once, then at most a line a minute while it goes on, with the rate
   per 1000 frames. A few at the start are harmless; a steady rate means

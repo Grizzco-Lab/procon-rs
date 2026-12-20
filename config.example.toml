@@ -57,7 +57,7 @@ input = "/dev/video0"
 # stage_pictures = "https://..."
 # Capture frame rate
 fps = 60
-# Elgato 4K X mode, the same one OBS uses: YUYV 1920x1080
+# A capture card's uncompressed mode, the one OBS uses too: YUYV 1920x1080
 v4l2_args = ["-input_format", "yuyv422", "-video_size", "1920x1080"]
 # The lab reads a YUYV capture card itself (memory-mapped, the kernel's
 # timestamps; the lowest latency for AgentZero); false leaves it to ffmpeg,
@@ -77,8 +77,9 @@ preview_height = 1080
 preview_fps = 60
 # Low latency NVENC; use ["-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-b:v", "6M"] without an NVIDIA GPU
 # Sound track of the recordings: a PulseAudio source (pactl list short sources), "" for none
-# (an Elgato 4K X: alsa_input.usb-Elgato_Elgato_4K_X_<serial>-02.analog-stereo; a software
-# console: grizzco-console.monitor)
+# (a capture card's, such as alsa_input.usb-AVerMedia_Live_Gamer_Ultra_2.1_<serial>-02.analog-stereo
+# or alsa_input.usb-Elgato_Elgato_4K_X_<serial>-02.analog-stereo; a software console:
+# grizzco-console.monitor)
 audio_input = ""
 # How much later that sound arrives than the picture, in ms
 audio_offset_ms = 0

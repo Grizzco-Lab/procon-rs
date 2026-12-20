@@ -515,7 +515,7 @@ function lendScreen(host) {
 const previewShown = () =>
   (root.dataset.app === "studio" || screenLent) && !document.hidden;
 
-// The lab reads a software console's picture only while someone needs it, so
+// The lab reads the video input only while someone needs its picture, so
 // it hears whether this page shows the preview, and a viewer's frames start
 // when it does. It encodes the picture as large as the largest page shows it,
 // so it hears that too.
