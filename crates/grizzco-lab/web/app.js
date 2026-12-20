@@ -1508,6 +1508,9 @@ function onPreviewChunk(data) {
 $("video-input").addEventListener("change", (event) =>
   sendCommand({ action: "set_video_input", input: event.target.value }),
 );
+$("video-look").addEventListener("click", () =>
+  sendCommand({ action: "look_again" }),
+);
 // Game settings: any change sends them all; they apply from the next session
 const gameForm = $("game-settings");
 gameForm.addEventListener("change", () => {
@@ -1640,18 +1643,38 @@ let shownVideo = null;
 /** How long after the capture card lost a frame its chip stays amber */
 const CAPTURE_LOSS_MS = 60 * 1000;
 
+/** A Unix ms as the clock shows it: hours and minutes */
+const clockTime = (ms) =>
+  new Date(ms).toLocaleTimeString(i18nLocale(), {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+
 /**
  * The Studio's capture card chip, while the lab reads the card itself: the
  * frames skipped (corrupted or short) or dropped by its driver since the
  * reader started and in the file being recorded; amber while it loses
  * frames, or once the recording lost some. None of them reach a file: the
- * frame before stands in for each.
+ * frame before stands in for each. Grey while the card rests: its picture
+ * stood still, so neither it nor its sound is read.
  */
 function renderCaptureChip(status = shownVideo) {
   shownVideo = status;
   const chip = $("s-capture-chip");
   const capture = status?.capture;
-  chip.hidden = !capture;
+  const resting = status?.resting_since_ms;
+  chip.hidden = !capture && !resting;
+  // A look at a resting card is still the rest, not a reading
+  if (resting) {
+    setChip(
+      "s-capture-chip",
+      "idle",
+      t("chip.capture.resting"),
+      t("chip.capture.restingTitle", { time: clockTime(resting) }),
+    );
+    return;
+  }
   if (!capture) return;
   const number = (n) => n.toLocaleString(i18nLocale());
   const counts = (c) => ({
@@ -1666,11 +1689,7 @@ function renderCaptureChip(status = shownVideo) {
   const losing =
     capture.last_loss_ms != null &&
     Date.now() - capture.last_loss_ms < CAPTURE_LOSS_MS;
-  const time = new Date(capture.started_ms).toLocaleTimeString(i18nLocale(), {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
+  const time = clockTime(capture.started_ms);
   setChip(
     "s-capture-chip",
     recorded > 0 || losing ? "warning" : "good",
@@ -1846,9 +1865,15 @@ function renderVideo(status) {
       : "No sound arriving";
   $("audio-note").title = status.audio_input ?? "";
   $("no-signal").hidden = status.live;
+  $("video-look").hidden = !status.resting_since_ms;
   if (!status.input) {
     $("video-title").textContent = "No video source";
     $("video-message").textContent = "Pick an input above";
+  } else if (status.resting_since_ms) {
+    $("video-title").textContent = t("video.resting", {
+      time: clockTime(status.resting_since_ms),
+    });
+    $("video-message").textContent = t("video.restingNote");
   } else if (status.error) {
     $("video-title").textContent = "Video input unavailable";
     // A busy capture card is almost always OBS holding it

@@ -290,6 +290,8 @@ pub enum Command {
     SetVideoInput {
         input: String,
     },
+    /// Look at a resting capture card again (the preview's Look again)
+    LookAgain,
     SetVideoQuality {
         height: u32,
         fps: u32,
@@ -863,6 +865,7 @@ impl Studio {
                 self.video.set_input(input)?;
                 self.save_state()?;
             }
+            Command::LookAgain => self.video.look_again(),
             Command::SetVideoQuality { height, fps } => {
                 self.video.set_quality(height, fps)?;
                 self.save_state()?;
