@@ -25,6 +25,8 @@
 // (a promise of [truth, prediction]) and title (of the full overlay). Frames
 // and thumbnails load through the page's request queue (`imageUrl` in
 // app.js), after the app's data, and stop when they are no longer wanted.
+// The lab's videos play from `videoUrl(query)`: the file, or for a Matroska
+// recording where H.264 in Matroska does not play smoothly its HLS playlist.
 "use strict";
 
 /** Stick difference (raw 12-bit units) that counts as a mismatch */
@@ -72,6 +74,28 @@ const FULL_KEYS = [
   ["l", "L"],
   ["zl", "ZL"],
 ];
+
+/** Whether a Matroska recording plays as HLS: where the browser plays HLS
+ * itself but does not say it plays H.264 in Matroska for sure (WebKit, so
+ * every browser on an iPad, where such a file stands still a second or two
+ * every few); Chrome answers "probably" and plays the file as it is */
+const MATROSKA_AS_HLS = (() => {
+  const video = document.createElement("video");
+  return (
+    video.canPlayType('video/x-matroska; codecs="avc1.640028, opus"') !==
+      "probably" && video.canPlayType("application/vnd.apple.mpegurl") !== ""
+  );
+})();
+
+/** Where a <video> plays the lab's video named by `query` (kind, ref,
+ * start_s, end_s, file, r): `/api/cuttlefish/video`, or for a Matroska file
+ * where MATROSKA_AS_HLS its HLS playlist, made by the lab from the file */
+function videoUrl(query) {
+  const q = new URLSearchParams(query);
+  const name = (q.get("r") && q.get("file")) || q.get("ref") || "";
+  const hls = MATROSKA_AS_HLS && /\.mkv$/i.test(name);
+  return `/api/cuttlefish/${hls ? "video.m3u8" : "video"}?${q}`;
+}
 
 function escapeHtml(text) {
   return String(text).replace(

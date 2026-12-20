@@ -835,7 +835,7 @@
   function videoSource(v, id) {
     const query = videoQuery(v, id);
     return {
-      video: `/api/cuttlefish/video?${query}`,
+      video: videoUrl(query),
       fps: player.fps,
       sound: true,
       thumb(n) {

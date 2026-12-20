@@ -7,7 +7,8 @@
 // runs follow the video. Runs
 // after app.js, player.js and stages.js and uses their helpers ($,
 // escapeHtml, stickPercent, appUrl, StageMap). Runs go through /api/predictor (see
-// src/predictor.rs); the video plays from /api/cuttlefish/video. State lives
+// src/predictor.rs); the video plays from /api/cuttlefish/video (or its HLS
+// playlist where Matroska does not play smoothly, videoUrl). State lives
 // in the address: /predictor/<video>/<checkpoint>?t=<seconds>, or for a
 // video without predictions of the checkpoint yet its source's fields,
 // /predictor?kind=session&s=&seg=&ckpt=&t= (id= for a review, path= for a
@@ -1287,7 +1288,7 @@
     drawStage(pred.run);
     player.open(
       {
-        video: `/api/cuttlefish/video?${new URLSearchParams(run.play)}`,
+        video: videoUrl(run.play),
         fps: run.fps,
         sound: true,
         thumb: thumbOf(run.play),
@@ -1524,7 +1525,7 @@
     drawStage(run);
     player.open(
       {
-        video: `/api/cuttlefish/video?${new URLSearchParams(run.play)}`,
+        video: videoUrl(run.play),
         fps: run.fps || 30,
         sound: true,
         thumb: thumbOf(run.play),
@@ -1610,7 +1611,7 @@
     drawStage(pred.run);
     player.open(
       {
-        video: `/api/cuttlefish/video?${new URLSearchParams(video.play)}`,
+        video: videoUrl(video.play),
         fps: rate,
         sound: true,
         thumb: thumbOf(video.play),
