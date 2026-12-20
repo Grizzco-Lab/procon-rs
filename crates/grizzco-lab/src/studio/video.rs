@@ -2,10 +2,8 @@
 //!
 //! Three kinds of ffmpeg share the work, joined by the lab:
 //!
-//! - The grabber owns the input for as long as it is selected and turns it
-//!   into raw 1080p frames at the capture rate. Reopening a capture card is
-//!   slow (the Elgato 4K X only streams on every other start), so nothing but
-//!   choosing another input restarts it.
+//! - The grabber owns the input while its picture is needed (see below) and
+//!   turns it into raw 1080p frames at the capture rate.
 //! - The preview encoder gets those frames thinned to the preview rate,
 //!   scales them to the preview size and encodes low-latency H.264 as
 //!   fragmented MP4, one frame per fragment, which the dashboard plays with a
@@ -18,7 +16,8 @@
 //! - A recording encoder per video file, fed the same frames from Record on,
 //!   so a file begins with the next frame and pausing never touches the input.
 //!
-//! A V4L2 capture card in YUYV (the Elgato 4K X's uncompressed mode) is read
+//! A V4L2 capture card in YUYV (the uncompressed mode of cards such as the
+//! Elgato 4K X and the AVerMedia Live Gamer Ultra 2.1) is read
 //! by the lab itself instead ([`crate::studio::v4l2`]): memory-mapped, a few
 //! buffers, each frame taken as soon as the kernel has it, with the kernel's
 //! timestamp. The reader puts the frames on the constant rate ([`ConstantRate`],
@@ -26,8 +25,8 @@
 //! whose raw 1080p frames go on as the grabber's would. ffmpeg's own v4l2
 //! input asks for 256 buffers, so frames it falls behind on queue in the
 //! kernel for good, and it passes each through four threads before a pipe.
-//! When reading the device ourselves fails ([`DIRECT_TRIES`] starts without
-//! a frame), or its format is another, ffmpeg reads it (`v4l2_direct`).
+//! When the device does not open for our reader ([`DIRECT_TRIES`] times in a
+//! row), or its format is another, ffmpeg reads it (`v4l2_direct`).
 //!
 //! Our reader counts what the card delivers ([`CaptureCounts`]): frames,
 //! the corrupted or short ones it skips, and the ones the driver dropped
@@ -56,10 +55,14 @@
 //! without a console); its frames are stamped with the time they were read.
 //! And it can be a software console, an emulator sending its frames to a
 //! Unix socket ([`crate::studio::frame_socket`]): read by the same reader as a
-//! capture card, with the times the emulator gave them. Its picture is read
-//! only while someone needs it (a page showing the preview, a recording, the
-//! Predictor's live policy): [`Video::follow_need`] keeps the socket closed, and
-//! the converter and the preview encoder stopped, the rest of the time.
+//! capture card, with the times the emulator gave them.
+//!
+//! Whatever the input, its picture is read only while someone needs it (a
+//! page showing the preview, a recording, the Predictor's live policy):
+//! [`Video::follow_need`] keeps it closed the rest of the time (a capture
+//! card's device, so the card does not stream for hours unwatched; a
+//! console's socket, so the emulator has nowhere to copy to), and the
+//! converter and the preview encoder stopped; the lab starts that way.
 //!
 //! Frames reach recordings at a constant rate: frame `n` of a file was captured
 //! `n / fps` seconds after its first frame, whose Unix time is kept. That time
@@ -102,13 +105,13 @@ use tokio::sync::broadcast;
 /// How long a new grabber may take to deliver its first frame
 const FIRST_FRAME_TIMEOUT: Duration = Duration::from_millis(1500);
 
-/// How often the need for a software console's picture is looked at, so a
-/// viewer, a recording or a policy that starts waits at most this before the
-/// socket listens again
+/// How often the need for the input's picture is looked at, so a viewer, a
+/// recording or a policy that starts waits at most this before the input is
+/// read again
 const NEED_EVERY: Duration = Duration::from_millis(100);
 
-/// How long a software console's picture stays up after the last need ended,
-/// so a glance at another app does not close and reopen everything
+/// How long the input's picture stays up after the last need ended, so a
+/// glance at another app does not close and reopen everything
 const RELEASE_AFTER: Duration = Duration::from_secs(15);
 
 /// Frames queued for a recording encoder that is still starting up
@@ -167,8 +170,9 @@ fn policy_gap_ns(fps: u32) -> u64 {
 /// should stop
 const DEVICE_POLL: Duration = Duration::from_millis(100);
 
-/// Starts of our own V4L2 reader without a frame before ffmpeg reads the
-/// device instead (the Elgato 4K X streams only on every other start)
+/// Failed opens of the device by our own V4L2 reader in a row before ffmpeg
+/// reads it instead; another input, or a release, gives our reader its
+/// chances again
 pub const DIRECT_TRIES: u32 = 3;
 
 /// While the capture card keeps losing frames, the log sums them up at most
@@ -573,14 +577,10 @@ struct Inner {
     grabber: Option<Grabber>,
     preview: Option<Worker>,
     error: Option<String>,
-    /// The input is a software console nobody needs now: no socket, no
-    /// converter, no preview encoder (see [`Video::follow_need`])
+    /// Nobody needs the input's picture now: nothing reads it (no device
+    /// open, no socket), no converter, no preview encoder (see
+    /// [`Video::follow_need`])
     released: bool,
-}
-
-/// Whether the input is a software console's socket
-fn is_frame_socket(input: &str) -> bool {
-    frame_socket::socket_path(input).is_some()
 }
 
 /// What turns the input into the grabber's raw 1080p frames
@@ -759,7 +759,7 @@ impl PreviewSizer {
     }
 }
 
-/// Whether a software console's picture is released from now on: never while
+/// Whether the input's picture is released from now on: never while
 /// it is needed; when not, it stays as it is until [`RELEASE_AFTER`] after
 /// the last need
 fn stays_released(released: bool, needed: bool, since_needed: Duration) -> bool {
@@ -782,7 +782,8 @@ impl Video {
         let audio = Some(config.audio_input.clone())
             .filter(|source| !source.is_empty())
             .map(Audio::start);
-        let released = input.as_deref().is_some_and(is_frame_socket);
+        // Read once something needs its picture (`follow_need`)
+        let released = input.is_some();
         let preview_step = size_16_9(config.preview_height).1;
         let video = Self {
             inner: Arc::new(Mutex::new(Inner {
@@ -835,20 +836,20 @@ impl Video {
         }
     }
 
-    /// Whether anything takes a software console's picture now
+    /// Whether anything takes the input's picture now
     fn picture_needed(&self) -> bool {
         !lock(&self.preview_viewers).is_empty()
             || lock(&self.recording).is_some()
             || lock(&self.policy_sink).is_some()
     }
 
-    /// Read a software console only while its picture is needed: released,
-    /// the lab has no listener at the socket's path, so the emulator's sender
-    /// has nowhere to copy to, and no converter or preview encoder. A
-    /// recording that starts meanwhile waits for its first frame as it does
-    /// for a console not connected yet: its file starts at that frame.
-    /// Other inputs are always read. The preview's height follows its viewers
-    /// here too, whatever the input.
+    /// Read the input only while its picture is needed: released, a capture
+    /// card's device is closed and a software console's socket has no
+    /// listener, so the emulator's sender has nowhere to copy to, and no
+    /// converter or preview encoder runs. A recording that starts meanwhile
+    /// waits for its first frame as it does for a console not connected yet:
+    /// its file starts at that frame. The preview's height follows its
+    /// viewers here too.
     fn follow_need(&self) {
         let mut needed_at: Option<Instant> = None;
         let mut sizer = PreviewSizer::default();
@@ -862,13 +863,14 @@ impl Video {
             let wanted = lock(&self.preview_viewers).iter().copied().max();
             let mut inner = self.lock();
             self.follow_viewers(&mut inner, &mut sizer, wanted);
-            if !inner.input.as_deref().is_some_and(is_frame_socket) {
+            if inner.input.is_none() {
                 continue;
             }
             let released = stays_released(inner.released, needed, since_needed);
             if released != inner.released {
                 log::info!(
-                    "A software console's picture: {}",
+                    "The picture of {}: {}",
+                    inner.input.as_deref().unwrap_or_default(),
                     if released {
                         "nobody needs it, released"
                     } else {
@@ -876,6 +878,10 @@ impl Video {
                     }
                 );
                 inner.released = released;
+                if released {
+                    // Needed again, the device gets our own reader again
+                    self.direct_failures.store(0, Ordering::Relaxed);
+                }
                 self.restart_grabber(&mut inner);
                 self.restart_preview(&mut inner);
             }
@@ -953,7 +959,8 @@ impl Video {
             "stop recording before changing the video input"
         );
         let mut inner = self.lock();
-        inner.released = input.as_deref().is_some_and(is_frame_socket);
+        // Read once something needs its picture, as at the lab's start
+        inner.released = input.is_some();
         inner.input = input;
         // Another input gets our own reader again
         self.direct_failures.store(0, Ordering::Relaxed);
@@ -1375,8 +1382,10 @@ impl Video {
 
     /// Reopen the input when the grabber starts but no frame arrives
     ///
-    /// The Elgato 4K X only delivers frames on every other stream start, and a
-    /// capture card without HDMI signal delivers none; either way ffmpeg waits forever.
+    /// A capture card may give no frames on a start (the Elgato 4K X on every
+    /// other one, the AVerMedia Live Gamer Ultra 2.1 on its first after a
+    /// while), and one without HDMI signal gives none; either way the grabber
+    /// waits forever.
     fn watch_first_frame(&self, generation: u64, input: String) {
         thread::sleep(FIRST_FRAME_TIMEOUT);
         if !self.grabber_is_current(generation) || self.last_frame_ms.load(Ordering::Relaxed) != 0 {
@@ -1393,8 +1402,8 @@ impl Video {
         }
         if self.grabber_is_current(generation) {
             log::warn!(
-                "No frames from {input} in {} ms, reopening it (the Elgato 4K X streams only on \
-                 every other start; without a picture from the console none come either)",
+                "No frames from {input} in {} ms, reopening it (a capture card may need a \
+                 second start; without a picture from the console none come either)",
                 FIRST_FRAME_TIMEOUT.as_millis()
             );
             self.restart_grabber(&mut inner);
@@ -2376,7 +2385,7 @@ mod tests {
     }
 
     #[test]
-    fn a_consoles_picture_is_released_only_after_the_last_need() {
+    fn a_picture_is_released_only_after_the_last_need() {
         let soon = RELEASE_AFTER - Duration::from_secs(1);
         // Needed: up at once, whatever it was
         assert!(!stays_released(true, true, Duration::ZERO));
