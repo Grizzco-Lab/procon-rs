@@ -121,10 +121,18 @@ impl Audio {
         if self.wanted.swap(wanted, Ordering::Relaxed) == wanted || wanted {
             return;
         }
+        self.kill();
+    }
+
+    /// End the running ffmpeg, if any. SIGKILL: one waiting for sound that
+    /// does not come (a capture card whose console sleeps sends none) acts
+    /// on SIGTERM only once some arrives, and so never; it writes nothing
+    /// worth finishing.
+    fn kill(&self) {
         let pid = self.pid.swap(0, Ordering::Relaxed);
         if pid != 0 {
             // SAFETY: signals only the ffmpeg this handle started
-            unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) };
+            unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
         }
     }
 
@@ -137,11 +145,7 @@ impl Audio {
     /// process group, so a terminal's Ctrl+C does not reach it
     pub fn stop(&self) {
         self.stopped.store(true, Ordering::Relaxed);
-        let pid = self.pid.swap(0, Ordering::Relaxed);
-        if pid != 0 {
-            // SAFETY: signals only the ffmpeg this handle started
-            unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) };
-        }
+        self.kill();
     }
 
     /// Sound arrived within the last second
