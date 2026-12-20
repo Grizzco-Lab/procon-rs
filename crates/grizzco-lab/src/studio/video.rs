@@ -62,7 +62,12 @@
 //! [`Video::follow_need`] keeps it closed the rest of the time (a capture
 //! card's device, so the card does not stream for hours unwatched; a
 //! console's socket, so the emulator has nowhere to copy to), and the
-//! converter and the preview encoder stopped; the lab starts that way.
+//! converter and the preview encoder stopped; the lab starts that way. A
+//! capture card that only pages watch also rests once its picture has stood
+//! still for [`STILL_FOR`] (its console sleeps, or the card shows its own "no
+//! signal" picture): closed, its sound not read, looked at again when a page
+//! asks or comes and every [`LOOK_EVERY`] ([`Rest`]). A recording or the live
+//! policy reads it whatever it shows.
 //!
 //! Frames reach recordings at a constant rate: frame `n` of a file was captured
 //! `n / fps` seconds after its first frame, whose Unix time is kept. That time
@@ -76,7 +81,8 @@
 //!
 //! With sound on, a recording also gets the capture card's sound
 //! ([`Audio`]) through a second pipe, starting at the sample that arrived
-//! with its first frame, as a second track of the same file.
+//! with its first frame, as a second track of the same file. The sound is
+//! read only while the picture is.
 
 use crate::config::VideoConfig;
 use crate::studio::audio::{self, Audio};
@@ -113,6 +119,21 @@ const NEED_EVERY: Duration = Duration::from_millis(100);
 /// How long the input's picture stays up after the last need ended, so a
 /// glance at another app does not close and reopen everything
 const RELEASE_AFTER: Duration = Duration::from_secs(15);
+
+/// A capture card whose picture has not changed this long, while only pages
+/// watch it, rests ([`Rest`]): its console sleeps, or the card shows its own
+/// "no signal" picture
+const STILL_FOR: Duration = Duration::from_secs(30);
+
+/// How often a resting capture card is looked at again while pages watch it
+const LOOK_EVERY: Duration = Duration::from_secs(5 * 60);
+
+/// How long a look at a resting capture card waits for a new picture: room
+/// for a card's second start and two fingerprints
+const LOOK_FOR: Duration = Duration::from_secs(6);
+
+/// Time between two fingerprints of the picture ([`Picture`])
+const PICTURE_EVERY: Duration = Duration::from_secs(1);
 
 /// Frames queued for a recording encoder that is still starting up
 const RECORDING_QUEUE_SECS: u32 = 1;
@@ -322,6 +343,9 @@ pub struct VideoStatus {
     /// Sound source configured, and whether its sound is arriving
     pub audio_input: Option<String>,
     pub audio_live: bool,
+    /// Unix ms the capture card began resting: its picture stood still while
+    /// only pages watched it (see [`Rest`])
+    pub resting_since_ms: Option<u64>,
     /// Why ffmpeg is not running
     pub error: Option<String>,
 }
@@ -577,10 +601,12 @@ struct Inner {
     grabber: Option<Grabber>,
     preview: Option<Worker>,
     error: Option<String>,
-    /// Nobody needs the input's picture now: nothing reads it (no device
-    /// open, no socket), no converter, no preview encoder (see
-    /// [`Video::follow_need`])
+    /// Nothing reads the input now (no device open, no socket), no converter,
+    /// no preview encoder: nobody needs its picture, or the capture card
+    /// rests (see [`Video::follow_need`])
     released: bool,
+    /// The capture card at rest while it shows nothing new, if it is
+    rest: Option<Rest>,
 }
 
 /// What turns the input into the grabber's raw 1080p frames
@@ -651,6 +677,10 @@ pub struct Video {
     audio: Option<Audio>,
     /// What each page showing the live preview now wants ([`PreviewViewer`])
     preview_viewers: Arc<Mutex<Vec<u32>>>,
+    /// The picture lately, for a capture card's [`Rest`]
+    picture: Arc<Mutex<Picture>>,
+    /// A page asked to look at a resting capture card again
+    look_asked: Arc<AtomicBool>,
 }
 
 /// When a finished video file starts, and what the capture card lost
@@ -766,6 +796,141 @@ fn stays_released(released: bool, needed: bool, since_needed: Duration) -> bool 
     !needed && (released || since_needed >= RELEASE_AFTER)
 }
 
+/// What takes the input's picture now
+struct Needs {
+    /// Pages showing the live preview
+    viewers: usize,
+    recording: bool,
+    policy: bool,
+}
+
+impl Needs {
+    fn any(&self) -> bool {
+        self.viewers > 0 || self.recording || self.policy
+    }
+}
+
+/// The picture lately, so a capture card that shows nothing new can rest: a
+/// fingerprint of a frame about once a second
+#[derive(Default)]
+struct Picture {
+    /// The two latest fingerprints, newest first, with when they were taken
+    recent: [Option<(Instant, u64)>; 2],
+    /// Since when the picture has been the same, or no frame has come
+    same_since: Option<Instant>,
+}
+
+impl Picture {
+    /// Start over: nothing seen, unchanged from `now` on
+    fn reset(&mut self, now: Instant) {
+        *self = Self {
+            same_since: Some(now),
+            ..Self::default()
+        };
+    }
+
+    /// Take the fingerprint of `frame` once [`PICTURE_EVERY`] has passed
+    /// since the last one
+    fn take(&mut self, frame: &[u8], now: Instant) {
+        if self.recent[0].is_some_and(|(at, _)| now.saturating_duration_since(at) < PICTURE_EVERY) {
+            return;
+        }
+        let print = fingerprint(frame);
+        if self.last() != Some(print) {
+            self.same_since = Some(now);
+        }
+        self.recent = [Some((now, print)), self.recent[0]];
+    }
+
+    /// The latest fingerprint
+    fn last(&self) -> Option<u64> {
+        self.recent[0].map(|(_, print)| print)
+    }
+
+    /// How long the picture has stayed the same
+    fn same_for(&self, now: Instant) -> Duration {
+        self.same_since
+            .map_or(Duration::ZERO, |since| now.saturating_duration_since(since))
+    }
+
+    /// Both latest fingerprints were taken from `since` on and differ from
+    /// `rest`'s: a new picture, not one passing frame
+    fn new_since(&self, since: Instant, rest: Option<u64>) -> bool {
+        self.recent
+            .iter()
+            .all(|taken| taken.is_some_and(|(at, print)| at >= since && Some(print) != rest))
+    }
+}
+
+/// A fingerprint of a whole frame: the same for the same picture, another
+/// for any change but by a chance too small to matter
+fn fingerprint(frame: &[u8]) -> u64 {
+    let (words, rest) = frame.as_chunks::<8>();
+    let hash = words.iter().fold(0xcbf2_9ce4_8422_2325, |hash: u64, word| {
+        (hash ^ u64::from_le_bytes(*word)).wrapping_mul(0x0000_0100_0000_01b3)
+    });
+    rest.iter().fold(hash, |hash, &byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
+
+/// A capture card at rest: its picture stood still for [`STILL_FOR`] while
+/// only pages watched it, so it is closed and its sound is not read; it is
+/// looked at again when a page asks or comes, and every [`LOOK_EVERY`]
+#[derive(Clone, Copy)]
+struct Rest {
+    /// The picture it stood still on, `None` when no frame came
+    picture: Option<u64>,
+    /// Unix ms it began resting
+    since_ms: u64,
+    /// When it is looked at again
+    next_look: Instant,
+    /// The look under way, since when: the card is read, with no preview
+    /// and no sound
+    looking: Option<Instant>,
+}
+
+/// What a capture card's rest becomes `now`: begun once its picture, read
+/// (`reading`), stood still for [`STILL_FOR`]; a look when asked or due; over
+/// at a new picture taken twice, or back at rest when a look of [`LOOK_FOR`]
+/// found none. Only for a card nothing but pages needs.
+fn next_rest(
+    rest: Option<Rest>,
+    picture: &Picture,
+    now: Instant,
+    now_ms: u64,
+    look_asked: bool,
+    reading: bool,
+) -> Option<Rest> {
+    let Some(rest) = rest else {
+        return (reading && picture.same_for(now) >= STILL_FOR).then(|| Rest {
+            picture: picture.last(),
+            since_ms: now_ms,
+            next_look: now + LOOK_EVERY,
+            looking: None,
+        });
+    };
+    match rest.looking {
+        None if look_asked || now >= rest.next_look => Some(Rest {
+            looking: Some(now),
+            ..rest
+        }),
+        Some(since) if picture.new_since(since, rest.picture) => None,
+        Some(since) if now.saturating_duration_since(since) >= LOOK_FOR => Some(Rest {
+            looking: None,
+            next_look: now + LOOK_EVERY,
+            ..rest
+        }),
+        _ => Some(rest),
+    }
+}
+
+/// Whether the input is a capture card, which rests while it shows nothing
+/// new ([`Rest`]); a console, the screen or a file never does
+fn is_device(input: &str) -> bool {
+    input.starts_with("/dev/")
+}
+
 /// Lock a mutex even if a holder panicked; the data stays usable
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
@@ -796,6 +961,7 @@ impl Video {
                 preview: None,
                 error: None,
                 released,
+                rest: None,
             })),
             preview_feed: Arc::default(),
             policy_sink: Arc::default(),
@@ -818,6 +984,8 @@ impl Video {
             capture: Arc::default(),
             audio,
             preview_viewers: Arc::default(),
+            picture: Arc::default(),
+            look_asked: Arc::default(),
         };
         let mut inner = video.lock();
         video.restart_grabber(&mut inner);
@@ -836,11 +1004,13 @@ impl Video {
         }
     }
 
-    /// Whether anything takes the input's picture now
-    fn picture_needed(&self) -> bool {
-        !lock(&self.preview_viewers).is_empty()
-            || lock(&self.recording).is_some()
-            || lock(&self.policy_sink).is_some()
+    /// What takes the input's picture now
+    fn needs(&self) -> Needs {
+        Needs {
+            viewers: lock(&self.preview_viewers).len(),
+            recording: lock(&self.recording).is_some(),
+            policy: lock(&self.policy_sink).is_some(),
+        }
     }
 
     /// Read the input only while its picture is needed: released, a capture
@@ -848,44 +1018,106 @@ impl Video {
     /// listener, so the emulator's sender has nowhere to copy to, and no
     /// converter or preview encoder runs. A recording that starts meanwhile
     /// waits for its first frame as it does for a console not connected yet:
-    /// its file starts at that frame. The preview's height follows its
-    /// viewers here too.
+    /// its file starts at that frame. A capture card that only pages watch
+    /// rests while it shows nothing new ([`Rest`], [`next_rest`]), and the
+    /// sound is read only while the picture is ([`Audio::want`]). The
+    /// preview's height follows its viewers here too.
     fn follow_need(&self) {
         let mut needed_at: Option<Instant> = None;
         let mut sizer = PreviewSizer::default();
+        let mut viewers = 0;
         loop {
             thread::sleep(NEED_EVERY);
-            let needed = self.picture_needed();
-            if needed {
-                needed_at = Some(Instant::now());
+            let needs = self.needs();
+            let now = Instant::now();
+            if needs.any() {
+                needed_at = Some(now);
             }
             let since_needed = needed_at.map_or(RELEASE_AFTER, |at| at.elapsed());
+            // Another page came to watch, or one asked: a resting card is looked at
+            let came = needs.viewers > core::mem::replace(&mut viewers, needs.viewers);
+            let look_asked = self.look_asked.swap(false, Ordering::Relaxed) || came;
             let wanted = lock(&self.preview_viewers).iter().copied().max();
             let mut inner = self.lock();
             self.follow_viewers(&mut inner, &mut sizer, wanted);
-            if inner.input.is_none() {
+            let Some(input) = inner.input.clone() else {
+                self.want_sound(false);
                 continue;
-            }
-            let released = stays_released(inner.released, needed, since_needed);
-            if released != inner.released {
+            };
+            let resting = inner.rest.is_some();
+            let was_unneeded = inner.released && !resting;
+            let unneeded = stays_released(was_unneeded, needs.any(), since_needed);
+            if unneeded != was_unneeded {
                 log::info!(
-                    "The picture of {}: {}",
-                    inner.input.as_deref().unwrap_or_default(),
-                    if released {
+                    "The picture of {input}: {}",
+                    if unneeded {
                         "nobody needs it, released"
                     } else {
                         "needed, reading it"
                     }
                 );
-                inner.released = released;
-                if released {
+            }
+            let may_rest = !unneeded && !needs.recording && !needs.policy && is_device(&input);
+            let looking = inner.rest.and_then(|rest| rest.looking).is_some();
+            inner.rest = if may_rest {
+                let picture = lock(&self.picture);
+                next_rest(
+                    inner.rest,
+                    &picture,
+                    now,
+                    unix_ms(),
+                    look_asked,
+                    !inner.released,
+                )
+            } else {
+                None
+            };
+            match (resting, inner.rest) {
+                (false, Some(_)) => log::info!(
+                    "The picture of {input} stood still for {} s: the card rests, and is looked \
+                     at again when a page asks or comes, and every {} min",
+                    STILL_FOR.as_secs(),
+                    LOOK_EVERY.as_secs() / 60
+                ),
+                (true, Some(rest)) if !looking && rest.looking.is_some() => {
+                    log::debug!("Looking at {input} again")
+                }
+                (true, None) if may_rest => log::info!("The picture of {input} is new: reading it"),
+                (true, None) if !unneeded => {
+                    log::info!("A recording or the live policy needs {input}: reading it")
+                }
+                _ => {}
+            }
+            let released = unneeded || inner.rest.is_some_and(|rest| rest.looking.is_none());
+            if released != inner.released || resting != inner.rest.is_some() {
+                if was_unneeded && !released {
+                    // Open again after nobody needed it: its stillness starts afresh
+                    lock(&self.picture).reset(now);
+                }
+                if unneeded {
                     // Needed again, the device gets our own reader again
                     self.direct_failures.store(0, Ordering::Relaxed);
                 }
-                self.restart_grabber(&mut inner);
+                if released != inner.released {
+                    inner.released = released;
+                    self.restart_grabber(&mut inner);
+                }
                 self.restart_preview(&mut inner);
             }
+            self.want_sound(!inner.released && inner.rest.is_none());
         }
+    }
+
+    /// Read the sound source, or stop reading it: only while the picture is
+    fn want_sound(&self, wanted: bool) {
+        if let Some(audio) = &self.audio {
+            audio.want(wanted);
+        }
+    }
+
+    /// Look at a resting capture card again now (the preview's Look again)
+    pub fn look_again(&self) {
+        self.look_asked.store(true, Ordering::Relaxed);
     }
 
     /// Give the preview the height its viewers settled on. Only a change of
@@ -961,6 +1193,8 @@ impl Video {
         let mut inner = self.lock();
         // Read once something needs its picture, as at the lab's start
         inner.released = input.is_some();
+        inner.rest = None;
+        lock(&self.picture).reset(Instant::now());
         inner.input = input;
         // Another input gets our own reader again
         self.direct_failures.store(0, Ordering::Relaxed);
@@ -1032,8 +1266,15 @@ impl Video {
         if inner.input.is_none() {
             return false;
         }
-        // Sound only when it is arriving: an input that never sends would stall the file
-        let with_audio = inner.record_audio && self.audio.as_ref().is_some_and(Audio::live);
+        // Sound only when it is arriving, or did before the card rested or was
+        // released (it comes back with the picture, before the first frame):
+        // an input that never sends would stall the file. One that does not
+        // come back by the first frame gets its pipe closed (`Audio::begin`).
+        let with_audio = inner.record_audio
+            && self
+                .audio
+                .as_ref()
+                .is_some_and(|audio| audio.live() || audio.heard());
         let args = recording_args(&inner.config, path, with_audio);
         let numbers = inner
             .input
@@ -1184,6 +1425,7 @@ impl Video {
             record_audio: inner.record_audio,
             audio_input: Some(inner.config.audio_input.clone()).filter(|s| !s.is_empty()),
             audio_live: self.audio.as_ref().is_some_and(Audio::live),
+            resting_since_ms: inner.rest.map(|rest| rest.since_ms),
             error: inner.error.clone(),
         }
     }
@@ -1353,8 +1595,8 @@ impl Video {
         if inner.input.is_none() {
             return;
         }
-        if inner.released {
-            // The next stream brings its own
+        if inner.released || inner.rest.is_some() {
+            // The next stream brings its own; a look at a resting card shows nothing
             *lock(&self.preview_init) = None;
             return;
         }
@@ -1463,6 +1705,7 @@ impl Video {
                 }
                 continue;
             }
+            lock(&self.picture).take(&frame, Instant::now());
             // Thin the capture rate to the preview rate
             let preview = lock(&self.preview_feed).clone().filter(|feed| {
                 preview_phase += feed.fps;
@@ -2399,6 +2642,102 @@ mod tests {
     }
 
     #[test]
+    fn a_fingerprint_tells_any_change_of_the_picture() {
+        let frame = vec![16u8; FRAME_BYTES];
+        assert_eq!(fingerprint(&frame), fingerprint(&frame.clone()));
+        for at in [0, FRAME_BYTES / 2, FRAME_BYTES - 1] {
+            let mut other = frame.clone();
+            other[at] = 17;
+            assert_ne!(fingerprint(&frame), fingerprint(&other), "byte {at}");
+        }
+    }
+
+    #[test]
+    fn the_picture_is_taken_once_a_second_and_knows_how_long_it_stayed() {
+        let start = Instant::now();
+        let at = |s: u64| start + Duration::from_secs(s);
+        let still = vec![0u8; 64];
+        let mut moving = still.clone();
+        let mut picture = Picture::default();
+        picture.reset(start);
+        picture.take(&still, at(1));
+        // Within the second: not taken
+        moving[0] = 1;
+        picture.take(&moving, at(1) + Duration::from_millis(500));
+        assert_eq!(picture.last(), Some(fingerprint(&still)));
+        for s in 2..=31 {
+            picture.take(&still, at(s));
+        }
+        assert_eq!(picture.same_for(at(31)), Duration::from_secs(30));
+        picture.take(&moving, at(32));
+        assert_eq!(picture.same_for(at(32)), Duration::ZERO);
+        // No frame at all is no change either
+        picture.reset(start);
+        assert_eq!(picture.same_for(at(40)), Duration::from_secs(40));
+    }
+
+    #[test]
+    fn a_card_rests_on_a_still_picture_and_wakes_only_for_a_new_one() {
+        let start = Instant::now();
+        let at = |s: u64| start + Duration::from_secs(s);
+        let still = vec![0u8; 64];
+        let mut picture = Picture::default();
+        picture.reset(start);
+        for s in 0..STILL_FOR.as_secs() {
+            picture.take(&still, at(s));
+        }
+        // Not read (nobody needed it until now), or not still long enough: no rest
+        let late = at(STILL_FOR.as_secs());
+        assert!(next_rest(None, &picture, late, 7, false, false).is_none());
+        assert!(next_rest(None, &picture, at(10), 7, false, true).is_none());
+        let rest = next_rest(None, &picture, late, 7, false, true).unwrap();
+        assert_eq!(
+            (rest.picture, rest.since_ms),
+            (Some(fingerprint(&still)), 7)
+        );
+        assert!(rest.looking.is_none());
+
+        // Resting: no look until asked or due
+        let rest = next_rest(Some(rest), &picture, late, 7, false, false).unwrap();
+        assert!(rest.looking.is_none());
+        let asked = next_rest(Some(rest), &picture, late, 7, true, false).unwrap();
+        assert_eq!(asked.looking, Some(late));
+        let due = next_rest(Some(rest), &picture, late + LOOK_EVERY, 7, false, false).unwrap();
+        assert!(due.looking.is_some());
+
+        // The same picture again, or one passing frame: back to rest after the look
+        let looked = late + Duration::from_secs(1);
+        let mut passing = still.clone();
+        passing[0] = 9;
+        picture.take(&passing, looked);
+        picture.take(&still, looked + Duration::from_secs(1));
+        let back = next_rest(Some(asked), &picture, late + LOOK_FOR, 7, false, false).unwrap();
+        assert!(back.looking.is_none());
+        assert_eq!(back.next_look, late + LOOK_FOR + LOOK_EVERY);
+
+        // A new picture taken twice during the look: awake
+        let mut woken = still.clone();
+        for (i, s) in [3, 4].into_iter().enumerate() {
+            woken[1] = i as u8 + 1;
+            picture.take(&woken, late + Duration::from_secs(s));
+        }
+        let now = late + Duration::from_secs(4);
+        let asked = Rest {
+            looking: Some(late + Duration::from_secs(2)),
+            ..asked
+        };
+        assert!(next_rest(Some(asked), &picture, now, 7, false, false).is_none());
+    }
+
+    #[test]
+    fn only_a_capture_card_rests() {
+        assert!(is_device("/dev/video0"));
+        for input in ["screen", "frames:/run/console.sock", "/home/a/video.mkv"] {
+            assert!(!is_device(input), "{input}");
+        }
+    }
+
+    #[test]
     fn viewers_count_while_their_pages_show_the_preview() {
         let viewers = Arc::new(Mutex::new(Vec::new()));
         let viewer = || PreviewViewer {
@@ -2562,6 +2901,7 @@ mod tests {
             preview: None,
             error: None,
             released: false,
+            rest: None,
         };
         assert_eq!(preview_quality(&inner), (720, 60));
         let args = preview_args(&inner);

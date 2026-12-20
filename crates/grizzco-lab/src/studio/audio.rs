@@ -1,8 +1,10 @@
 //! The console's sound, for the recordings and the Studio's Sound toggle
 //!
 //! A small ffmpeg reads the PulseAudio source (the capture card's sound
-//! device, or the monitor of a software console's own sink) all the time as
-//! raw 48 kHz stereo, in 10 ms chunks stamped with their arrival. The last two
+//! device, or the monitor of a software console's own sink) while it is
+//! wanted ([`Audio::want`]: while the lab reads the picture, so a capture card
+//! that nobody watches, or that rests, is not read at all) as raw 48 kHz
+//! stereo, in 10 ms chunks stamped with their arrival. The last two
 //! seconds are kept, so a recording can start its sound at the sample that
 //! arrived with its first video frame, however late that frame is; from then
 //! on chunks stream straight to its encoder. The video file then holds both
@@ -37,6 +39,8 @@ const CHUNK_BYTES: usize = (SAMPLE_RATE as u64 * CHUNK_MS / 1000) as usize * FRA
 const HISTORY_MS: u64 = 2000;
 /// Chunks a live listener may fall behind by before it loses some
 const LISTENER_CHUNKS: usize = 32;
+/// How often a reader nobody wants looks whether it is wanted again
+const WANT_EVERY: Duration = Duration::from_millis(50);
 
 /// A chunk of samples and the Unix µs its last sample arrived
 struct Chunk {
@@ -61,6 +65,8 @@ pub struct Audio {
     pid: Arc<AtomicU32>,
     /// Set on exit: ffmpeg is stopped and not restarted
     stopped: Arc<AtomicBool>,
+    /// The source is read only while this is set ([`Audio::want`])
+    wanted: Arc<AtomicBool>,
     /// No sound since the last failure, which has been said
     failing: Arc<AtomicBool>,
     /// Live listeners
@@ -74,19 +80,26 @@ impl Audio {
             last_chunk_ms: Arc::default(),
             pid: Arc::default(),
             stopped: Arc::default(),
+            wanted: Arc::default(),
             failing: Arc::default(),
             live: broadcast::channel(LISTENER_CHUNKS).0,
         }
     }
 
-    /// Read `source` (a PulseAudio source name) from now on, restarting ffmpeg if it exits
+    /// Read `source` (a PulseAudio source name) whenever it is wanted,
+    /// restarting ffmpeg if it exits meanwhile
     pub fn start(source: String) -> Self {
         let audio = Audio::new();
         let reader = audio.clone();
         thread::spawn(move || {
             while !reader.stopped.load(Ordering::Relaxed) {
+                if !reader.wanted.load(Ordering::Relaxed) {
+                    thread::sleep(WANT_EVERY);
+                    continue;
+                }
                 if let Err(e) = reader.grab(&source)
                     && !reader.stopped.load(Ordering::Relaxed)
+                    && reader.wanted.load(Ordering::Relaxed)
                 {
                     let said = reader.failing.swap(true, Ordering::Relaxed);
                     let level = if said {
@@ -95,11 +108,24 @@ impl Audio {
                         log::Level::Warn
                     };
                     log::log!(level, "Audio capture from {}: {:#}", source, e);
+                    thread::sleep(Duration::from_secs(3));
                 }
-                thread::sleep(Duration::from_secs(3));
             }
         });
         audio
+    }
+
+    /// Read the source from now on, or stop reading it at once (so its
+    /// device can rest)
+    pub fn want(&self, wanted: bool) {
+        if self.wanted.swap(wanted, Ordering::Relaxed) == wanted || wanted {
+            return;
+        }
+        let pid = self.pid.swap(0, Ordering::Relaxed);
+        if pid != 0 {
+            // SAFETY: signals only the ffmpeg this handle started
+            unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) };
+        }
     }
 
     /// Hear the chunks from now on, each `CHUNK_MS` of s16le stereo
@@ -121,6 +147,12 @@ impl Audio {
     /// Sound arrived within the last second
     pub fn live(&self) -> bool {
         unix_ms().saturating_sub(self.last_chunk_ms.load(Ordering::Relaxed)) < 1000
+    }
+
+    /// Sound has arrived since the lab started: the source is there, and
+    /// comes back once wanted again
+    pub fn heard(&self) -> bool {
+        self.last_chunk_ms.load(Ordering::Relaxed) != 0
     }
 
     /// Stream sound to a recording encoder, starting with the sample that
@@ -180,12 +212,17 @@ impl Audio {
         let mut stdout = child.stdout.take().context("no ffmpeg stdout")?;
         if let Some(stderr) = child.stderr.take() {
             let stopped = Arc::clone(&self.stopped);
+            let wanted = Arc::clone(&self.wanted);
             let failing = Arc::clone(&self.failing);
             thread::spawn(move || {
                 for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-                    // Complaints about the closed pipe while exiting are
-                    // expected, and a source still missing has been said
-                    if !stopped.load(Ordering::Relaxed) && !failing.load(Ordering::Relaxed) {
+                    // Complaints about the closed pipe while exiting or
+                    // stopping are expected, and a source still missing has
+                    // been said
+                    if !stopped.load(Ordering::Relaxed)
+                        && wanted.load(Ordering::Relaxed)
+                        && !failing.load(Ordering::Relaxed)
+                    {
                         log::warn!("ffmpeg (audio): {}", line);
                     }
                 }
@@ -193,7 +230,8 @@ impl Audio {
         }
         let mut chunk = vec![0u8; CHUNK_BYTES];
         let mut first = true;
-        while stdout.read_exact(&mut chunk).is_ok() {
+        // Wanted no more: stop, even if the signal came before the pid was known
+        while self.wanted.load(Ordering::Relaxed) && stdout.read_exact(&mut chunk).is_ok() {
             let now_ms = unix_ms();
             self.last_chunk_ms.store(now_ms, Ordering::Relaxed);
             self.failing.store(false, Ordering::Relaxed);

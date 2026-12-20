@@ -98,6 +98,10 @@ I18N.zh = {
   "window.title":
     "在本机桌面的窗口里显示游戏画面，直接来自模拟器，不经过编码器和浏览器。关闭窗口时游戏继续运行。",
   "video.previewSize": "按正在显示它的最大屏幕所需的大小编码，不超过配置的高度",
+  "video.resting": "自 {time} 起没有新画面：采集卡已暂停",
+  "video.restingNote":
+    "主机已休眠，或采集卡显示的是它自己的 No Signal。画面和声音都不再读取，每 5 分钟再看一次。",
+  "video.lookAgain": "再看一次",
   "rl.toggle": "奖励",
   "rl.toggleTitle": "在画面上显示正在训练的任务的奖励",
   "rl.phase.random": "随机",
@@ -187,6 +191,9 @@ I18N.zh = {
   "chip.capture.idle": "未在录制",
   "chip.capture.note":
     "这两种帧都不会进入录像：由前一帧顶替，视频的时间不受影响。",
+  "chip.capture.resting": "采集卡暂停",
+  "chip.capture.restingTitle":
+    "自 {time} 起没有新画面（主机已休眠）：在再次查看之前，实验室不读取采集卡的画面和声音",
   "view.name": "视图",
   "view.theme": "主题",
   "view.theme.studio": "工作室",

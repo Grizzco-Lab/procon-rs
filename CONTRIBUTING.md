@@ -215,10 +215,15 @@ as with Tailscale Funnel).
 - **"No frames from /dev/video0 in 1500 ms, reopening it"** at start: a card
   may give no frame on a start (the Elgato 4K X on every other one, the
   AVerMedia Live Gamer Ultra 2.1 on its first after a while), so the lab
-  reopens it; it goes on while the console sends no picture. The lab opens
-  the card only while something needs its picture (a page showing the
-  preview, a recording, AgentZero's live policy) and lets it go 15 s after,
-  so this line comes with every page that starts watching.
+  reopens it. The lab opens the card only while something needs its picture
+  (a page showing the preview, a recording, AgentZero's live policy) and lets
+  it go 15 s after, so this line comes with every page that starts watching.
+- **"No new picture since …: the capture card rests"**: the picture stood
+  still for 30 s while only pages watched it (the console asleep, or the card
+  showing its own No Signal), so the lab reads neither the card's picture nor
+  its sound. Look again, a page that comes to watch, or the lab itself every
+  5 minutes looks at it for up to 6 s; a new picture wakes it. A recording or
+  AgentZero's live policy reads it whatever it shows.
 - **"The capture card lost N frames … skipped"**: the first loss is logged
   at once, then at most a line a minute while it goes on, with the rate
   per 1000 frames. A few at the start are harmless; a steady rate means

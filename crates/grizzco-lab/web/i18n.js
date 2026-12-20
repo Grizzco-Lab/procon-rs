@@ -124,6 +124,10 @@ const I18N = {
       "Stop the window's sound reaching the speakers (M in the window). Recordings keep it.",
     "video.previewSize":
       "As large as the largest screen showing it needs, up to the configured height",
+    "video.resting": "No new picture since {time}: the capture card rests",
+    "video.restingNote":
+      "Its console sleeps, or the card shows its own No Signal. Neither the picture nor the sound is read; it is looked at again every 5 minutes.",
+    "video.lookAgain": "Look again",
     "rl.toggle": "Reward",
     "rl.toggleTitle": "Show the running training job's reward over the picture",
     "rl.phase.random": "Random",
@@ -214,6 +218,9 @@ const I18N = {
     "chip.capture.idle": "Not recording",
     "chip.capture.note":
       "Neither kind reaches a recording: the frame before stands in for each, so the video keeps its timing.",
+    "chip.capture.resting": "Card resting",
+    "chip.capture.restingTitle":
+      "No new picture since {time} (the console sleeps): the lab reads neither the card's picture nor its sound until it is looked at again",
     "view.name": "View",
     "view.theme": "Theme",
     "view.theme.studio": "Studio",
