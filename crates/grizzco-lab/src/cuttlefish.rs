@@ -77,7 +77,10 @@
 //!   video included; `PUT` answers with the video as saved); `POST
 //!   reviews/<id>/copy` copies a local file review's video into its folder
 //! - `GET video?kind=&ref=&start_s=&end_s=&file=&r=`: the video's bytes, with HTTP
-//!   ranges, `r` naming the review whose folder holds it; `GET meta?…`: its
+//!   ranges, `r` naming the review whose folder holds it; `GET
+//!   video.m3u8?…`: a Matroska file's HLS playlist, for the browsers that
+//!   play H.264 in Matroska badly, and `GET video.ts?…&seg=`: its segments,
+//!   made when asked ([`hls`]); `GET meta?…`: its
 //!   frame rate, duration and size; `GET thumb?…&t_ms=`: a small JPEG of
 //!   the frame at that time, for the neighbours strip, cached in memory
 //! - `GET stage-map?stage=<Gungee's key>&tide=<Low|Mid|High>`: Gungee's
@@ -151,6 +154,7 @@
 pub mod answers;
 mod frames;
 mod hints;
+mod hls;
 mod kept;
 pub mod knowledge;
 pub mod pedia;
@@ -163,6 +167,7 @@ use anyhow::{Context, Result, bail, ensure};
 use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
 use cuttlefish::corpus_reviews::{Origin, Unplaced};
+use cuttlefish::crawl::encode;
 use cuttlefish::game::Game;
 use cuttlefish::llm::{AnsweredBy, Role, Settings, Turn};
 use cuttlefish::review::{self as ai, ChatRequest, KeyMoment, SourceRef, VideoContext};
@@ -779,6 +784,8 @@ pub struct Cuttlefish {
     writing: Arc<Mutex<()>>,
     lookups: Arc<Mutex<MetaLookups>>,
     thumbs: Mutex<Thumbs>,
+    /// The HLS playlists and segments of Matroska videos
+    hls: hls::Hls,
     /// Held while a picture of another site (Gungee's stage maps, Lean's
     /// icons) is fetched, so each is fetched once
     pictures: Mutex<()>,
@@ -876,6 +883,7 @@ impl Cuttlefish {
             writing: Arc::default(),
             lookups: Arc::default(),
             thumbs: Mutex::default(),
+            hls: hls::Hls::default(),
             pictures: Mutex::default(),
             game_items: Arc::new(game_items),
             knowledge,
@@ -1410,6 +1418,42 @@ impl Cuttlefish {
                 _ => "video/mp4",
             },
             content_range: Some(format!("bytes {start}-{end}/{total}")),
+            cacheable: false,
+        })
+    }
+
+    /// The HLS playlist of a Matroska video ([`hls`]), for the browsers
+    /// that play the file badly; its segments are `video.ts` with the same
+    /// query and `seg`
+    fn hls_playlist(&self, video: &VideoRef, query: &HashMap<String, String>) -> Result<Reply> {
+        let path = self.video_path(video, query.get("r").map(String::as_str))?;
+        let mut pairs: Vec<_> = query.iter().filter(|(key, _)| *key != "seg").collect();
+        pairs.sort();
+        let base: String = pairs
+            .iter()
+            .map(|(key, value)| format!("{}={}&", encode(key), encode(value)))
+            .collect();
+        let text = self
+            .hls
+            .playlist(&path, |n| format!("video.ts?{base}seg={n}"))?;
+        Ok(Reply {
+            status: StatusCode::OK,
+            body: text.into_bytes(),
+            content_type: "application/vnd.apple.mpegurl",
+            content_range: None,
+            cacheable: false,
+        })
+    }
+
+    /// The `n`th HLS segment of a Matroska video, as MPEG-TS ([`hls`])
+    fn hls_segment(&self, video: &VideoRef, review: Option<&str>, n: usize) -> Result<Reply> {
+        let path = self.video_path(video, review)?;
+        let body = self.hls.segment(&path, n)?;
+        Ok(Reply {
+            status: StatusCode::OK,
+            body: body.as_ref().clone(),
+            content_type: "video/mp2t",
+            content_range: None,
             cacheable: false,
         })
     }
@@ -2134,6 +2178,15 @@ impl Cuttlefish {
             None if path == "video" => self
                 .video(&video()?, query.get("r").map(String::as_str), range)
                 .map_err(bad),
+            None if path == "video.m3u8" => self.hls_playlist(&video()?, query).map_err(bad),
+            None if path == "video.ts" => {
+                let n = query
+                    .get("seg")
+                    .and_then(|n| n.parse().ok())
+                    .ok_or_else(|| bad(anyhow::anyhow!("give seg")))?;
+                self.hls_segment(&video()?, query.get("r").map(String::as_str), n)
+                    .map_err(bad)
+            }
             None if path == "thumb" => {
                 let t_ms = query
                     .get("t_ms")
