@@ -223,6 +223,20 @@ pub struct VideoConfig {
     /// ([`crate::studio::ink_layer`]); an absolute path
     #[serde(default)]
     pub texture_socket: Option<String>,
+    /// While the input is a software console's (`frames:<path>`), the
+    /// controller's frame stream comes from here (its `emu_proxy`, `host:port`)
+    /// instead of `[proxy] address` ([`crate::studio::route`]); none, and
+    /// every input uses `[proxy] address`
+    #[serde(default)]
+    pub console_address: Option<String>,
+    /// Likewise the replay port the Replay panel and AgentZero write to, in
+    /// place of `[proxy] replay_address`
+    #[serde(default)]
+    pub console_replay_address: Option<String>,
+    /// Likewise the sound source (the monitor of the console's own sink), in
+    /// place of `audio_input`; "" for none
+    #[serde(default)]
+    pub console_audio_input: Option<String>,
     /// The `live.json` a running RL job keeps writing: the Studio draws its
     /// reward over the preview; relative to this config's folder; none, and
     /// the page asks nothing

@@ -342,7 +342,7 @@ pub struct VideoStatus {
     pub preview_matches_recording: bool,
     /// Recordings get the sound track, when there is a sound source
     pub record_audio: bool,
-    /// Sound source configured, and whether its sound is arriving
+    /// The input's sound source, and whether its sound is arriving
     pub audio_input: Option<String>,
     pub audio_live: bool,
     /// Unix ms the capture card began resting: its picture stood still while
@@ -704,8 +704,9 @@ pub struct Video {
     direct: Arc<AtomicBool>,
     /// What our reader counted of the capture card's frames
     capture: Arc<CaptureCounters>,
-    /// The sound source, when one is configured
-    audio: Option<Audio>,
+    /// The sound, from the source the input's route names
+    /// ([`Video::set_sound_source`])
+    audio: Audio,
     /// What each page showing the live preview now wants ([`PreviewViewer`])
     preview_viewers: Arc<Mutex<Vec<u32>>>,
     /// The picture lately, for a capture card's [`Rest`]
@@ -971,16 +972,16 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Video {
-    /// Start capturing `input` (if any), and the sound source (if configured)
+    /// Start capturing `input` (if any), and the PulseAudio source
+    /// `audio_input` that goes with it ("" for none)
     pub fn new(
         config: VideoConfig,
         input: Option<String>,
+        audio_input: String,
         preview_matches_recording: bool,
         record_audio: bool,
     ) -> Self {
-        let audio = Some(config.audio_input.clone())
-            .filter(|source| !source.is_empty())
-            .map(Audio::start);
+        let audio = Audio::start(audio_input);
         // Read once something needs its picture (`follow_need`)
         let released = input.is_some();
         let preview_step = size_16_9(config.preview_height).1;
@@ -1144,9 +1145,7 @@ impl Video {
 
     /// Read the sound source, or stop reading it: only while the picture is
     fn want_sound(&self, wanted: bool) {
-        if let Some(audio) = &self.audio {
-            audio.want(wanted);
-        }
+        self.audio.want(wanted);
     }
 
     /// Look at a resting capture card again now (the preview's Look again)
@@ -1199,14 +1198,19 @@ impl Video {
 
     /// Hear the sound live, when there is a sound input
     pub fn listen_to_sound(&self) -> Option<broadcast::Receiver<Arc<Vec<u8>>>> {
-        self.audio.as_ref().map(Audio::listen)
+        (!self.audio.source().is_empty()).then(|| self.audio.listen())
+    }
+
+    /// Read the sound from the PulseAudio source `audio_input` ("" for none)
+    /// from now on, the one the input's route names; not while recording,
+    /// which the Studio's change of input waits for
+    pub fn set_sound_source(&self, audio_input: &str) {
+        self.audio.set_source(audio_input);
     }
 
     /// Stop the sound capture before exiting
     pub fn stop_audio(&self) {
-        if let Some(audio) = &self.audio {
-            audio.stop();
-        }
+        self.audio.stop();
     }
 
     /// Give recordings from the next file on the sound track, or not
@@ -1304,11 +1308,7 @@ impl Video {
         // released (it comes back with the picture, before the first frame):
         // an input that never sends would stall the file. One that does not
         // come back by the first frame gets its pipe closed (`Audio::begin`).
-        let with_audio = inner.record_audio
-            && self
-                .audio
-                .as_ref()
-                .is_some_and(|audio| audio.live() || audio.heard());
+        let with_audio = inner.record_audio && (self.audio.live() || self.audio.heard());
         let args = recording_args(&inner.config, path, with_audio);
         let numbers = inner
             .input
@@ -1371,9 +1371,7 @@ impl Video {
     pub fn stop_recording(&self) -> Option<FileTimes> {
         let mut recording = lock(&self.recording).take()?;
         // End the sound first: ffmpeg finishes only when both inputs have
-        if let Some(audio) = &self.audio {
-            audio.end();
-        }
+        self.audio.end();
         drop(recording.audio_input.take());
         if let Some(writer) = recording.audio_writer.take() {
             let _ = writer.join();
@@ -1465,8 +1463,8 @@ impl Video {
             capture,
             preview_matches_recording: inner.preview_matches_recording,
             record_audio: inner.record_audio,
-            audio_input: Some(inner.config.audio_input.clone()).filter(|s| !s.is_empty()),
-            audio_live: self.audio.as_ref().is_some_and(Audio::live),
+            audio_input: Some(self.audio.source()).filter(|s| !s.is_empty()),
+            audio_live: self.audio.live(),
             resting_since_ms: inner.rest.map(|rest| rest.since_ms),
             error: inner.error.clone(),
         }
@@ -1780,11 +1778,10 @@ impl Video {
                     let now = captured_ms;
                     recording.first_frame_ms = Some(now);
                     // The sound starts with the sample that arrived with this frame
-                    if let (Some(audio), Some(input)) = (&self.audio, recording.audio_input.take())
-                    {
+                    if let Some(input) = recording.audio_input.take() {
                         let offset = lock(&self.inner).config.audio_offset_ms;
                         let start = now.saturating_add_signed(offset);
-                        recording.audio_start_ms = audio.begin(input, start);
+                        recording.audio_start_ms = self.audio.begin(input, start);
                     }
                 }
                 // Its own slot, and those the encoder fell behind on: the file
@@ -2635,6 +2632,9 @@ mod tests {
             frame_socket: None,
             mem_socket: None,
             texture_socket: None,
+            console_address: None,
+            console_replay_address: None,
+            console_audio_input: None,
             rl_live: None,
             bot_live: None,
             console_command: None,
