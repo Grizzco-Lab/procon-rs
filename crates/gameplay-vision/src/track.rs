@@ -105,7 +105,16 @@ impl Tracker {
         self.tracks
             .retain(|t| frame.saturating_sub(t.last_frame) <= cfg.max_age);
         let predicted: Vec<[f64; 4]> = self.tracks.iter().map(|t| t.predict(frame)).collect();
-        // Different classes never match: cost 1, as for no overlap
+        let eligible = |t: &Track, p: [f64; 4], d: &ObjectBox| {
+            if d.class != t.class {
+                return None;
+            }
+            let overlap = iou(corner(p), d.rect());
+            (overlap >= cfg.min_iou).then_some(overlap)
+        };
+        // Ineligible edges cost 1, the same as padding, and are never
+        // returned as matches. The solver therefore maximizes the sum
+        // of valid IoUs without forcing weak pairs to maximize count.
         let cost: Vec<Vec<f64>> = self
             .tracks
             .iter()
@@ -113,13 +122,7 @@ impl Tracker {
             .map(|(t, p)| {
                 detections
                     .iter()
-                    .map(|d| {
-                        if d.class == t.class {
-                            1.0 - iou(corner(*p), d.rect())
-                        } else {
-                            1.0
-                        }
-                    })
+                    .map(|d| eligible(t, *p, d).map_or(1.0, |overlap| 1.0 - overlap))
                     .collect()
             })
             .collect();
@@ -129,7 +132,8 @@ impl Tracker {
         let mut output = Vec::new();
         let mut keep = Vec::with_capacity(self.tracks.len());
         for (i, track) in self.tracks.iter_mut().enumerate() {
-            let det = assignment[i].filter(|&j| 1.0 - cost[i][j] >= cfg.min_iou);
+            let det =
+                assignment[i].filter(|&j| eligible(track, predicted[i], &detections[j]).is_some());
             let Some(j) = det else {
                 // Tentative tracks die on a miss, confirmed ones when too old
                 let alive =
@@ -320,6 +324,49 @@ mod tests {
         assert_eq!(out[0].id, Some(1));
         let out = t.update(3, &[det("chum", 0.13, 0.1)]);
         assert_eq!(out[0].id, Some(1));
+    }
+
+    #[test]
+    fn ineligible_edges_do_not_hide_a_better_valid_assignment() {
+        let mut t = Tracker::new(TrackerConfig::default());
+        let chum = |x| ObjectBox::model("chum", [x, 0.1, 0.2, 0.1], 0.9);
+        for frame in 0..3 {
+            t.update(frame, &[chum(0.0), chum(0.01)]);
+        }
+        // IoUs: [.905, .290], [1, .333]. Without gating first,
+        // the discarded .290 edge displaces a pair worth .905 + .333.
+        let out = t.update(3, &[chum(0.01), chum(0.11)]);
+        assert_eq!(
+            out.iter().map(|b| b.id).collect::<Vec<_>>(),
+            [Some(1), Some(2)]
+        );
+    }
+
+    #[test]
+    fn does_not_trade_one_strong_match_for_two_weaker_matches() {
+        let mut t = Tracker::new(TrackerConfig::default());
+        let chum = |x| ObjectBox::model("chum", [x, 0.1, 0.2, 0.1], 0.9);
+        for frame in 0..3 {
+            t.update(frame, &[chum(0.0), chum(0.10)]);
+        }
+        // IoUs: [.429, 0], [.818, .333]. The .818 match is
+        // better than the two barely eligible matches put together.
+        let out = t.update(3, &[chum(0.08), chum(0.20)]);
+        assert_eq!(out.iter().map(|b| b.id).collect::<Vec<_>>(), [Some(2)]);
+    }
+
+    #[test]
+    fn zero_iou_threshold_still_does_not_mix_classes() {
+        let mut t = Tracker::new(TrackerConfig {
+            min_iou: 0.0,
+            min_hits: 1,
+            ..Default::default()
+        });
+        assert_eq!(t.update(0, &[det("chum", 0.1, 0.1)])[0].id, Some(1));
+        let out = t.update(1, &[det("cohock", 0.1, 0.1)]);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].id, Some(2));
+        assert_eq!(out[0].class, "cohock");
     }
 
     #[test]
