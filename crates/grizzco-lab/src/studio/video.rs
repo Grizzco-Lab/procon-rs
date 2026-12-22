@@ -77,7 +77,9 @@
 //! ever falls behind, frames queue in the driver and arrive late for good, so
 //! arrival times would shift a whole recording by however long that queue is.
 //! A queue that builds up while nothing records is cleared by restarting the
-//! grabber.
+//! grabber. A frame that finds a recording's encoder behind is not skipped,
+//! which would put every later frame of the file a slot early: the frames
+//! after it fill its slot ([`Owed`]), counted per file (`repeated`).
 //!
 //! With sound on, a recording also gets the capture card's sound
 //! ([`Audio`]) through a second pipe, starting at the sample that arrived
@@ -102,7 +104,7 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -551,10 +553,39 @@ struct Recording {
     audio_writer: Option<JoinHandle<()>>,
     /// Unix ms of the first sample in the file
     audio_start_ms: Option<u64>,
-    /// Frames lost because the encoder fell behind
-    dropped: u64,
+    /// The slots the encoder fell behind on, filled by the frames after
+    owed: Owed,
     /// The capture card's counts when the file started
     capture_from: CaptureCounts,
+}
+
+/// The capture slots a recording owes its encoder: a frame that finds the
+/// encoder's queue full is not skipped, since the encoder takes its input at
+/// the capture rate and every later frame would then sit a slot early, but
+/// owed, and the frames after it fill its slot once there is room, so the
+/// file keeps one frame a slot and its timing; such a slot holds a later
+/// picture than its own
+#[derive(Default)]
+struct Owed {
+    /// Slots not written yet, the frame waiting now included
+    slots: u64,
+    /// Slots that got a later frame than their own
+    repeated: u64,
+}
+
+impl Owed {
+    /// Give a frame its own slot and the slots owed before it, as many as
+    /// `send` takes (true for each that went in)
+    fn pay(&mut self, mut send: impl FnMut() -> bool) {
+        let earlier = self.slots;
+        self.slots += 1;
+        let mut sent = 0;
+        while self.slots > 0 && send() {
+            self.slots -= 1;
+            sent += 1;
+        }
+        self.repeated += sent.min(earlier);
+    }
 }
 
 /// The frame numbers of a video file's frames, written beside it when it ends
@@ -693,6 +724,9 @@ pub struct FileTimes {
     /// The capture card's frames while it was recorded, when our reader
     /// read the card
     pub capture: Option<CaptureCounts>,
+    /// Capture slots of the file holding a later frame than their own, the
+    /// encoder having fallen behind ([`Owed`])
+    pub repeated: u64,
 }
 
 /// One page's say in whether the live preview is shown and how large, for as
@@ -1320,7 +1354,7 @@ impl Video {
                     audio_input,
                     audio_writer,
                     audio_start_ms: None,
-                    dropped: 0,
+                    owed: Owed::default(),
                     capture_from: self.capture.get(),
                 });
                 true
@@ -1352,11 +1386,18 @@ impl Video {
                 log::warn!("Cannot write {}: {e}", path.display());
             }
         }
-        if recording.dropped > 0 {
+        let owed = &recording.owed;
+        if owed.repeated > 0 || owed.slots > 0 {
             log::warn!(
-                "{} video frames dropped in {}",
-                recording.dropped,
-                recording.path.display()
+                "The encoder of {} fell behind: {} capture slots hold a later frame, so the file \
+                 keeps its timing{}",
+                recording.path.display(),
+                owed.repeated,
+                if owed.slots > 0 {
+                    format!("; its last {} were not written", owed.slots)
+                } else {
+                    String::new()
+                }
             );
         }
         // Counted only while our reader read the card
@@ -1374,6 +1415,7 @@ impl Video {
             first_frame_ms: recording.first_frame_ms,
             audio_start_ms: recording.audio_start_ms,
             capture,
+            repeated: recording.owed.repeated,
         })
     }
 
@@ -1745,16 +1787,22 @@ impl Video {
                         recording.audio_start_ms = audio.begin(input, start);
                     }
                 }
-                match recording.worker.frames.try_send(shared) {
-                    Ok(()) => {
-                        if let (Some(frames), Some(number)) = (&mut recording.numbers, number) {
-                            frames.sent(number);
-                        }
+                // Its own slot, and those the encoder fell behind on: the file
+                // keeps one frame a capture slot ([`Owed`]). An encoder that is
+                // gone takes none; stop_recording reports it.
+                let Recording {
+                    worker,
+                    numbers,
+                    owed,
+                    ..
+                } = recording;
+                owed.pay(|| {
+                    let sent = worker.frames.try_send(Arc::clone(&shared)).is_ok();
+                    if let (true, Some(frames), Some(number)) = (sent, numbers.as_mut(), number) {
+                        frames.sent(number);
                     }
-                    Err(TrySendError::Full(_)) => recording.dropped += 1,
-                    // The encoder is gone; stop_recording reports it
-                    Err(TrySendError::Disconnected(_)) => {}
-                }
+                    sent
+                });
             }
         }
         if !self.grabber_is_current(generation) {
@@ -2625,6 +2673,36 @@ mod tests {
         let video = args.iter().position(|a| a == "pipe:0").unwrap();
         let sound = args.iter().position(|a| a == "pipe:3").unwrap();
         assert!(!args[video..sound].iter().any(|a| a == "-thread_queue_size"));
+    }
+
+    #[test]
+    fn frames_the_encoder_fell_behind_on_leave_their_slots_to_the_next() {
+        let mut owed = Owed::default();
+        let mut written = Vec::new();
+        // The places free in the encoder's queue as each frame comes
+        for (frame, mut room) in [
+            (0, 1),
+            (1, 1),
+            (2, 0),
+            (3, 0),
+            (4, 3),
+            (5, 0),
+            (6, 1),
+            (7, 2),
+        ] {
+            owed.pay(|| {
+                let sent = room > 0;
+                if sent {
+                    room -= 1;
+                    written.push(frame);
+                }
+                sent
+            });
+        }
+        // One frame a slot, in order: 2's and 3's slots hold 4, 5's holds 6
+        // and 6's holds 7
+        assert_eq!(written, [0, 1, 4, 4, 4, 6, 7, 7]);
+        assert_eq!((owed.slots, owed.repeated), (0, 4));
     }
 
     #[test]

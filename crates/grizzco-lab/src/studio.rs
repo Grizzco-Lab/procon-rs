@@ -387,6 +387,10 @@ struct Segment {
     /// skipped or dropped, when the lab read the card itself
     #[serde(skip_serializing_if = "Option::is_none")]
     capture: Option<CaptureCounts>,
+    /// Capture slots holding a later frame than their own, the encoder
+    /// having fallen behind; left out when none
+    #[serde(skip_serializing_if = "Option::is_none")]
+    repeated: Option<u64>,
 }
 
 /// The session being recorded, or the last one
@@ -1162,6 +1166,7 @@ impl Studio {
                 start_unix_ms: None,
                 audio_start_unix_ms: None,
                 capture: None,
+                repeated: None,
             });
         }
     }
@@ -1175,6 +1180,7 @@ impl Studio {
             segment.start_unix_ms = times.first_frame_ms;
             segment.audio_start_unix_ms = times.audio_start_ms;
             segment.capture = times.capture;
+            segment.repeated = Some(times.repeated).filter(|&n| n > 0);
         }
     }
 
@@ -1431,10 +1437,11 @@ mod tests {
 
     #[test]
     fn segments_keep_the_capture_counts_as_gameplay_data_reads_them() {
-        let segment = |capture| Segment {
+        let segment = |capture: Option<CaptureCounts>| Segment {
             file: String::from("video-01.mkv"),
             start_unix_ms: Some(1790369541479),
             audio_start_unix_ms: None,
+            repeated: capture.as_ref().map(|_| 3),
             capture,
         };
         let counts = CaptureCounts {
@@ -1449,8 +1456,10 @@ mod tests {
             (capture.frames, capture.corrupted, capture.dropped),
             (5400, 2, 1)
         );
-        // Not counted (ffmpeg read the input): left out
+        assert_eq!(read.repeated, Some(3));
+        // Not counted (ffmpeg read the input), and none repeated: left out
         assert!(json!(segment(None)).get("capture").is_none());
+        assert!(json!(segment(None)).get("repeated").is_none());
     }
 
     #[test]
