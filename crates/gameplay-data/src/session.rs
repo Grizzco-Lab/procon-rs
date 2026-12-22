@@ -176,6 +176,14 @@ pub struct SegmentInfo {
     /// older sessions and when the lab did not read the card itself
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capture: Option<CaptureInfo>,
+    /// Capture slots (at the capture rate, before the file's own) holding a
+    /// later frame than their own: the recording's encoder fell behind, and
+    /// the frames after filled the slots, so frame `n` still came `n / fps`
+    /// seconds after the first. Absent when there were none, and in sessions
+    /// before this was kept, whose encoder skipped such frames instead, every
+    /// later frame then sitting a slot early (the lab's log said how many)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeated: Option<u64>,
 }
 
 /// The capture card's frames while a file was recorded, as the lab counted
