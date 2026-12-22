@@ -164,7 +164,7 @@ use limits::{Limiter, Limits, Tapping, TappingStatus};
 use procon_core::dump::{Dumper, Frame, unix_ms};
 use procon_core::recorder::RecorderState;
 use procon_core::replay::{self, Action};
-use procon_core::stream::LinkStats;
+use procon_core::stream::{Address, LinkStats};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -1453,8 +1453,9 @@ impl Online {
 pub struct Bot(Arc<BotInner>);
 
 struct BotInner {
-    /// `host:port` of the proxy's replay port
-    address: String,
+    /// `host:port` of the proxy's replay port, which follows the Studio's
+    /// input ([`crate::studio::route`]); taken when a play starts
+    address: Address,
     /// The proxy link: its clock offset puts the frames on the host's clock
     link: Arc<LinkStats>,
     state: Mutex<BotState>,
@@ -1712,7 +1713,7 @@ impl Bot {
     /// A bot for the proxy's replay port at `address` (`host:port`), which
     /// may press what `limits` allow; `link` is the proxy's stream, whose
     /// clock offset dates the takeovers
-    pub fn new(address: String, limits: Limits, link: Arc<LinkStats>) -> Self {
+    pub fn new(address: Address, limits: Limits, link: Arc<LinkStats>) -> Self {
         Self(Arc::new(BotInner {
             address,
             link,
@@ -1751,7 +1752,7 @@ impl Bot {
                 "your tapping is being measured; let it finish first"
             );
         }
-        let address = &self.0.address;
+        let address = self.0.address.get();
         let socket = address
             .to_socket_addrs()?
             .next()
@@ -1886,7 +1887,7 @@ impl Bot {
             sent: state.sent,
             ended: state.ended,
             played_ms: state.played_ms,
-            address: self.0.address.clone(),
+            address: self.0.address.get(),
             limits: state.limits,
             tapping: state.tapping.as_ref().map(Tapping::status),
             takeovers: state.takeovers.len() + usize::from(state.open.is_some()),
@@ -2305,7 +2306,7 @@ mod tests {
     #[test]
     fn the_bot_sends_mixed_within_its_limits_and_stops_at_once() {
         let (address, proxy) = replay_port();
-        let bot = Bot::new(address, Limits::default(), Arc::default());
+        let bot = Bot::new(Address::new(address), Limits::default(), Arc::default());
         let wants = |buttons: &str| {
             action(&format!(
                 r#"{{"buttons": {buttons}, "left_stick": [2100, 3360], "right_stick": [2048, 2048], "gyro": [0, 0, 0]}}"#
@@ -2379,7 +2380,7 @@ mod tests {
         let (address, _proxy) = replay_port();
         let link = Arc::new(LinkStats::default());
         link.clock_offset_ms.store(1_000_000, Ordering::Relaxed);
-        let mut bot = Bot::new(address, Limits::default(), Arc::clone(&link));
+        let mut bot = Bot::new(Address::new(address), Limits::default(), Arc::clone(&link));
         let wants = |buttons: &str, x: u16| {
             action(&format!(
                 r#"{{"buttons": {buttons}, "left_stick": [{x}, 1847], "right_stick": [2100, 2100], "gyro": [19, -90, 31]}}"#
@@ -2547,7 +2548,7 @@ mod tests {
     #[test]
     fn a_takeover_sends_the_neutral_line_until_the_person_lets_go() {
         let (address, proxy) = replay_port();
-        let mut bot = Bot::new(address, Limits::default(), Arc::default());
+        let mut bot = Bot::new(Address::new(address), Limits::default(), Arc::default());
         // The policy walks, shooting when it says so, the camera still
         let wants = |buttons: &str| {
             action(&format!(
@@ -2648,7 +2649,7 @@ mod tests {
     #[test]
     fn a_frame_may_show_the_line_before_the_recent_ones() {
         let (address, _proxy) = replay_port();
-        let mut bot = Bot::new(address, Limits::default(), Arc::default());
+        let mut bot = Bot::new(Address::new(address), Limits::default(), Arc::default());
         bot.play(30.0).unwrap();
         // A slow policy: a line, a while, then the next
         let shooting = r#"{"buttons": ["zr"], "left_stick": [2048, 3500], "right_stick": [2048, 2048], "gyro": [19, -6, 4]}"#;
@@ -2668,7 +2669,11 @@ mod tests {
 
     #[test]
     fn a_persons_tapping_is_measured_from_the_proxys_frames() {
-        let mut bot = Bot::new("127.0.0.1:9".to_string(), Limits::default(), Arc::default());
+        let mut bot = Bot::new(
+            Address::new("127.0.0.1:9"),
+            Limits::default(),
+            Arc::default(),
+        );
         bot.measure(TAPPED).unwrap();
         // Every 16 ms, ZR pressed for 48 ms every 112 (8.9 a second)
         for k in 0..800u64 {

@@ -14,7 +14,7 @@
 use anyhow::{Result, ensure};
 use core::time::Duration;
 use procon_core::dump::{Dumper, Frame};
-use procon_core::stream::{LinkStats, receive_frames};
+use procon_core::stream::{Address, LinkStats, receive_frames};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::Instant;
@@ -119,6 +119,7 @@ impl Stream {
         let latest = Latest::default();
         let mut dumper = latest.clone();
         log::info!("A person's controller from the frame stream of {address}");
+        let address = Address::new(address);
         thread::spawn(move || receive_frames(&address, &mut dumper, &LinkStats::default()));
         Self(latest)
     }

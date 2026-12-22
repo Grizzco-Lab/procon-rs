@@ -4,7 +4,8 @@
 [proxy]
 # The machine running `procon-proxy`: its address and [stream] port
 # (a console and capture card: the Pi, e.g. "raspberrypi.local:7331" and
-# "raspberrypi.local:7332"; a software console: emu_proxy on this machine)
+# "raspberrypi.local:7332"; a software console: emu_proxy on this machine,
+# or [video] console_address when the lab serves both)
 address = "127.0.0.1:7331"
 # Its [replay] port, where the replay panel plays actions
 replay_address = "127.0.0.1:7332"
@@ -30,6 +31,13 @@ input = "/dev/video0"
 # A software console's socket, offered as an input in the Studio, and what
 # the Studio's Start console runs to bring it up (tools/emulator/README.md)
 # frame_socket = "/run/user/1000/grizzco-frames.sock"
+# While the input is a software console's ("frames:..."), its controller,
+# replay port and sound are its own: its emu_proxy's [stream] and replay
+# ports and the monitor of its sink, in place of [proxy] and audio_input,
+# which every other input keeps. Each one left out is the general one
+# console_address = "127.0.0.1:7397"
+# console_replay_address = "127.0.0.1:7398"
+# console_audio_input = "grizzco-console.monitor"
 # Its guest memory, read only: a recording also writes state.bin, and the Studio
 # shows the game's map (the game's tables, a local file: gameplay-data's tables.rs)
 # mem_socket = "/run/user/1000/grizzco-mem.sock"

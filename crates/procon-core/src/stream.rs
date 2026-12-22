@@ -129,19 +129,61 @@ impl LinkStats {
     }
 }
 
-/// Host side: keep a connection to the proxy at `address` and feed its reports into `dumper`
-pub fn receive_frames(address: &str, dumper: &mut dyn Dumper, stats: &LinkStats) -> ! {
-    loop {
-        if let Err(e) = receive_once(address, dumper, stats) {
-            log::warn!("Proxy link {}: {:#}", address, e);
+/// Host side: a proxy's `host:port`, which may be pointed elsewhere while
+/// it is used (the lab's link and replay port follow its video input);
+/// clones share it
+#[derive(Clone, Debug, Default)]
+pub struct Address(Arc<Mutex<String>>);
+
+impl Address {
+    pub fn new(address: impl Into<String>) -> Self {
+        Self(Arc::new(Mutex::new(address.into())))
+    }
+
+    /// The address now
+    pub fn get(&self) -> String {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Point it at `address`; whether that changed it
+    pub fn set(&self, address: &str) -> bool {
+        let mut now = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if *now == address {
+            return false;
         }
-        stats.connected.store(false, Ordering::Relaxed);
-        thread::sleep(Duration::from_secs(2));
+        *now = String::from(address);
+        true
     }
 }
 
-fn receive_once(address: &str, dumper: &mut dyn Dumper, stats: &LinkStats) -> Result<()> {
-    let socket = address
+/// How long the receiver waits between attempts to reach the proxy
+const RETRY_EVERY: Duration = Duration::from_secs(2);
+
+/// Host side: keep a connection to the proxy at `address` and feed its
+/// reports into `dumper`; when `address` changes, the link moves there
+/// within a heartbeat or a retry
+pub fn receive_frames(address: &Address, dumper: &mut dyn Dumper, stats: &LinkStats) -> ! {
+    loop {
+        let now = address.get();
+        if let Err(e) = receive_once(&now, address, dumper, stats) {
+            log::warn!("Proxy link {}: {:#}", now, e);
+        }
+        stats.connected.store(false, Ordering::Relaxed);
+        let retry = Instant::now() + RETRY_EVERY;
+        while Instant::now() < retry && address.get() == now {
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
+/// One connection to `now`, until it fails or `address` points elsewhere
+fn receive_once(
+    now: &str,
+    address: &Address,
+    dumper: &mut dyn Dumper,
+    stats: &LinkStats,
+) -> Result<()> {
+    let socket = now
         .to_socket_addrs()?
         .next()
         .context("address did not resolve")?;
@@ -153,7 +195,7 @@ fn receive_once(address: &str, dumper: &mut dyn Dumper, stats: &LinkStats) -> Re
     let mut header = [0u8; HEADER.len()];
     stream.read_exact(&mut header)?;
     ensure!(header == HEADER, "not a procon frame stream");
-    log::info!("Connected to proxy at {}", address);
+    log::info!("Connected to proxy at {}", now);
     stats.connected.store(true, Ordering::Relaxed);
 
     let mut next_seq: Option<u32> = None;
@@ -164,6 +206,10 @@ fn receive_once(address: &str, dumper: &mut dyn Dumper, stats: &LinkStats) -> Re
     let mut bytes = [0u8; FRAME_SIZE];
     loop {
         stream.read_exact(&mut bytes)?;
+        if address.get() != now {
+            log::info!("Proxy link leaves {} for {}", now, address.get());
+            return Ok(());
+        }
         let frame = Frame::parse(&bytes);
 
         window_min = window_min.min(unix_ms() as i64 - frame.timestamp_ms as i64);

@@ -13,6 +13,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use core::time::Duration;
 use procon_core::recorder::expand_home;
 use procon_core::replay::{self, Action};
+use procon_core::stream::Address;
 use serde::Serialize;
 use std::io::Write;
 use std::net::{TcpStream, ToSocketAddrs};
@@ -60,8 +61,9 @@ pub struct PlayerStatus {
 
 /// Plays loaded actions to the proxy's replay port
 pub struct Player {
-    /// `host:port` of the proxy's `[replay]` port
-    address: String,
+    /// `host:port` of the proxy's `[replay]` port, which follows the
+    /// Studio's input ([`crate::studio::route`]); taken when a play starts
+    address: Address,
     track: Mutex<Option<Track>>,
     /// The file of the last run, until [`Player::restore`] has loaded it
     restoring: Mutex<Option<String>>,
@@ -70,7 +72,7 @@ pub struct Player {
 
 impl Player {
     /// `restore` is the file of the last run, for [`Player::restore`]
-    pub fn new(address: String, mix: bool, restore: Option<String>) -> Self {
+    pub fn new(address: Address, mix: bool, restore: Option<String>) -> Self {
         let shared = Arc::new(Shared::default());
         shared.mix.store(mix, Ordering::Relaxed);
         Self {
@@ -143,16 +145,16 @@ impl Player {
             None => anyhow::bail!("load a file first"),
         };
         // Connect here so a missing proxy is reported right away
-        let stream = connect(&self.address)?;
+        let address = self.address.get();
+        let stream = connect(&address)?;
 
         let shared = Arc::clone(&self.shared);
-        let address = self.address.clone();
         shared.stop.store(false, Ordering::Relaxed);
         shared.paused.store(false, Ordering::Relaxed);
         shared.position_ms.store(0, Ordering::Relaxed);
         shared.playing.store(true, Ordering::Relaxed);
         *shared.error.lock().unwrap() = None;
-        log::info!("Replaying {} actions to {}", actions.len(), self.address);
+        log::info!("Replaying {} actions to {}", actions.len(), address);
         thread::spawn(move || {
             if let Err(e) = send_actions(stream, &address, &actions, &shared) {
                 log::warn!("Replay stopped: {:#}", e);
@@ -288,7 +290,7 @@ mod tests {
         let (a, b) = (a.display().to_string(), b.display().to_string());
 
         // Named before it is loaded, so saved settings keep it
-        let player = Player::new(String::new(), false, Some(a.clone()));
+        let player = Player::new(Address::default(), false, Some(a.clone()));
         assert_eq!(player.path(), Some(a.clone()));
         assert_eq!(player.status().actions, 0);
         player.restore();
@@ -296,14 +298,14 @@ mod tests {
         assert_eq!(player.status().actions, 2);
 
         // A file loaded by hand meanwhile wins
-        let player = Player::new(String::new(), false, Some(a.clone()));
+        let player = Player::new(Address::default(), false, Some(a.clone()));
         player.load(&b).unwrap();
         player.restore();
         assert_eq!(player.path(), Some(b));
         assert_eq!(player.status().actions, 1);
 
         // A file gone since leaves the panel empty
-        let player = Player::new(String::new(), false, Some("/nonexistent.jsonl".into()));
+        let player = Player::new(Address::default(), false, Some("/nonexistent.jsonl".into()));
         player.restore();
         assert_eq!(player.path(), None);
         std::fs::remove_dir_all(&dir).unwrap();

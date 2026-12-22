@@ -91,7 +91,14 @@ capture card, `[video] input` can be a video file, played in a loop as if
 live. With neither, a software console can stand in for the Switch, the picture
 coming in through a Unix socket and the controller going out through a
 virtual pad and a DSU server, started and stopped from the Studio:
-[`tools/emulator`](tools/emulator/README.md).
+[`tools/emulator`](tools/emulator/README.md). A lab that serves both, a
+Switch through the capture card and a software console, gives the console
+its own controller link, replay port and sound (`[video] console_address`,
+`console_replay_address` and `console_audio_input`: its `emu_proxy`'s ports
+and the monitor of its sink): while the Studio's input is the console's
+socket the link, the Replay panel, AgentZero and the recordings use those,
+any other input `[proxy]` and `audio_input`, switched with the input, no
+restart.
 
 
 ### Recordings
@@ -162,7 +169,7 @@ explains every setting):
 | `[proxy]` | `address` (the Pi's stream port) and `replay_address` (its replay port) |
 | `[web]` | Dashboard `port`, and `allowed_hosts`: host names besides `localhost` and IP addresses it answers to (see [Remote access](#remote-access)) |
 | `[recording]` | Default path `prefix` until one is set on the dashboard |
-| `[video]` | First `input` (`"screen"`, `/dev/video0`, a video file played in a loop as if live, `"frames:<path>"` for a software console's Unix socket, or `""`), `frame_socket` (the path of a software console's socket, which the Studio then offers as an input) and `console_command` (what the Studio's Start console runs: [`tools/emulator`](tools/emulator/README.md)), `window_command` and `window_display` (the Studio's Open window, the game on this machine's desktop with no encoder in the way), `new_job_command` (the Studio's New job), capture `fps`, `v4l2_args`, recorded size and rate, ffmpeg `encoder` and `preview_encoder` options, `audio_input` (a PulseAudio source, `pactl list short sources`) `audio_offset_ms`, a software console's `mem_socket` (its memory, read only: the game state a recording writes as `state.bin` and the Studio's Game map) and `texture_socket` (its textures: the Game map's ink layer), `rl_live` and `bot_live` (live files of a running RL job or bot that the Studio draws over the preview), and `stage_pictures` (a site laid out as Salmon Learn NW's, which allows private use only, whose stage maps the Game map and Cuttlefish then show; none by default, and the map stays plain) |
+| `[video]` | First `input` (`"screen"`, `/dev/video0`, a video file played in a loop as if live, `"frames:<path>"` for a software console's Unix socket, or `""`), `frame_socket` (the path of a software console's socket, which the Studio then offers as an input), `console_address`, `console_replay_address` and `console_audio_input` (that console's own controller link, replay port and sound while it is the input, each in place of `[proxy] address`, `replay_address` and `audio_input`, the general one when left out) and `console_command` (what the Studio's Start console runs: [`tools/emulator`](tools/emulator/README.md)), `window_command` and `window_display` (the Studio's Open window, the game on this machine's desktop with no encoder in the way), `new_job_command` (the Studio's New job), capture `fps`, `v4l2_args`, recorded size and rate, ffmpeg `encoder` and `preview_encoder` options, `audio_input` (a PulseAudio source, `pactl list short sources`) `audio_offset_ms`, a software console's `mem_socket` (its memory, read only: the game state a recording writes as `state.bin` and the Studio's Game map) and `texture_socket` (its textures: the Game map's ink layer), `rl_live` and `bot_live` (live files of a running RL job or bot that the Studio draws over the preview), and `stage_pictures` (a site laid out as Salmon Learn NW's, which allows private use only, whose stage maps the Game map and Cuttlefish then show; none by default, and the map stays plain) |
 | `[inspect]` | Optional: the Inkspector's `root` (folder of session folders), `calibration` (default `../AgentZero/calibration.json`; AgentZero's `sessions.json` beside it gives the camera turn fits) `annotations` (object labels, default `Annotations` next to the root), `tracker` (Follow's tracker, default `http://127.0.0.1:7340`), `tracker_command` and `tracker_dir` (what Start tracker runs, default `uv run agentzero-track-serve --port <port>` in `../AgentZero`); relative paths start at the config's folder |
 | `[cuttlefish]` | Optional: `reviews` (one folder per review with its video, and the translator's `translations.jsonl`; default `Reviews` next to the root), `knowledge` (the knowledge store with its `inbox/`, default `Knowledge` next to the root), `backend` (`auto`, `api` or `claude-cli`), `model` and `translate_model`, `effort` (the chat's and questions', default `max`), `scene_effort` (the first look at a video's frames before an answer, default `xhigh`) `web_search` (default on) and `overfishing_site` (the Overfishing Wiki's address for its import, which allows private use only; none by default, and nothing is read; the CLI's `cuttlefish ingest overfishing --site <address>` gives one for a run) |
 | `[vision]` | Optional: `results` (default `Vision` next to the root), `size` (COCO model first chosen: `n`, `s` or `m`), `weights` + `classes` + `weights_size` (your own model), `confidence` (0.25), `detector` (the Salmon Run detector, default `http://127.0.0.1:7341`), `detector_command` and `detector_dir` (what Start detector runs, default `uv run agentzero-detect-serve --port <port>` in `../AgentZero`) |
@@ -435,8 +442,10 @@ Paths in this and the following sections are in `crates/grizzco-lab/`.
   (see the Predictor below). Every raw output runs `-threads 1`, since
   ffmpeg's rawvideo encoder is frame threaded and held a frame or two back,
   and every pipe of frames is grown to 1 MiB.
-- `Audio` reads the `[video] audio_input` PulseAudio source all the time in
-  10 ms chunks and keeps the last 2 s; a recording's sound starts at the sample
+- `Audio` reads the input's PulseAudio source (`[video] audio_input`, or a
+  software console's `console_audio_input`: `studio::route`, which picks the
+  controller's link and replay port the same way) while the picture is read,
+  in 10 ms chunks, and keeps the last 2 s; a recording's sound starts at the sample
   that arrived with its first frame and goes to the encoder on fd 3, as an Opus
   track in the same file.
 - `Studio` starts and stops the recorder and video together, writes

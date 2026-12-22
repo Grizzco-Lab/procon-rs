@@ -16,6 +16,11 @@
 //! Switch, and the [`Bot`], through which the Predictor's AgentZero plays it:
 //! the two clients of the proxy's replay port.
 //!
+//! The controller's link, the replay port and the sound follow the video
+//! input ([`route`]): a software console's input has its own, every other
+//! input `[proxy]`'s and `[video] audio_input`, so a recording gets the
+//! controller and the sound of the console it shows.
+//!
 //! Settings changed from the dashboard (path prefix, video input, replay file,
 //! techniques added to the list, what the bot may press, how AgentZero
 //! commits to its plans) are saved to a small JSON state file so they
@@ -50,6 +55,7 @@ pub mod keystate;
 pub mod motion;
 pub mod parser;
 pub mod player;
+pub mod route;
 pub mod stage_pictures;
 pub mod v4l2;
 pub mod video;
@@ -71,7 +77,8 @@ use job_setup::JobSetup;
 use player::Player;
 use procon_core::dump::unix_ms;
 use procon_core::recorder::{CONTROLLER_FILE, Recorder, RecorderState};
-use procon_core::stream::LinkStats;
+use procon_core::stream::{Address, LinkStats};
+use route::Routes;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fs::{File, OpenOptions};
@@ -519,7 +526,13 @@ pub struct Studio {
     /// AgentZero's hold on the replay port, when it plays
     pub bot: Bot,
     pub link: Arc<LinkStats>,
-    pub proxy_address: String,
+    /// The controller's link, the replay port and the sound of each input
+    routes: Routes,
+    /// Where the link reads the controller now, the input's route's
+    pub link_address: Address,
+    /// The replay port the Replay panel and the bot write to now, the
+    /// input's route's
+    replay_address: Address,
     state_path: PathBuf,
     session: Mutex<Option<Session>>,
     game_settings: Mutex<GameSettings>,
@@ -562,7 +575,9 @@ impl Studio {
         player: Player,
         bot: Bot,
         link: Arc<LinkStats>,
-        proxy_address: String,
+        routes: Routes,
+        link_address: Address,
+        replay_address: Address,
         state_path: PathBuf,
         game_settings: GameSettings,
         techniques: Vec<Technique>,
@@ -584,7 +599,9 @@ impl Studio {
             player,
             bot,
             link,
-            proxy_address,
+            routes,
+            link_address,
+            replay_address,
             state_path,
             session: Mutex::new(None),
             game_settings: Mutex::new(game_settings),
@@ -862,7 +879,28 @@ impl Studio {
                     "stop recording before changing the video input"
                 );
                 let input = Some(input).filter(|id| !id.is_empty());
+                // The controller and the sound go with the input; what
+                // plays now stays with the console it plays
+                let route = self.routes.of(input.as_deref()).clone();
+                ensure!(
+                    self.replay_address.get() == route.replay_address
+                        || !(self.player.status().playing || self.bot.status().playing),
+                    "stop the replay and the bot before changing to an input with another controller"
+                );
                 self.video.set_input(input)?;
+                self.video.set_sound_source(&route.audio_input);
+                if self.link_address.set(&route.address) {
+                    log::info!(
+                        "The controller's link follows the input to {}",
+                        route.address
+                    );
+                }
+                if self.replay_address.set(&route.replay_address) {
+                    log::info!(
+                        "The replay port follows the input to {}",
+                        route.replay_address
+                    );
+                }
                 self.save_state()?;
             }
             Command::LookAgain => self.video.look_again(),
@@ -1189,7 +1227,7 @@ impl Studio {
             // Splatoon 3's controller settings: they scale gyro and stick into camera turns
             "game_settings": session.game_settings,
             "proxy": {
-                "address": self.proxy_address,
+                "address": self.link_address.get(),
                 // host clock = proxy clock + offset, estimated from the stream
                 "clock_offset_ms": self.link.clock_offset_ms.load(Ordering::Relaxed),
             },
@@ -1292,14 +1330,19 @@ mod tests {
     use gameplay_data::session::MARKER_WEAPON;
     use std::net::TcpListener;
 
-    /// A Studio whose New job sleeps, and the replay port it and the bot use
-    fn studio_with_new_job() -> (Studio, TcpListener) {
+    /// A Studio whose New job sleeps, the replay port it and the bot use,
+    /// and a software console's own replay port
+    fn studio_with_new_job() -> (Studio, TcpListener, TcpListener) {
         let port = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = port.local_addr().unwrap().to_string();
+        let console = TcpListener::bind("127.0.0.1:0").unwrap();
         let dir = std::env::temp_dir();
-        let video: VideoConfig = toml::from_str(
+        let video: VideoConfig = toml::from_str(&format!(
             r#"
             input = ""
+            console_address = "127.0.0.1:9"
+            console_replay_address = "{}"
+            console_audio_input = "console.monitor"
             fps = 60
             v4l2_args = []
             record_height = 720
@@ -1312,8 +1355,17 @@ mod tests {
             audio_input = ""
             audio_offset_ms = 0
             "#,
-        )
+            console.local_addr().unwrap()
+        ))
         .unwrap();
+        let routes = Routes::new(
+            &crate::config::RemoteProxyConfig {
+                address: String::from("127.0.0.1:7"),
+                replay_address: address.clone(),
+            },
+            &video,
+        );
+        let replay = Address::new(address.clone());
         let none = |name| Program::new(name, Vec::new(), dir.clone());
         let programs = Programs {
             console: none("console"),
@@ -1329,17 +1381,19 @@ mod tests {
         let link = Arc::new(LinkStats::default());
         let studio = Studio::new(
             Recorder::new(dir.to_str().unwrap()),
-            Video::new(video, None, false, false),
+            Video::new(video, None, String::new(), false, false),
             programs,
             GameState::new(None),
             None,
             None,
             None,
             None,
-            Player::new(address.clone(), false, None),
-            Bot::new(address.clone(), Limits::default(), Arc::clone(&link)),
+            Player::new(replay.clone(), false, None),
+            Bot::new(replay.clone(), Limits::default(), Arc::clone(&link)),
             link,
-            address,
+            routes,
+            Address::new("127.0.0.1:7"),
+            replay,
             dir.join("studio-test-state.json"),
             GameSettings::default(),
             Vec::new(),
@@ -1349,12 +1403,45 @@ mod tests {
             false,
             false,
         );
-        (studio, port)
+        (studio, port, console)
+    }
+
+    #[test]
+    fn the_controller_and_the_sound_follow_the_input() {
+        let (studio, _port, console) = studio_with_new_job();
+        let card = studio.replay_address.get();
+        let input = |input: &str| {
+            studio.run(Command::SetVideoInput {
+                input: String::from(input),
+            })
+        };
+        input("frames:/nonexistent/console.sock").unwrap();
+        assert_eq!(studio.link_address.get(), "127.0.0.1:9");
+        assert_eq!(
+            studio.replay_address.get(),
+            console.local_addr().unwrap().to_string()
+        );
+        assert_eq!(
+            studio.video.status().audio_input.as_deref(),
+            Some("console.monitor")
+        );
+        // What plays stays with its console
+        studio.bot.play(30.0).unwrap();
+        let error = input("").unwrap_err().to_string();
+        assert!(error.contains("stop the replay and the bot"), "{error}");
+        assert_eq!(studio.link_address.get(), "127.0.0.1:9");
+        // Another console's input is the same controller
+        input("frames:/nonexistent/other.sock").unwrap();
+        studio.bot.release(Ended::You);
+        input("").unwrap();
+        assert_eq!(studio.link_address.get(), "127.0.0.1:7");
+        assert_eq!(studio.replay_address.get(), card);
+        assert_eq!(studio.video.status().audio_input, None);
     }
 
     #[test]
     fn new_job_waits_for_the_bot() {
-        let (studio, _port) = studio_with_new_job();
+        let (studio, _port, _console) = studio_with_new_job();
         studio.bot.play(30.0).unwrap();
         let error = studio.run(Command::NewJobStart).unwrap_err().to_string();
         assert!(error.contains("stop the bot"), "{error}");
@@ -1369,7 +1456,7 @@ mod tests {
 
     #[test]
     fn the_replay_panel_waits_for_new_job() {
-        let (studio, _port) = studio_with_new_job();
+        let (studio, _port, _console) = studio_with_new_job();
         studio.run(Command::NewJobStart).unwrap();
         let error = studio.run(Command::PlayReplay).unwrap_err().to_string();
         assert!(error.contains("New job"), "{error}");

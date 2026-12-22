@@ -35,6 +35,7 @@ use grizzco_lab::predictor::{self, Predictor};
 use grizzco_lab::studio::console::{Program, Programs};
 use grizzco_lab::studio::game_state::{self, GameState};
 use grizzco_lab::studio::player::Player;
+use grizzco_lab::studio::route::Routes;
 use grizzco_lab::studio::video::Video;
 use grizzco_lab::studio::{Command, SavedState, Studio};
 use grizzco_lab::vision::{self, Vision};
@@ -42,7 +43,7 @@ use grizzco_lab::web::{self, LiveFeed};
 use procon_core::config;
 use procon_core::dump::MultiDumper;
 use procon_core::recorder::{Recorder, RecorderState};
-use procon_core::stream::{self, LinkStats};
+use procon_core::stream::{self, Address, LinkStats};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 use tokio::signal::unix::{SignalKind, signal};
@@ -249,9 +250,16 @@ fn main() -> anyhow::Result<()> {
         .as_ref()
         .map(|file| config_dir.join(file));
     let stage_pictures = video_config.stage_pictures.clone();
+    // The controller's link, the replay port and the sound follow the input
+    let input = Some(input).filter(|id| !id.is_empty());
+    let routes = Routes::new(&config.proxy, &video_config);
+    let route = routes.of(input.as_deref()).clone();
+    let link_address = Address::new(route.address);
+    let replay_address = Address::new(route.replay_address);
     let video = Video::new(
         video_config,
-        Some(input).filter(|id| !id.is_empty()),
+        input,
+        route.audio_input,
         saved.preview_matches_recording.unwrap_or(false),
         saved.record_audio.unwrap_or(true),
     );
@@ -262,13 +270,9 @@ fn main() -> anyhow::Result<()> {
         .bot_limits
         .filter(|limits| limits.validate().is_ok())
         .unwrap_or_default();
-    let bot = Bot::new(
-        config.proxy.replay_address.clone(),
-        limits,
-        Arc::clone(&link),
-    );
+    let bot = Bot::new(replay_address.clone(), limits, Arc::clone(&link));
     let player = Player::new(
-        config.proxy.replay_address,
+        replay_address.clone(),
         saved.replay_mix.unwrap_or(false),
         saved.replay_path,
     );
@@ -280,7 +284,7 @@ fn main() -> anyhow::Result<()> {
     pipeline.add_dumper(Box::new(recorder.clone()));
     pipeline.add_dumper(Box::new(feed.clone()));
     pipeline.add_dumper(Box::new(bot.clone()));
-    let address = config.proxy.address.clone();
+    let address = link_address.clone();
     let receiver_link = Arc::clone(&link);
     std::thread::spawn(move || stream::receive_frames(&address, &mut pipeline, &receiver_link));
 
@@ -296,7 +300,9 @@ fn main() -> anyhow::Result<()> {
         player,
         bot,
         link,
-        config.proxy.address,
+        routes,
+        link_address,
+        replay_address,
         state_path,
         saved.game_settings.unwrap_or_default(),
         saved.techniques.unwrap_or_default(),

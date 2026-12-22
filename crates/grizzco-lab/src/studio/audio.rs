@@ -13,6 +13,10 @@
 //! The chunks also go to whoever listens live ([`Audio::listen`]), a slow
 //! listener only losing its own. A source that is not there yet (a console not
 //! started) is tried again every 3 s and said once, not every time.
+//!
+//! The source follows the Studio's input ([`Audio::set_source`],
+//! [`crate::studio::route`]): another one ends the running ffmpeg and
+//! forgets what the last one said.
 
 use alloc::collections::VecDeque;
 use alloc::sync::Arc;
@@ -59,8 +63,12 @@ struct Inner {
 #[derive(Clone)]
 pub struct Audio {
     inner: Arc<Mutex<Inner>>,
+    /// The PulseAudio source read, "" for none ([`Audio::set_source`])
+    source: Arc<Mutex<String>>,
     /// Unix ms of the latest chunk
     last_chunk_ms: Arc<AtomicU64>,
+    /// The sources sound has arrived from since the lab started
+    heard: Arc<Mutex<Vec<String>>>,
     /// Process id of the running ffmpeg, 0 if none
     pid: Arc<AtomicU32>,
     /// Set on exit: ffmpeg is stopped and not restarted
@@ -77,7 +85,9 @@ impl Audio {
     fn new() -> Self {
         Self {
             inner: Arc::default(),
+            source: Arc::default(),
             last_chunk_ms: Arc::default(),
+            heard: Arc::default(),
             pid: Arc::default(),
             stopped: Arc::default(),
             wanted: Arc::default(),
@@ -86,20 +96,23 @@ impl Audio {
         }
     }
 
-    /// Read `source` (a PulseAudio source name) whenever it is wanted,
-    /// restarting ffmpeg if it exits meanwhile
+    /// Read `source` (a PulseAudio source name, "" for none) whenever it is
+    /// wanted, restarting ffmpeg if it exits meanwhile
     pub fn start(source: String) -> Self {
         let audio = Audio::new();
+        *audio.source.lock().unwrap() = source;
         let reader = audio.clone();
         thread::spawn(move || {
             while !reader.stopped.load(Ordering::Relaxed) {
-                if !reader.wanted.load(Ordering::Relaxed) {
+                let source = reader.source();
+                if !reader.wanted.load(Ordering::Relaxed) || source.is_empty() {
                     thread::sleep(WANT_EVERY);
                     continue;
                 }
                 if let Err(e) = reader.grab(&source)
                     && !reader.stopped.load(Ordering::Relaxed)
                     && reader.wanted.load(Ordering::Relaxed)
+                    && reader.source() == source
                 {
                     let said = reader.failing.swap(true, Ordering::Relaxed);
                     let level = if said {
@@ -113,6 +126,32 @@ impl Audio {
             }
         });
         audio
+    }
+
+    /// The source read, "" for none
+    pub fn source(&self) -> String {
+        self.source.lock().unwrap().clone()
+    }
+
+    /// Read `source` from now on ("" for none): the running ffmpeg ends, and
+    /// what the last source said is forgotten, so [`Audio::live`] and the
+    /// sound a recording starts with are the new one's. Not while a
+    /// recording takes the sound (the Studio changes no input then).
+    pub fn set_source(&self, source: &str) {
+        let mut now = self.source.lock().unwrap();
+        if *now == source {
+            return;
+        }
+        log::info!(
+            "Sound from {}",
+            if source.is_empty() { "nowhere" } else { source }
+        );
+        *now = String::from(source);
+        drop(now);
+        self.kill();
+        self.last_chunk_ms.store(0, Ordering::Relaxed);
+        self.failing.store(false, Ordering::Relaxed);
+        self.inner.lock().unwrap().history.clear();
     }
 
     /// Read the source from now on, or stop reading it at once (so its
@@ -153,10 +192,11 @@ impl Audio {
         unix_ms().saturating_sub(self.last_chunk_ms.load(Ordering::Relaxed)) < 1000
     }
 
-    /// Sound has arrived since the lab started: the source is there, and
-    /// comes back once wanted again
+    /// Sound has arrived from this source since the lab started: it is
+    /// there, and comes back once wanted again
     pub fn heard(&self) -> bool {
-        self.last_chunk_ms.load(Ordering::Relaxed) != 0
+        let source = self.source();
+        self.heard.lock().unwrap().contains(&source)
     }
 
     /// Stream sound to a recording encoder, starting with the sample that
@@ -234,13 +274,21 @@ impl Audio {
         }
         let mut chunk = vec![0u8; CHUNK_BYTES];
         let mut first = true;
-        // Wanted no more: stop, even if the signal came before the pid was known
+        // Wanted no more: stop, even if the signal came before the pid was
+        // known; another source: what this one still says is not kept
         while self.wanted.load(Ordering::Relaxed) && stdout.read_exact(&mut chunk).is_ok() {
+            if *self.source.lock().unwrap() != source {
+                break;
+            }
             let now_ms = unix_ms();
             self.last_chunk_ms.store(now_ms, Ordering::Relaxed);
             self.failing.store(false, Ordering::Relaxed);
             if core::mem::take(&mut first) {
                 log::info!("Capturing audio from {}", source);
+                let mut heard = self.heard.lock().unwrap();
+                if !heard.iter().any(|heard| heard == source) {
+                    heard.push(String::from(source));
+                }
             }
             let data = Arc::new(chunk.clone());
             // No listener is no error
@@ -274,6 +322,27 @@ impl Audio {
 mod tests {
     use super::*;
     use tokio::sync::broadcast::error::TryRecvError;
+
+    #[test]
+    fn another_source_is_heard_afresh() {
+        let audio = Audio::new();
+        audio.set_source("card.monitor");
+        // As a grab of it does
+        audio.last_chunk_ms.store(unix_ms(), Ordering::Relaxed);
+        audio
+            .heard
+            .lock()
+            .unwrap()
+            .push(String::from("card.monitor"));
+        assert!(audio.live() && audio.heard());
+
+        audio.set_source("console.monitor");
+        assert!(!audio.live() && !audio.heard());
+        // Back to the first: it was there, so a recording plans its sound
+        audio.set_source("card.monitor");
+        assert!(!audio.live() && audio.heard());
+        assert_eq!(audio.source(), "card.monitor");
+    }
 
     #[test]
     fn a_slow_listener_only_loses_its_own() {

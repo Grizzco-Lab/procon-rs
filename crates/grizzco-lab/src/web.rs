@@ -959,7 +959,7 @@ async fn publish_status(
             json!({
                 "type": "status",
                 "link": {
-                    "address": studio.proxy_address,
+                    "address": studio.link_address.get(),
                     "connected": link.connected.load(Ordering::Relaxed),
                     "input_rate": input_rate,
                     "dropped": link.dropped.load(Ordering::Relaxed),
