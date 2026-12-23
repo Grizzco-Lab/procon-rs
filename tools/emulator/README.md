@@ -62,6 +62,13 @@ emulator under `MemoryMax=9G`, no swap, CPUs 1 to 15, on NVIDIA's Vulkan driver
 (its header lists the options). By hand it runs the same and stops with Ctrl-C.
 `/dev/uinput` must be writable by the user (an ACL or the `input` group).
 
+The console also runs `gpu-hold.c` as a unit, `<unit>-gpu`, built at the first
+start and stopped with the rest. A game at 60 fps loads a strong GPU so little that
+NVIDIA's driver keeps it in a low power state (P5), and a scene with much ink then
+takes longer than a frame. A CUDA context at work holds P2, with no root and no X
+display. It needs `cc` and the driver's `libcuda.so.1`; without them the console
+runs as before and says so.
+
 ## The GPU's textures
 
 `ryubing-texture-read.patch`, on top of the offscreen patch, serves what the

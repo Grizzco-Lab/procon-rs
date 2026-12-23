@@ -113,6 +113,7 @@ sink_modules() {
 # One at a time: a unit that has gone (the emulator after a crash) keeps the same call from stopping the other
 stop() {
   systemctl --user stop "$unit-also.service" 2>/dev/null
+  systemctl --user stop "$unit-gpu.service" 2>/dev/null
   systemctl --user stop "$unit-emu.service" 2>/dev/null
   systemctl --user stop "$unit-proxy.service" 2>/dev/null
   systemctl --user stop "$unit-reader.service" 2>/dev/null
@@ -183,6 +184,17 @@ systemd-run --user --quiet --unit="$unit-emu" --collect -p MemoryMax="$memory" -
   --setenv="LD_LIBRARY_PATH=$noudev" \
   "$emulator/Ryujinx" --no-gui --root-data-dir "$data" --disable-file-logging --disable-stub-logs \
   --input-id-1 "$pad" --input-profile-1 "$profile" "$@" "$game" || { stop; exit 1; }
+
+# At 60 fps the game loads the GPU so little that the driver keeps it in a low power state, too slow for the scenes
+# with much ink: gpu-hold.c keeps it out of there while the console runs. Without it the console only plays slower
+hold="$home/gpu-hold"
+if { [ "$hold" -nt "$here/gpu-hold.c" ] || cc -O2 -o "$hold" "$here/gpu-hold.c" -l:libcuda.so.1; } 2>/dev/null; then
+  systemd-run --user --quiet --unit="$unit-gpu" --collect -p MemoryMax=1G -p MemorySwapMax=0 -p CPUAffinity=1-15 -p TimeoutStopSec=2 \
+    -p StandardOutput="truncate:$logs/$unit-gpu.log" -p StandardError="truncate:$logs/$unit-gpu.log" \
+    "$hold" || echo "console.sh: the GPU's hold did not start" >&2
+else
+  echo "console.sh: no C compiler or no CUDA library, so the GPU may stay in a low power state and drop frames" >&2
+fi
 
 if [ -n "$also" ]; then
   # shellcheck disable=SC2086 # one word per word, as its comment says
