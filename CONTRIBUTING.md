@@ -488,7 +488,7 @@ every request answered in more than 300 ms is logged at debug level
 switch: long lists are built as one HTML string, laid out once they come
 into view (`content-visibility: auto`), and the 3D controller builds after
 the Studio's first paint, step by step, only while the Studio is open.
-CLAUDE.md's Dashboard section has the same rules in short.
+`crates/grizzco-lab/web/CLAUDE.md` has the same rules in short.
 
 Ctrl-C stops the lab in steps, each logged (`exit::step`): AgentZero (the
 controller first), the recording (ffmpeg finishes the file,

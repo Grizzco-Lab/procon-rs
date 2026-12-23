@@ -1,0 +1,7 @@
+# procon-core, in both binaries
+
+- `src/dump.rs`: `Dumper` trait, `AsyncDumper` (own thread, drops on backpressure), `FileDumper`, `MultiDumper`; frames are `gameplay_data::frame::Frame`.
+- `src/replay.rs`: JSON-line `Action`s, loaded from a session, `controller.bin` or `.jsonl`; the proxy's replay port applies the latest action to input reports (or, with `mix`, combines them: buttons OR-ed, each stick the controller's while pushed past `STICK_DEADZONE` (300 raw from 2048; a controller's sticks may rest up to ~205 off it) and the gyro while turning faster than `GYRO_DEADZONE_DPS` (10 °/s), else the line's (`stick_pushed`, `gyro_turning`, which the lab's takeovers use too), so a person corrects it live; a line without sticks/gyro leaves them to the controller) before they are recorded and forwarded. A change here needs the proxy redeployed.
+- `src/recorder.rs`: session folders `<prefix>YYYY-MM-DD_HH-MM-SS/` with `controller.bin`; start/pause/resume/stop.
+- `src/stream.rs`: proxy-side `FrameStreamer` (TCP, 8-byte header then 80-byte frames, heartbeats after 1 s without reports) and lab-side `receive_frames` (sequence gaps as dropped frames, clock offset as the minimum `host_now - proxy_ts` over 10 s; its `Address` may be pointed elsewhere while it runs, and the link moves there within a frame or a retry).
+- `src/config.rs`: `load` and `LoggingConfig`; each binary's own sections are in its `src/config.rs`.
