@@ -121,7 +121,8 @@ stop() {
 stop
 trap 'stop; exit 0' TERM INT HUP
 
-mkdir -p "$home" "$logs" "$data/profiles/controller"
+# The NVIDIA driver keeps its compiled pipelines in .cache only if that folder is there, else each start compiles them again
+mkdir -p "$home/.cache" "$logs" "$data/profiles/controller"
 [ -e "$data/profiles/controller/$profile.json" ] || cp "$here/ryubing-controller.json" "$data/profiles/controller/$profile.json"
 
 if [ -n "$local_controller" ]; then
