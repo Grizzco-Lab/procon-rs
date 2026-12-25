@@ -42,7 +42,7 @@
 # in while the emulator runs. The virtual pad is neither HID nor those ids, so it stays.
 set -u
 here=$(dirname "$(realpath "$0")")
-emulator='' data='' home='' frames='' mem='' mem_write='' port=7331 person_from='' person='' sound=1 also='' note=''
+emulator='' data='' home='' frames='' mem='' mem_write='' textures='' port=7331 person_from='' person='' sound=1 also='' note=''
 local_controller=''
 proxy=$here/../../target/release/examples/emu_proxy
 reader=$here/../../target/release/procon-proxy
