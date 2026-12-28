@@ -1579,6 +1579,20 @@ pub fn cut(file: &str, folder: &Path) -> Result<()> {
     Ok(())
 }
 
+/// What the waves are played without where a local file is not there: they go on, but in a world unlike
+/// the game's
+fn tell_missing(world: &Brain, stage: u8) {
+    if crate::navtable::loaded(stage).is_none() {
+        eprintln!("gym: no mesh of the stage (--navtable): lessers only walk straight at the feet");
+    }
+    if world.spawns.points.is_none() {
+        eprintln!("gym: no spawn points (GB_SPAWN_POINTS): nobody comes after a moment's start");
+    }
+    if world.spawns.rules.is_empty() {
+        eprintln!("gym: no table of hazards (--spawn-table): their numbers are a rough guess");
+    }
+}
+
 /// `gym` ([the module](self))
 pub fn run(
     file: &str,
@@ -1610,6 +1624,7 @@ pub fn run(
             // A short job here first, in a brain of its own: what the process reads once, its copies have
             let mut first = make()?;
             let w = ready(&mut first, &moment)?;
+            tell_missing(&first, w.stage);
             errands::prepare(&mut first, moment.tide, w.pos());
             let short = Options {
                 stop: Some(120),

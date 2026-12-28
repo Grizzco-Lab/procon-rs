@@ -496,9 +496,11 @@ pub fn read_spawns(table: Option<&Path>, seed: Option<&str>) -> Spawns {
             .map(crate::spawner::Rules::read)
             .unwrap_or_default(),
         // The stage's places where Salmonids come out, a file of our own
-        points: std::env::var_os("GB_SPAWN_POINTS")
-            .and_then(|p| crate::spawner::Points::read(p.as_ref()))
-            .map(std::sync::Arc::new),
+        points: crate::spawner::Points::read(&std::env::var_os("GB_SPAWN_POINTS").map_or_else(
+            || gameplay_data::tables::data_dir().join("spawn-points.json"),
+            PathBuf::from,
+        ))
+        .map(std::sync::Arc::new),
     }
 }
 

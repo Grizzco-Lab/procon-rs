@@ -4,8 +4,10 @@
 //! its answers.
 //!
 //! What it reads that comes from the game is never in the repository: the game's tables, each weapon's
-//! numbers (`weapons.json`) and the stages' grids (`terrain/<stage>.grid`) are in the local data folder,
-//! `$GRIZZCO_DATA` (by default `~/.local/share/grizzco-lab`, `gameplay_data::tables::data_dir`). The
+//! numbers (`weapons.json`), the stages' grids (`terrain/<stage>.grid`) and meshes (`navtable/<stage>.nav`),
+//! where Salmonids come out (`spawn-points.json`) and how many by hazard (`spawn-table.json`) are in the
+//! local data folder, `$GRIZZCO_DATA` (by default `~/.local/share/grizzco-lab`,
+//! `gameplay_data::tables::data_dir`). The
 //! software console's sockets, `mem.sock` and `frames-agent.sock`, are in `$GRIZZCO_CONSOLE_DIR` unless
 //! `--mem` and `--frames` name them. Both variables may be set in the env file the lab's `scripts/run.sh`
 //! loads ([`load_env_file`]).
@@ -110,12 +112,16 @@ fn main() -> Result<()> {
     }
     // The game's own ways for what walks, its navmesh and tables, derived from it and so outside the repository: without them
     // what walks goes by the grid
-    if let Some(path) = named.get("navtable") {
-        match grizzco_bot::navtable::load(path.as_ref()) {
-            Ok(said) => eprintln!("ways from {said}"),
-            Err(e) => eprintln!("no ways from {path}: {e:#}"),
-        }
+    let mesh = get("navtable", &in_data("navtable/Cop_Shakeup.nav"));
+    match grizzco_bot::navtable::load(mesh.as_ref()) {
+        Ok(said) => eprintln!("ways from {said}"),
+        Err(e) => eprintln!("no ways from {mesh}: {e:#}"),
     }
+    // The waves' numbers by hazard, a local file too
+    let spawn_table = named.get("spawn-table").cloned().or_else(|| {
+        let kept = in_data("spawn-table.json");
+        Path::new(&kept).is_file().then_some(kept)
+    });
     match plain.first().map(String::as_str) {
         Some("play") => {
             // The lab's program for its game-state reader: by default the one built beside this one
@@ -133,7 +139,7 @@ fn main() -> Result<()> {
                 until_wave: named.get("until-wave").map(|v| v.parse()).transpose()?,
                 attach: named.contains_key("attach"),
                 ink: named.get("ink").map(Into::into),
-                spawn_table: named.get("spawn-table").map(Into::into),
+                spawn_table: spawn_table.clone().map(Into::into),
                 live: named.get("live").map(Into::into),
                 build: std::env::current_exe()
                     .ok()
@@ -183,7 +189,7 @@ fn main() -> Result<()> {
                     .get("ink")
                     .map(|ink| Ok::<_, anyhow::Error>((socket("mem", "mem.sock")?, ink.into())))
                     .transpose()?,
-                spawn_table: named.get("spawn-table").map(Into::into),
+                spawn_table: spawn_table.clone().map(Into::into),
                 live: named.get("live").map(Into::into),
             };
             serve::run(&grid, &sources)?
@@ -199,7 +205,7 @@ fn main() -> Result<()> {
                 .context("gym <file> stop=<frames> [NAME=VALUE ...]")?,
             &plain[2..],
             Path::new(&grid),
-            |p| kept_spawns(p, named.get("spawn-table")),
+            |p| kept_spawns(p, spawn_table.as_ref()),
         )?,
         Some("pursuit" | "threat" | "rooms") => ways_table(
             plain[0].as_str(),
