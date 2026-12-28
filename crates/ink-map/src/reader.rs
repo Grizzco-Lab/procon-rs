@@ -3,6 +3,7 @@
 //! emulator has rectangles.
 
 use crate::guest::{Memory, Read2d, Textures};
+use crate::journal::Writer;
 use crate::{Chart, Colours, ColumnInk, InkMap};
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
@@ -57,7 +58,7 @@ const ACTOR_LIFECYCLE: u64 = 0x24;
 const ACTOR_ACTIVE: i32 = 4;
 /// How many times a Fish Stick's paint is asked for in a turn, the socket being busy
 const COLUMN_TRIES: u32 = 5;
-/// A Fish Stick's actor to its `PaintTextureData`, three pointers down (the four actors, each its own, 11-06)
+/// A Fish Stick's actor to its `PaintTextureData`, three pointers down
 const COLUMN_PAINT: [u64; 3] = [0x388, 0x380, 0x330];
 
 /// Time between reads of the atlas: 20 MB, which the emulator refuses faster than every 0.85 s
@@ -67,12 +68,10 @@ const CHARTS_EVERY: u32 = 10;
 /// A socket that fails is tried again after this
 const RETRY_AFTER: Duration = Duration::from_secs(2);
 /// Between the rectangles, a present; how many a present, and the most of one: what the emulator gives on consecutive presents
-/// (Codex's region read, 11-07: one of up to 64 KiB)
 const RECT_EVERY: Duration = Duration::from_millis(16);
 const RECTS_A_PRESENT: usize = 1;
 const RECT_BYTES: usize = 64 * 1024;
-/// With batches, what one present's request may hold: the server's own limit of rectangles, and bytes (Codex's tiers for the
-/// Splattershot, 11-07: 70,688 bytes each present, 642,024 in the busiest)
+/// With batches, what one present's request may hold: the server's own limit of rectangles, and bytes
 const BATCH_RECTS: usize = 64;
 const BATCH_BYTES: usize = 768 * 1024;
 /// The floors round the feet go by tiles of the world this many units a side, each due again after so many presents by how far
@@ -81,8 +80,7 @@ const BATCH_BYTES: usize = 768 * 1024;
 const TILE: f32 = 16.0;
 const TIERS: [u32; 3] = [1, 4, 16];
 /// While the rectangles run, the full reading this seldom: the emulator's shared 24 MB/s takes 0.85 s to come back after one, and
-/// at one a second the rectangles got only what was left in the last tenth of it (F: ink_watch on Codex's region candidate, 11-07,
-/// the place read again once between full readings 60 frames apart). Till the cap is set by what reads cost
+/// at one a second the rectangles got only what was left in the last tenth of it
 const READ_EVERY_WITH_RECTS: Duration = Duration::from_secs(2);
 
 /// The latest reading of the atlas, kept by a thread for as long as this lives
@@ -97,6 +95,11 @@ pub struct Reader {
 impl Reader {
     /// Start reading: a socket not there is tried again, so this never fails
     pub fn start(memory: PathBuf, textures: PathBuf) -> Self {
+        Self::start_kept(memory, textures, None)
+    }
+
+    /// The same, each reading also put down in a journal at `kept` as the thread makes it ([`crate::Journal`])
+    pub fn start_kept(memory: PathBuf, textures: PathBuf, kept: Option<PathBuf>) -> Self {
         let latest = Arc::new(Mutex::new(None));
         let stop = Arc::new(AtomicBool::new(false));
         let focus = Arc::new(Mutex::new(None));
@@ -105,7 +108,10 @@ impl Reader {
                 (Arc::clone(&latest), Arc::clone(&stop), Arc::clone(&focus));
             std::thread::Builder::new()
                 .name("ink-map".into())
-                .spawn(move || run(&memory, &textures, &latest, &stop, &focus))
+                .spawn(move || {
+                    let mut kept = kept.map(|path| Writer::create(&path));
+                    run(&memory, &textures, &latest, &stop, &focus, kept.as_mut())
+                })
                 .ok()
         };
         Self {
@@ -155,10 +161,11 @@ fn run(
     latest: &Mutex<Option<Arc<InkMap>>>,
     stop: &AtomicBool,
     focus: &Mutex<Option<[f32; 3]>>,
+    mut kept: Option<&mut Writer>,
 ) {
     let mut said = String::new();
     while !stop.load(Ordering::Relaxed) {
-        if let Err(error) = follow(memory, textures, latest, stop, focus) {
+        if let Err(error) = follow(memory, textures, latest, stop, focus, kept.as_deref_mut()) {
             // Said once a kind: the sockets come and go with the console
             let text = error.to_string();
             if text != said {
@@ -168,6 +175,9 @@ fn run(
         }
         if let Ok(mut map) = latest.lock() {
             *map = None;
+        }
+        if let Some(kept) = kept.as_deref_mut() {
+            kept.none();
         }
         if !pause(stop, RETRY_AFTER) {
             return;
@@ -182,6 +192,7 @@ fn follow(
     latest: &Mutex<Option<Arc<InkMap>>>,
     stop: &AtomicBool,
     focus: &Mutex<Option<[f32; 3]>>,
+    mut kept: Option<&mut Writer>,
 ) -> Result<()> {
     let mut memory = Memory::connect(memory)?;
     let mut textures = Textures::connect(textures)?;
@@ -199,6 +210,7 @@ fn follow(
     let mut live: Option<(u64, usize, usize, usize)> = None;
     let mut older_atlas = 0;
     let mut atlas: Vec<u8> = Vec::new();
+    let mut before: Vec<u8> = Vec::new();
     let mut pending: Vec<([usize; 2], [usize; 2])> = Vec::new();
     let mut tiles: BTreeMap<(i32, i32), u64> = BTreeMap::new();
     let mut presents: u64 = 0;
@@ -259,6 +271,9 @@ fn follow(
                     &mut rect_pixels,
                 )? {
                     Read2d::Pixels { f, .. } if atlas.len() == width * height * 2 => {
+                        if let Some(kept) = kept.as_deref_mut() {
+                            kept.rects(f, &batch, width, &atlas, &rect_pixels);
+                        }
                         let mut at_pixels = 0;
                         for rect in &batch {
                             let line = (rect.0[1] - rect.0[0]) * 2;
@@ -272,7 +287,11 @@ fn follow(
                         if let Ok(mut l) = latest.lock()
                             && let Some(map) = l.as_ref()
                         {
-                            *l = Some(Arc::new(map.with_rectangles(f, &atlas, &batch)));
+                            let mut next = map.with_rectangles(f, &atlas, &batch);
+                            if let Some(kept) = kept.as_deref_mut() {
+                                kept.number(&mut next);
+                            }
+                            *l = Some(Arc::new(next));
                         }
                     }
                     Read2d::Busy(retry) => {
@@ -308,6 +327,9 @@ fn follow(
                     &mut rect_pixels,
                 )? {
                     Read2d::Pixels { f, .. } if atlas.len() == width * height * 2 => {
+                        if let Some(kept) = kept.as_deref_mut() {
+                            kept.rects(f, &[rect], width, &atlas, &rect_pixels);
+                        }
                         let line = (rect.0[1] - rect.0[0]) * 2;
                         for (k, row) in (rect.1[0]..rect.1[1]).enumerate() {
                             let at = (row * width + rect.0[0]) * 2;
@@ -317,7 +339,11 @@ fn follow(
                         if let Ok(mut l) = latest.lock()
                             && let Some(map) = l.as_ref()
                         {
-                            *l = Some(Arc::new(map.with_rectangle(f, &atlas, rect)));
+                            let mut next = map.with_rectangle(f, &atlas, rect);
+                            if let Some(kept) = kept.as_deref_mut() {
+                                kept.number(&mut next);
+                            }
+                            *l = Some(Arc::new(next));
                         }
                     }
                     Read2d::Busy(retry) => {
@@ -359,33 +385,38 @@ fn follow(
             since_charts = 0;
         }
         since_charts += 1;
-        columns = read_columns(&mut memory, &mut textures, base, &columns, stop)?;
-        let Some(index) = textures.live_index(found.address, found.width, found.height, FORMAT)?
+        let atlas_texture = Texture {
+            address: found.address,
+            width: found.width,
+            height: found.height,
+        };
+        let mut socket = Socket {
+            textures: &mut textures,
+            stop,
+        };
+        let active = active_columns(&mut memory, base)?
+            .into_iter()
+            .map(|(record, data)| Ok((record, read_texture(&mut memory, data)?)))
+            .collect::<Result<Vec<_>>>()?;
+        let Some((index, answer, read)) =
+            full_round(&mut socket, &active, &columns, &atlas_texture, &mut spare)?
         else {
             full_at = Some(Instant::now());
             continue;
         };
-        let answer = textures.read(
-            found.address,
-            found.width,
-            found.height,
-            FORMAT,
-            index,
-            &mut spare,
-        )?;
-        // Too soon after other reads, another client's or the rectangles' own: asked again when the emulator says, and no rectangle
-        // spends the budget meanwhile, or a full reading never comes (F: b203, job 40 on this machine's console, no reading the whole
-        // job, the rectangles keeping the budget down)
-        if let Read2d::Busy(retry) = answer {
-            if !pause(stop, retry) {
-                return Ok(());
-            }
-            continue;
+        columns = read;
+        // Told to stop while the atlas waited its turn
+        if let Read2d::Busy(_) = answer {
+            return Ok(());
         }
         full_at = Some(Instant::now());
         let Read2d::Pixels { f, t_ns } = answer else {
             continue;
         };
+        // The copy before this reading, for the journal once the reading is out: the decisions wait on nothing of it
+        if kept.is_some() {
+            core::mem::swap(&mut atlas, &mut before);
+        }
         atlas.clear();
         atlas.extend_from_slice(&spare);
         live = Some((found.address, found.width, found.height, index));
@@ -401,16 +432,26 @@ fn follow(
         map.columns = columns.clone();
         map.colours = read_colours(&mut memory, base)?;
         // What a rectangle read after this reading's frame keeps its word
+        let mut keep = false;
         if let Some(older) = latest.lock().ok().and_then(|l| l.clone())
             && found.address == older_atlas
         {
             map.keep_newer(&older);
+            keep = true;
+        }
+        if let Some(kept) = kept.as_deref_mut() {
+            kept.number(&mut map);
         }
         older_atlas = found.address;
+        let made = Arc::new(map);
         let old = latest
             .lock()
             .ok()
-            .and_then(|mut l| l.replace(Arc::new(map)));
+            .and_then(|mut l| l.replace(Arc::clone(&made)));
+        if let Some(kept) = kept.as_deref_mut() {
+            kept.full(&made, keep, &before, &atlas);
+        }
+        drop(made);
         if let Some(pixels) = old.and_then(Arc::into_inner).and_then(InkMap::into_pixels) {
             spare = pixels;
         }
@@ -498,52 +539,109 @@ fn read_colours(memory: &mut Memory, base: u64) -> Result<Option<Colours>> {
     Ok(Colours::from_guest(&ours, &enemy))
 }
 
-/// The paint of each Fish Stick standing: they have no chart in the atlas (they move, and so paint on an object's texture
-/// of their own), so they are read here, a small read beside the atlas, only those active
-fn read_columns(
-    memory: &mut Memory,
-    textures: &mut Textures,
-    base: u64,
+/// The whole reads a full reading makes of the texture socket, apart from the socket itself so that its rules can be put to a
+/// test: a texture's live index, a read of all of it, and a wait the socket asks for
+pub(crate) trait WholeReads {
+    /// The live texture of this place, size and format, as [`Textures::live_index`] finds it
+    fn live_index(&mut self, texture: &Texture) -> Result<Option<usize>>;
+    /// The whole texture into `pixels`, as [`Textures::read`] reads it
+    fn read(&mut self, texture: &Texture, index: usize, pixels: &mut Vec<u8>) -> Result<Read2d>;
+    /// Wait so long: whether to go on
+    fn wait(&mut self, time: Duration) -> bool;
+}
+
+/// The texture socket for [`WholeReads`], with the reader's stop
+struct Socket<'a> {
+    textures: &'a mut Textures,
+    stop: &'a AtomicBool,
+}
+
+impl WholeReads for Socket<'_> {
+    fn live_index(&mut self, texture: &Texture) -> Result<Option<usize>> {
+        self.textures
+            .live_index(texture.address, texture.width, texture.height, FORMAT)
+    }
+
+    fn read(&mut self, texture: &Texture, index: usize, pixels: &mut Vec<u8>) -> Result<Read2d> {
+        self.textures.read(
+            texture.address,
+            texture.width,
+            texture.height,
+            FORMAT,
+            index,
+            pixels,
+        )
+    }
+
+    fn wait(&mut self, time: Duration) -> bool {
+        pause(self.stop, time)
+    }
+}
+
+/// A full reading's whole reads: the paint of each Fish Stick standing, then the atlas, its live
+/// index and its answer, with the columns as read; none while the atlas has no live texture. The
+/// atlas is asked again after a busy answer, the columns not: every read over 64 KiB keeps the
+/// socket's next read 100 ms off (`ryubing-texture-read.patch`, `WholeReadGapMs`), so a Fish
+/// Stick's 270 KB read just before it leaves the atlas busy, and a round begun again with the
+/// columns would read them again first, and the atlas never come while one stood. A busy answer
+/// comes back only when the wait was told to stop
+pub(crate) fn full_round(
+    socket: &mut impl WholeReads,
+    active: &[(u16, Option<Texture>)],
     last: &[ColumnInk],
-    stop: &AtomicBool,
+    atlas: &Texture,
+    pixels: &mut Vec<u8>,
+) -> Result<Option<(usize, Read2d, Vec<ColumnInk>)>> {
+    let columns = read_columns(socket, active, last)?;
+    let Some(index) = socket.live_index(atlas)? else {
+        return Ok(None);
+    };
+    loop {
+        let answer = socket.read(atlas, index, pixels)?;
+        // Too soon after other reads, another client's, a column's or the rectangles' own: asked
+        // again when the emulator says, and no rectangle spends the budget meanwhile, or a full
+        // reading never comes
+        if let Read2d::Busy(retry) = answer
+            && socket.wait(retry)
+        {
+            continue;
+        }
+        return Ok(Some((index, answer, columns)));
+    }
+}
+
+/// The paint of each Fish Stick standing: they have no chart in the atlas (they move, and so paint on an object's texture
+/// of their own), so they are read here, a small read beside the atlas, only those active, each by its number and texture
+fn read_columns(
+    socket: &mut impl WholeReads,
+    active: &[(u16, Option<Texture>)],
+    last: &[ColumnInk],
 ) -> Result<Vec<ColumnInk>> {
     let mut columns = Vec::new();
-    for (record, data) in active_columns(memory, base)? {
+    for (record, texture) in active {
         // Its last reading stands until a read of it goes through: its `f` says how old
-        let kept = last.iter().find(|c| c.record == record);
-        columns
-            .extend(read_column(memory, textures, record, data, stop)?.or_else(|| kept.cloned()));
+        let kept = last.iter().find(|c| c.record == *record);
+        let read = match texture {
+            Some(texture) => read_column(socket, *record, texture)?,
+            None => None,
+        };
+        columns.extend(read.or_else(|| kept.cloned()));
     }
     Ok(columns)
 }
 
 /// One Fish Stick's paint, if the texture socket lets it through: a small read waits for the others' turn a few times
 fn read_column(
-    memory: &mut Memory,
-    textures: &mut Textures,
+    socket: &mut impl WholeReads,
     record: u16,
-    data: u64,
-    stop: &AtomicBool,
+    texture: &Texture,
 ) -> Result<Option<ColumnInk>> {
-    let Some(texture) = read_texture(memory, data)? else {
-        return Ok(None);
-    };
-    let Some(index) =
-        textures.live_index(texture.address, texture.width, texture.height, FORMAT)?
-    else {
+    let Some(index) = socket.live_index(texture)? else {
         return Ok(None);
     };
     let mut pixels = Vec::new();
     for _ in 0..COLUMN_TRIES {
-        let answer = textures.read(
-            texture.address,
-            texture.width,
-            texture.height,
-            FORMAT,
-            index,
-            &mut pixels,
-        )?;
-        match answer {
+        match socket.read(texture, index, &mut pixels)? {
             Read2d::Pixels { f, .. } => {
                 return Ok(Some(ColumnInk {
                     record,
@@ -554,7 +652,7 @@ fn read_column(
                 }));
             }
             Read2d::Busy(retry) => {
-                if !pause(stop, retry) {
+                if !socket.wait(retry) {
                     return Ok(None);
                 }
             }
@@ -599,8 +697,8 @@ fn active_columns(memory: &mut Memory, base: u64) -> Result<Vec<(u16, u64)>> {
         return Ok(Vec::new());
     };
     let mut out = Vec::new();
-    for (i, record) in records.chunks_exact(8).enumerate() {
-        let record = u64::from_le_bytes(record.try_into().expect("eight bytes"));
+    for (i, record) in records.as_chunks::<8>().0.iter().enumerate() {
+        let record = u64::from_le_bytes(*record);
         let Some(control) = memory.pointer(record + RECORD_HANDLE)? else {
             continue;
         };
@@ -650,10 +748,11 @@ fn read_texture(memory: &mut Memory, data: u64) -> Result<Option<Texture>> {
 }
 
 /// A paint texture in guest memory
-struct Texture {
-    address: u64,
-    width: usize,
-    height: usize,
+#[derive(Clone, Copy)]
+pub(crate) struct Texture {
+    pub(crate) address: u64,
+    pub(crate) width: usize,
+    pub(crate) height: usize,
 }
 
 struct Atlas {
@@ -708,8 +807,10 @@ fn read_charts(memory: &mut Memory, col_mgr: u64) -> Result<Vec<Chart>> {
         return Ok(Vec::new());
     };
     let pointers: Vec<u64> = pointers
-        .chunks_exact(8)
-        .map(|b| u64::from_le_bytes(b.try_into().expect("eight bytes")))
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .map(|b| u64::from_le_bytes(*b))
         .collect();
     let mut charts = Vec::with_capacity(count);
     for batch in pointers.chunks(BATCH) {
@@ -733,4 +834,104 @@ fn read_charts(memory: &mut Memory, col_mgr: u64) -> Result<Vec<Chart>> {
         }
     }
     Ok(charts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The texture socket's rules as `ryubing-texture-read.patch` keeps them, on a clock of its own: every read keeps the next one
+    /// off by its bytes at the shared rate, a whole read over 64 KiB by 100 ms at the least, and a read asked too soon is busy for
+    /// what is left
+    struct Budget {
+        now_us: u64,
+        next_us: u64,
+        until_us: u64,
+        reads: Vec<(u64, u64)>,
+    }
+
+    const BYTES_PER_SECOND: u64 = 24_000_000;
+    const SMALL_WHOLE: u64 = 64 * 1024;
+    const WHOLE_GAP_US: u64 = 100_000;
+
+    impl WholeReads for Budget {
+        fn live_index(&mut self, _: &Texture) -> Result<Option<usize>> {
+            Ok(Some(0))
+        }
+
+        fn read(&mut self, texture: &Texture, _: usize, pixels: &mut Vec<u8>) -> Result<Read2d> {
+            if self.now_us < self.next_us {
+                let left = (self.next_us - self.now_us).div_ceil(1000);
+                return Ok(Read2d::Busy(Duration::from_millis(left)));
+            }
+            let bytes = (texture.width * texture.height * 2) as u64;
+            let mut gap = bytes * 1_000_000 / BYTES_PER_SECOND;
+            if bytes > SMALL_WHOLE {
+                gap = gap.max(WHOLE_GAP_US);
+            }
+            self.next_us = self.now_us + gap;
+            self.reads.push((texture.address, self.now_us));
+            pixels.resize(bytes as usize, 0);
+            Ok(Read2d::Pixels {
+                f: self.now_us / 16_667,
+                t_ns: self.now_us * 1000,
+            })
+        }
+
+        fn wait(&mut self, time: Duration) -> bool {
+            self.now_us += time.as_micros() as u64;
+            self.now_us < self.until_us
+        }
+    }
+
+    #[test]
+    fn a_fish_stick_standing_leaves_the_atlas_its_reading_every_round() {
+        // The game's atlas and a Fish Stick's object paint, 184 by 736
+        let atlas = Texture {
+            address: 0x1000,
+            width: 3200,
+            height: 3200,
+        };
+        let column = Texture {
+            address: 0x2000,
+            width: 184,
+            height: 736,
+        };
+        let mut socket = Budget {
+            now_us: 0,
+            next_us: 0,
+            until_us: 10_000_000,
+            reads: Vec::new(),
+        };
+        let mut pixels = Vec::new();
+        let mut columns = Vec::new();
+        // A round a second, as the reader's full readings go while the rectangles run, for 6 s
+        for round in 0..6_u64 {
+            socket.now_us = socket.now_us.max(round * 1_000_000);
+            let active = [(17_u16, Some(column))];
+            let (_, answer, read) = full_round(&mut socket, &active, &columns, &atlas, &mut pixels)
+                .unwrap()
+                .expect("a live atlas");
+            columns = read;
+            let Read2d::Pixels { .. } = answer else {
+                panic!("round {round}: no atlas, reads {:?}", socket.reads);
+            };
+            assert_eq!(pixels.len(), 3200 * 3200 * 2);
+            assert_eq!(columns.len(), 1, "round {round}: the Fish Stick's paint");
+        }
+        let atlas_reads: Vec<u64> = socket
+            .reads
+            .iter()
+            .filter(|r| r.0 == atlas.address)
+            .map(|r| r.1)
+            .collect();
+        assert_eq!(atlas_reads.len(), 6, "{:?}", socket.reads);
+        // Each a column's gap after the Fish Stick's read, not a round later
+        for (k, at) in atlas_reads.iter().enumerate() {
+            assert!(
+                *at < k as u64 * 1_000_000 + 1_000_000,
+                "round {k} read the atlas at {at} us"
+            );
+        }
+    }
 }

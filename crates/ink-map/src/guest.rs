@@ -244,7 +244,7 @@ impl Textures {
     }
 
     /// Several rectangles of the texture at once, from the same present, into the buffer one after another in the order asked
-    /// (Codex's batch server, 11-07: a "regions" array, each slice's offset and bytes in its reply). An emulator without
+    /// (a "regions" array, each slice's offset and bytes in its reply). An emulator without
     /// batches gives the whole texture, `Whole`, or an error, `Not`
     pub(crate) fn read_regions(
         &mut self,
@@ -296,33 +296,6 @@ impl Textures {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_live_texture_is_the_one_never_invalidated() {
-        let texture = |sequence: i32, view: bool| json!({"sequence": sequence, "view": view});
-        let pick = |list: &[Value]| live_among(&list.iter().collect::<Vec<_>>());
-        // A job on memory of its own: the texture and a view of it
-        assert_eq!(pick(&[texture(0, false), texture(0, true)]), Some(0));
-        assert_eq!(pick(&[texture(0, true), texture(0, false)]), Some(1));
-        // On an address used before: the old texture and the job's view of it, as read on 11-05 at 21:12
-        assert_eq!(pick(&[texture(68586, false), texture(0, true)]), Some(1));
-        // Nothing never invalidated: what there is
-        assert_eq!(pick(&[texture(5, false)]), Some(0));
-        assert_eq!(pick(&[]), None);
-    }
-
-    #[test]
-    fn base64_decodes_every_ending() {
-        assert_eq!(decode_base64("TWFu").unwrap(), b"Man");
-        assert_eq!(decode_base64("TWE=").unwrap(), b"Ma");
-        assert_eq!(decode_base64("TQ==").unwrap(), b"M");
-        assert!(decode_base64("T*").is_err());
-    }
-}
-
 /// Where the seed of the job in play is: `R64(main + LIVE_SEED) + LIVE_SEED_AT`, four u32, until the wave's end (`tools/emulator/new_job.py`)
 const LIVE_SEED: u64 = 0x60487C8;
 const LIVE_SEED_AT: u64 = 0x50;
@@ -339,4 +312,31 @@ pub fn live_seed(socket: &Path) -> Result<Option<[u32; 4]>> {
         let word = |i: usize| u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
         (b.len() == 16).then(|| [word(0), word(4), word(8), word(12)])
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_live_texture_is_the_one_never_invalidated() {
+        let texture = |sequence: i32, view: bool| json!({"sequence": sequence, "view": view});
+        let pick = |list: &[Value]| live_among(&list.iter().collect::<Vec<_>>());
+        // A job on memory of its own: the texture and a view of it
+        assert_eq!(pick(&[texture(0, false), texture(0, true)]), Some(0));
+        assert_eq!(pick(&[texture(0, true), texture(0, false)]), Some(1));
+        // On an address used before: the old texture and the job's view of it
+        assert_eq!(pick(&[texture(68586, false), texture(0, true)]), Some(1));
+        // Nothing never invalidated: what there is
+        assert_eq!(pick(&[texture(5, false)]), Some(0));
+        assert_eq!(pick(&[]), None);
+    }
+
+    #[test]
+    fn base64_decodes_every_ending() {
+        assert_eq!(decode_base64("TWFu").unwrap(), b"Man");
+        assert_eq!(decode_base64("TWE=").unwrap(), b"Ma");
+        assert_eq!(decode_base64("TQ==").unwrap(), b"M");
+        assert!(decode_base64("T*").is_err());
+    }
 }

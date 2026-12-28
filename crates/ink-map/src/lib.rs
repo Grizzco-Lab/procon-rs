@@ -14,9 +14,11 @@
 extern crate alloc;
 
 mod guest;
+mod journal;
 mod reader;
 
 pub use guest::live_seed;
+pub use journal::{Journal, Writer};
 pub use reader::Reader;
 
 use alloc::sync::Arc;
@@ -33,8 +35,6 @@ const SIDE: usize = 512;
 /// A cell is held with this many texels of a side in it, of the 16 a floor's chart has there: a quarter, what agreed
 /// best with the feet on steps onto new cells
 const CELL_TEXELS: u16 = 4;
-/// A rectangle read again counts the cells round it from this many texels past it, a cell being four wide
-const RECOUNT_MARGIN: usize = 4;
 /// A chart with a normal's y from this up is a floor to the grid: the steepest face a player stands on has 0.79, the
 /// charts' slopes 0.83, their walls 0
 const FLOOR_NORMAL: f32 = 0.5;
@@ -269,6 +269,46 @@ impl Chart {
         Some((columns, rows))
     }
 
+    /// The part of this chart's atlas rectangle ([`Chart::rectangle`]) whose texels' middles can lie over a square of the world, x and z
+    /// from and to, as [`Chart::world_of`] places them, a texel more on every side: none for a chart that is no floor or does not meet
+    /// it. Unlike [`Chart::rectangle_in`], not held to the chart's bounds, so it has every texel a full reading counts there
+    fn rectangle_over(
+        &self,
+        square: [f32; 4],
+        width: usize,
+        height: usize,
+    ) -> Option<([usize; 2], [usize; 2])> {
+        if !self.is_floor() {
+            return None;
+        }
+        let n = (self.low[2] + self.high[2]) / 2.0;
+        let up = self.axes[2];
+        let c = self.centre();
+        let a = &self.affine;
+        let (mut columns, mut rows) = ([f32::MAX, f32::MIN], [f32::MAX, f32::MIN]);
+        for x in [square[0], square[2]] {
+            for z in [square[1], square[3]] {
+                let q = [x, (n - up[0] * x - up[2] * z) / up[1], z];
+                let (du, dv) = (dot(self.axes[0], q) - c[0], dot(self.axes[1], q) - c[1]);
+                let column = (a[0] * du + a[1] * dv + a[2]) * width as f32;
+                let row = height as f32 - (a[3] * du + a[4] * dv + a[5]) * height as f32;
+                columns = [columns[0].min(column), columns[1].max(column)];
+                rows = [rows[0].min(row), rows[1].max(row)];
+            }
+        }
+        let (whole_columns, whole_rows) = self.rectangle(width, height);
+        let clamp = |v: f32, range: [usize; 2]| (v.max(0.0) as usize).clamp(range[0], range[1]);
+        let columns = [
+            clamp(columns[0].floor() - 1.0, whole_columns),
+            clamp(columns[1].floor() + 2.0, whole_columns),
+        ];
+        let rows = [
+            clamp(rows[0].floor() - 1.0, whole_rows),
+            clamp(rows[1].floor() + 2.0, whole_rows),
+        ];
+        (columns[0] < columns[1] && rows[0] < rows[1]).then_some((columns, rows))
+    }
+
     /// The world's x and z of a texel's middle, on the chart's middle height
     fn world_of(
         &self,
@@ -307,12 +347,14 @@ fn holder(red: u8, green: u8) -> Owner {
     }
 }
 
+/// The grid's cell of a place, none off the grid
 fn cell_of(x: f32, z: f32) -> Option<usize> {
-    let ix = ((x + HALF) / CELL).floor();
-    let iz = ((z + HALF) / CELL).floor();
-    let side = SIDE as f32;
-    ((0.0..side).contains(&ix) && (0.0..side).contains(&iz))
-        .then(|| iz as usize * SIDE + ix as usize)
+    let line = |v: f32| {
+        // Within the grid the cast is the floor
+        let i = (v + HALF) / CELL;
+        (0.0..SIDE as f32).contains(&i).then_some(i as usize)
+    };
+    Some(line(z)? * SIDE + line(x)?)
 }
 
 /// A column's texels a unit of its height (the game's: 8 to the unit of an object's paint)
@@ -320,7 +362,7 @@ const COLUMN_TEXELS: f32 = 8.0;
 /// How far under its axis's foot the column's texture starts: the Fish Stick's `PillarOffsetY`
 const COLUMN_BELOW: f32 = 2.0;
 /// The texture's rows of each side of the column, by the side's way off the Fish Stick's forward: on it, a quarter turn round
-/// from it toward world z from x, behind it, and the other (read off its paint, by where the shots came from, 11-06)
+/// from it toward world z from x, behind it, and the other
 const COLUMN_FACES: [[usize; 2]; 4] = [[415, 452], [526, 564], [264, 302], [652, 690]];
 /// Texels of a line across a side that make a lane a squid swims up: under this it is a splash (G)
 const COLUMN_LANE: usize = 6;
@@ -454,6 +496,9 @@ pub fn side_way(forward: [f32; 2], side: usize) -> [f32; 2] {
 pub struct InkMap {
     /// The frame last presented when it was read, as guest memory and the rows number them
     pub f: u64,
+    /// The reader's count of its readings, rectangles read again included, from 1: what a [`Journal`] knows it by; 0 for one made
+    /// elsewhere
+    pub n: u64,
     /// That frame's present time on `CLOCK_MONOTONIC`, in ns
     pub t_ns: u64,
     /// The job's colours of the ink, when the game holds them
@@ -489,8 +534,8 @@ impl InkMap {
             let (columns, rows) = chart.rectangle(width, height);
             for row in rows[0]..rows[1] {
                 let line = &pixels[(row * width + columns[0]) * 2..(row * width + columns[1]) * 2];
-                for (i, scores) in line.chunks_exact(2).enumerate() {
-                    if scores == [0, 0] {
+                for (i, scores) in line.as_chunks::<2>().0.iter().enumerate() {
+                    if *scores == [0, 0] {
                         continue;
                     }
                     let counts = match holder(scores[0], scores[1]) {
@@ -515,6 +560,7 @@ impl InkMap {
         }
         Self {
             f,
+            n: 0,
             t_ns,
             colours: None,
             columns: Vec::new(),
@@ -549,7 +595,9 @@ impl InkMap {
         self.with_rectangles(f, atlas, &[rect])
     }
 
-    /// The same for several rectangles read at one frame, the cells copied once
+    /// The same for several rectangles read at one frame, the cells copied once. A cell a rectangle touches is counted again over every
+    /// floor's texels that lie over it, as a full reading counts it ([`InkMap::new`]): another floor over the same ground has its own
+    /// place in the atlas
     pub(crate) fn with_rectangles(
         &self,
         f: u64,
@@ -559,46 +607,64 @@ impl InkMap {
         let mut cells = self.cells.clone();
         let mut cell_f = self.cell_f.clone();
         let (width, height) = (self.width, self.height);
+        let floors: Vec<&Chart> = self.charts.iter().filter(|c| c.is_floor()).collect();
         for rect in rects {
             let rect = *rect;
-            let mut counts: alloc::collections::BTreeMap<usize, (u16, u16, bool)> =
-                Default::default();
-            let wider = (
-                [
-                    rect.0[0].saturating_sub(RECOUNT_MARGIN),
-                    (rect.0[1] + RECOUNT_MARGIN).min(width),
-                ],
-                [
-                    rect.1[0].saturating_sub(RECOUNT_MARGIN),
-                    (rect.1[1] + RECOUNT_MARGIN).min(height),
-                ],
-            );
-            for chart in self.charts.iter().filter(|c| c.is_floor()) {
+            // The cells it touches, and the square of the world they make
+            let mut counts: alloc::collections::BTreeMap<usize, (u16, u16)> = Default::default();
+            for chart in &floors {
                 let (columns, rows) = chart.rectangle(width, height);
-                let (c0, c1) = (columns[0].max(wider.0[0]), columns[1].min(wider.0[1]));
-                let (r0, r1) = (rows[0].max(wider.1[0]), rows[1].min(wider.1[1]));
+                let (c0, c1) = (columns[0].max(rect.0[0]), columns[1].min(rect.0[1]));
+                let (r0, r1) = (rows[0].max(rect.1[0]), rows[1].min(rect.1[1]));
                 for row in r0..r1 {
                     for column in c0..c1 {
+                        if let Some((x, z)) = chart.world_of(column, row, width, height)
+                            && let Some(cell) = cell_of(x, z)
+                        {
+                            counts.insert(cell, (0, 0));
+                        }
+                    }
+                }
+            }
+            let Some(square) = counts.keys().fold(None, |s: Option<[f32; 4]>, cell| {
+                let (x, z) = (
+                    (cell % SIDE) as f32 * CELL - HALF,
+                    (cell / SIDE) as f32 * CELL - HALF,
+                );
+                let s = s.unwrap_or([x, z, x + CELL, z + CELL]);
+                Some([
+                    s[0].min(x),
+                    s[1].min(z),
+                    s[2].max(x + CELL),
+                    s[3].max(z + CELL),
+                ])
+            }) else {
+                continue;
+            };
+            // Each of them over every floor's texels there
+            for chart in &floors {
+                let Some((columns, rows)) = chart.rectangle_over(square, width, height) else {
+                    continue;
+                };
+                for row in rows[0]..rows[1] {
+                    for column in columns[0]..columns[1] {
                         let Some((x, z)) = chart.world_of(column, row, width, height) else {
                             continue;
                         };
-                        let Some(cell) = cell_of(x, z) else { continue };
+                        let Some(entry) = cell_of(x, z).and_then(|cell| counts.get_mut(&cell))
+                        else {
+                            continue;
+                        };
                         let at = (row * width + column) * 2;
-                        let entry = counts.entry(cell).or_default();
                         match holder(atlas[at], atlas[at + 1]) {
                             Owner::Ours => entry.0 = entry.0.saturating_add(1),
                             Owner::Enemy => entry.1 = entry.1.saturating_add(1),
                             _ => {}
                         }
-                        entry.2 |= (rect.0[0]..rect.0[1]).contains(&column)
-                            && (rect.1[0]..rect.1[1]).contains(&row);
                     }
                 }
             }
-            for (cell, (ours, enemy, touched)) in counts {
-                if !touched {
-                    continue;
-                }
+            for (cell, (ours, enemy)) in counts {
                 cells[cell] = if ours >= CELL_TEXELS && ours >= enemy {
                     Owner::Ours
                 } else if enemy >= CELL_TEXELS {
@@ -611,6 +677,7 @@ impl InkMap {
         }
         Self {
             f: self.f,
+            n: self.n,
             t_ns: self.t_ns,
             colours: self.colours,
             columns: self.columns.clone(),
@@ -697,6 +764,36 @@ impl InkMap {
 }
 
 impl Chart {
+    /// How many numbers [`Chart::words`] has
+    pub(crate) const WORDS: usize = 21;
+
+    /// Its numbers, for a journal: the axes, the bounds and the transform
+    pub(crate) fn words(&self) -> [f32; Self::WORDS] {
+        let mut out = [0.0; Self::WORDS];
+        let all = self
+            .axes
+            .iter()
+            .flatten()
+            .chain(&self.low)
+            .chain(&self.high)
+            .chain(&self.affine);
+        for (o, v) in out.iter_mut().zip(all) {
+            *o = *v;
+        }
+        out
+    }
+
+    /// A chart from [`Chart::words`]
+    pub(crate) fn from_words(w: &[f32; Self::WORDS]) -> Self {
+        let at = |i: usize| [w[i], w[i + 1], w[i + 2]];
+        Self {
+            axes: [at(0), at(3), at(6)],
+            low: at(9),
+            high: at(12),
+            affine: [w[15], w[16], w[17], w[18], w[19], w[20]],
+        }
+    }
+
     /// Mark what the chart's bounds cover of the grid as bare, unless something says more
     fn cover(&self, width: usize, height: usize, cells: &mut [Owner]) {
         let (columns, rows) = self.rectangle(width, height);
