@@ -22,15 +22,12 @@ pub struct Rows {
 
 impl Rows {
     /// Start the reader of a memory socket with the lab's binary
-    pub fn start(lab: &Path, socket: &Path, own_shots: bool) -> Result<Self> {
+    pub fn start(lab: &Path, socket: &Path) -> Result<Self> {
         let mut command = Command::new(lab);
         command
             .args(["game-state", "--socket"])
             .arg(socket)
             .arg("--serve");
-        if own_shots {
-            command.arg("--own-shots");
-        }
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

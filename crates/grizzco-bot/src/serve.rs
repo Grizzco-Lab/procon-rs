@@ -8,7 +8,7 @@
 //! On stdout: for each row, one line of JSON: `buttons` (the replay port's names), `left_stick` and
 //! `gyro` (raw, the replay port's) or `null` outside a job, `task`, `gun`, `fired` and `why`.
 //!
-//! The moves weigh the ground by who holds it, and a swim goes by the stretch of way ahead, so it plays as the bench's only with the
+//! The moves weigh the ground by who holds it, and a swim goes by the stretch of way ahead, so it plays as `play` only with the
 //! game's map of ink: `--ink <texture socket>` with `--mem <memory socket>` (the emulator's `--textures`). With `--spawn-table`
 //! the plan's paint knows how many bosses a wave has (by `JOB_DIFFICULTY`, as `play`); without a job's seed it goes by the wave's
 //! anchors for when.
@@ -115,7 +115,7 @@ fn answer(
         *brain = Some(b);
     }
     if let (Some(b), Some(reader)) = (brain.as_mut(), ink) {
-        b.paint.set_ink(reader.latest(), true);
+        b.paint.set_ink(reader.latest());
         let p = w.pos();
         reader.focus(p[0], p[2], crate::gun::reach());
     }

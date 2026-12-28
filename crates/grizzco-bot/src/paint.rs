@@ -7,8 +7,6 @@ use ink_map::InkMap;
 
 /// A cell's side, world units
 const CELL: f32 = 1.0;
-/// The game map's floor cells, units: what a shot's paint is read by
-const BLOB_CELL: f32 = 0.5;
 /// Half the map's side in cells: Spawning Grounds fits in plus or minus 128 units
 const HALF: i32 = 128;
 const SIDE: usize = (2 * HALF) as usize;
@@ -20,7 +18,7 @@ const GUESS_ROUND: i32 = 2;
 /// How finely a wall's face is read, going up it, units
 const WALL_LOOK_STEP: f32 = 0.5;
 /// The game's map is not listened to once this many frames old: its reader stopped, or it is another job's
-const INK_STALE: u64 = 300;
+pub const INK_STALE: u64 = 300;
 
 #[derive(Clone, Copy, Default)]
 struct Mark {
@@ -34,6 +32,8 @@ struct Mark {
     bare: bool,
     /// The frame of this word, plus one; 0 for never
     at: u64,
+    /// The last frame a shot of ours was thought to land here, plus one; 0 for never: kept through what the feet say since
+    shot: u64,
 }
 
 /// Who holds a place
@@ -48,36 +48,32 @@ pub enum Owner {
 }
 
 /// The memory of ink
+#[derive(Clone)]
 pub struct PaintMap {
+    /// Mind-play's observed floor, shared by the drive and fresh looks.
+    pub(crate) run: Option<crate::rollout::run_paint::Floor>,
     cells: Vec<Mark>,
     /// The game's map, when there is a reader of it
     ink: Option<Arc<InkMap>>,
-    /// Whether [`PaintMap::owner`] listens to it; otherwise it is only measured
-    trust_ink: bool,
     /// The latest frame this memory heard of, plus one
     now: u64,
-    /// Where the feet were last, x and z
-    feet_at: [f32; 2],
-    /// The ages of the map's words gone by, summed, and how many, by tier: see [`PaintMap::word_ages`]
-    word_ages: core::cell::Cell<[(u64, u64); 4]>,
 }
 
 impl Default for PaintMap {
     fn default() -> Self {
         Self {
+            run: None,
             cells: vec![Mark::default(); SIDE * SIDE],
             ink: None,
-            trust_ink: false,
             now: 0,
-            feet_at: [0.0, 0.0],
-            word_ages: Default::default(),
         }
     }
 }
 
 fn index(x: f32, z: f32) -> Option<usize> {
-    let ix = (x / CELL).floor() as i32 + HALF;
-    let iz = (z / CELL).floor() as i32 + HALF;
+    let floor = |v: f32| v as i32 - i32::from(v < v as i32 as f32);
+    let ix = floor(x / CELL) + HALF;
+    let iz = floor(z / CELL) + HALF;
     ((0..2 * HALF).contains(&ix) && (0..2 * HALF).contains(&iz))
         .then(|| iz as usize * SIDE + ix as usize)
 }
@@ -86,14 +82,20 @@ impl PaintMap {
     /// What the feet say: ours, or not, at a place
     pub fn feet(&mut self, x: f32, z: f32, under_feet: u8, f: u64) {
         self.now = f + 1;
-        self.feet_at = [x, z];
+        // Projected rows report a filtered, delayed contact. It must not
+        // replace a whole cell of the opening map. Landings have their own layer.
+        if self.run.is_some() {
+            return;
+        }
         let Some(i) = index(x, z) else { return };
+        let shot = self.cells[i].shot;
         match under_feet {
             0 => {
                 self.cells[i] = Mark {
                     ours_at: f + 1,
                     seen: true,
                     at: f + 1,
+                    shot,
                     ..Mark::default()
                 }
             }
@@ -117,9 +119,8 @@ impl PaintMap {
         }
     }
 
-    /// Feet on what is not ours: the shots' marks round them were guesses, and those here were wrong
-    /// (seen, job 252: 150 frames walked on bare ground the map called ours, no shot fired, an Eel's head
-    /// catching up). A mark younger than [`GUESS_LANDS`] is a shot still on its way
+    /// Feet on what is not ours: the shots' marks round them were guesses, and those here were
+    /// wrong. A mark younger than [`GUESS_LANDS`] is a shot still on its way
     fn guessed_wrong(&mut self, x: f32, z: f32, f: u64) {
         for dz in -GUESS_ROUND..=GUESS_ROUND {
             for dx in -GUESS_ROUND..=GUESS_ROUND {
@@ -141,19 +142,24 @@ impl PaintMap {
                 let Some(i) = index(x + dx as f32 * CELL, z + dz as f32 * CELL) else {
                     continue;
                 };
-                if !self.cells[i].seen {
+                if self.run.is_none() && !self.cells[i].seen {
                     self.cells[i] = Mark {
                         ours_at: f + 1,
                         at: f + 1,
                         ..Mark::default()
                     };
                 }
+                self.cells[i].shot = f + 1;
             }
         }
     }
 
     /// What was ours round a place before some frame is not known to be any more: a Fish Stick's rain
     pub fn doubt_round(&mut self, x: f32, z: f32, radius: f32, before_f: u64) {
+        // Only live memory infers paint from actors. Runs know the contacts.
+        if self.run.is_some() {
+            return;
+        }
         let cells = (radius / CELL).ceil() as i32;
         for dz in -cells..=cells {
             for dx in -cells..=cells {
@@ -171,6 +177,10 @@ impl PaintMap {
 
     /// A round of the enemy's ink has covered a place: a Flipper-Flopper's hit
     pub fn enemy_round(&mut self, x: f32, z: f32, radius: f32) {
+        // Only live memory infers paint from actors. Runs know the contacts.
+        if self.run.is_some() {
+            return;
+        }
         let reach = (radius / CELL).ceil() as i32;
         for dz in -reach..=reach {
             for dx in -reach..=reach {
@@ -188,32 +198,14 @@ impl PaintMap {
         }
     }
 
-    /// The game's latest map, and whether the planners go by it or it is only measured
-    pub fn set_ink(&mut self, map: Option<Arc<InkMap>>, trust: bool) {
+    /// The game's latest map
+    pub fn set_ink(&mut self, map: Option<Arc<InkMap>>) {
         self.ink = map;
-        self.trust_ink = trust;
     }
 
-    /// Of the game's map round a place, the floor cells that are ours, each with the frame its word is from: for measuring what a shot paints
-    pub fn ours_round(&self, at: [f32; 3], radius: f32) -> Vec<([f32; 2], u64)> {
-        let Some(ink) = self.ink.as_ref() else {
-            return Vec::new();
-        };
-        let steps = (radius / BLOB_CELL).ceil() as i32;
-        let mut out = Vec::new();
-        for dz in -steps..=steps {
-            for dx in -steps..=steps {
-                let (x, z) = (at[0] + dx as f32 * BLOB_CELL, at[2] + dz as f32 * BLOB_CELL);
-                if (x - at[0]).hypot(z - at[2]) > radius {
-                    continue;
-                }
-                let (owner, f) = ink.owner_at(x, z);
-                if owner == ink_map::Owner::Ours {
-                    out.push(([x, z], f));
-                }
-            }
-        }
-        out
+    /// The game's map it has
+    pub fn ink(&self) -> Option<Arc<InkMap>> {
+        self.ink.clone()
     }
 
     /// The frame the map's word round a place is from: its middle cell's
@@ -221,28 +213,18 @@ impl PaintMap {
         self.ink.as_ref().map(|ink| ink.owner_at(x, z).1)
     }
 
-    /// What the game's map says of a place, if it has anything to say: who holds it and how old the reading is
-    pub fn ink_word(&self, x: f32, z: f32) -> Option<(ink_map::Owner, u64)> {
+    /// The map's word for a place, however old
+    pub fn map_word(&self, x: f32, z: f32) -> Option<(ink_map::Owner, u64)> {
         let ink = self.ink.as_ref()?;
-        // Each cell's word has its own frame: round the feet the reader reads it again between full readings
         let (owner, f) = ink.owner_at(x, z);
-        let age = self.now.saturating_sub(f + 1);
-        // For the log: by how far from the feet in the gun's reaches, the age of the words gone by
-        let tier = ((x - self.feet_at[0]).hypot(z - self.feet_at[1]) / crate::gun::reach().max(1.0))
-            as usize;
-        let mut ages = self.word_ages.get();
-        let t = tier.min(ages.len() - 1);
-        ages[t] = (ages[t].0 + age.min(INK_STALE), ages[t].1 + 1);
-        self.word_ages.set(ages);
-        (age < INK_STALE).then_some((owner, age))
+        Some((owner, self.now.saturating_sub(f + 1)))
     }
 
-    /// The mean age of the map's words gone by, frames, by how far from the feet in the gun's reaches: within one, two, three,
-    /// further; and how many
-    pub fn word_ages(&self) -> [(f32, u64); 4] {
-        self.word_ages
-            .get()
-            .map(|(sum, n)| (sum as f32 / n.max(1) as f32, n))
+    /// What the game's map says of a place, if it has anything to say: who holds it and how old the reading is
+    pub fn ink_word(&self, x: f32, z: f32) -> Option<(ink_map::Owner, u64)> {
+        // Each cell's word has its own frame: round the feet the reader reads it again between full readings
+        let (owner, age) = self.map_word(x, z)?;
+        (self.run.is_some() || age < INK_STALE).then_some((owner, age))
     }
 
     /// Whether there is a reading of the game's map recent enough to go by
@@ -292,8 +274,24 @@ impl PaintMap {
     /// that word is. This memory answers for now; a reading of the game's own map would answer here instead, and
     /// nothing above would change
     pub fn owner(&self, x: f32, z: f32, f: u64) -> (Owner, u64) {
-        if self.trust_ink
-            && let Some((word, age)) = self.ink_word(x, z)
+        if let Some(floor) = &self.run
+            && let Some((owner, at)) = floor.owner([x, f32::NAN, z], i64::MAX)
+        {
+            return (
+                owner,
+                if owner == Owner::Ours {
+                    f.saturating_sub(at as u64)
+                } else {
+                    u64::MAX
+                },
+            );
+        }
+        self.base_owner(x, z, f)
+    }
+
+    /// The opening map, after a run has already queried its own layer at the right height and frame.
+    pub(crate) fn base_owner(&self, x: f32, z: f32, f: u64) -> (Owner, u64) {
+        if let Some((word, age)) = self.ink_word(x, z)
             && index(x, z).is_none_or(|i| self.cells[i].at <= self.now - age)
         {
             match word {
@@ -321,8 +319,7 @@ impl PaintMap {
         if m.bare {
             return (Owner::Neither, u64::MAX);
         }
-        // Nothing said of the place itself, ours on two sides of it: ink is not a chequerboard (F: of the steps the
-        // map had nothing to say of, 54% read ours)
+        // Nothing said of the place itself, ours on two sides of it: ink is not a chequerboard
         let beside = [i.wrapping_sub(1), i + 1, i.wrapping_sub(SIDE), i + SIDE];
         let mut ours = beside
             .iter()
@@ -354,6 +351,11 @@ impl PaintMap {
     pub fn ours_lately(&self, x: f32, z: f32, f: u64, frames: u64) -> bool {
         let (owner, age) = self.owner(x, z, f);
         owner == Owner::Ours && age < frames
+    }
+
+    /// Whether a shot of ours was thought to land at a place since a frame
+    pub fn shot_since(&self, x: f32, z: f32, f: u64) -> bool {
+        index(x, z).is_some_and(|i| self.cells[i].shot > f)
     }
 
     /// Whether a place is thought to hold our ink
@@ -404,7 +406,7 @@ mod tests {
     #[test]
     fn the_games_map_answers_but_for_newer_words() {
         let mut map = PaintMap::default();
-        map.set_ink(Some(ink_at(100)), true);
+        map.set_ink(Some(ink_at(100)));
         map.feet(0.0, 0.0, 4, 110);
         assert_eq!(map.owner(-20.0, 10.0, 110), (Owner::Ours, 10));
         assert_eq!(map.owner(30.0, -10.0, 110).0, Owner::Enemy);
@@ -417,19 +419,15 @@ mod tests {
         map.feet(-20.0, 10.0, 4, 120);
         assert_eq!(map.owner(-20.0, 10.0, 120).0, Owner::Neither);
         // A word from before the next reading is not
-        map.set_ink(Some(ink_at(130)), true);
+        map.set_ink(Some(ink_at(130)));
         map.feet(0.0, 0.0, 4, 140);
         assert_eq!(map.owner(-20.0, 10.0, 140).0, Owner::Ours);
     }
 
     #[test]
-    fn a_map_gone_stale_or_only_measured_leaves_the_memory() {
+    fn a_map_gone_stale_leaves_the_memory() {
         let mut map = PaintMap::default();
-        map.set_ink(Some(ink_at(100)), false);
-        map.feet(0.0, 0.0, 4, 110);
-        assert_eq!(map.owner(-20.0, 10.0, 110).0, Owner::Neither);
-        assert_eq!(map.ink_word(-20.0, 10.0), Some((ink_map::Owner::Ours, 10)));
-        map.set_ink(Some(ink_at(100)), true);
+        map.set_ink(Some(ink_at(100)));
         map.feet(0.0, 0.0, 4, 100 + INK_STALE + 1);
         assert_eq!(
             map.owner(-20.0, 10.0, 100 + INK_STALE + 1).0,

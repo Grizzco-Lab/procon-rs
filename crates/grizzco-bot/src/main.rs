@@ -1,7 +1,7 @@
 //! `grizzco-bot play`: jobs with a seed and a weapon, each kept in a folder of its own.
-//! `grizzco-bot replay`: a kept job's rows through the decisions, open loop, to read what it would do.
-//! `grizzco-bot serve`: rows on stdin, a line for each on stdout, for a program that plays by its answers.
-//! `grizzco-bot check`: saved situations from kept jobs, which must still choose what they should.
+//! `grizzco-bot replay`: a kept job's rows through the decisions, open loop, to read what it would
+//! do. `grizzco-bot serve`: rows on stdin, a line for each on stdout, for a program that plays by
+//! its answers.
 //!
 //! What it reads that comes from the game is never in the repository: the game's tables, each weapon's
 //! numbers (`weapons.json`) and the stages' grids (`terrain/<stage>.grid`) are in the local data folder,
@@ -17,7 +17,7 @@ use grizzco_bot::job::{self, Setup};
 use grizzco_bot::serve;
 use grizzco_bot::world::{Tracker, is_down};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The variable naming the folder of the software console's sockets
 const CONSOLE_DIR_VAR: &str = "GRIZZCO_CONSOLE_DIR";
@@ -57,11 +57,21 @@ fn load_env_file() {
 
 /// `--name value` pairs, plain arguments apart
 fn arguments() -> (Vec<String>, HashMap<String, String>) {
+    parse_arguments(std::env::args().skip(1))
+}
+
+/// The plain words and the `--name value` pairs; a `--name` with another `--name` or nothing after it is a flag, its
+/// value empty
+fn parse_arguments(args: impl Iterator<Item = String>) -> (Vec<String>, HashMap<String, String>) {
     let (mut plain, mut named) = (Vec::new(), HashMap::new());
-    let mut it = std::env::args().skip(1);
+    let mut it = args.peekable();
     while let Some(a) = it.next() {
         if let Some(name) = a.strip_prefix("--") {
-            named.insert(name.to_string(), it.next().unwrap_or_default());
+            let value = match it.peek() {
+                Some(next) if !next.starts_with("--") => it.next().unwrap_or_default(),
+                _ => String::new(),
+            };
+            named.insert(name.to_string(), value);
         } else {
             plain.push(a);
         }
@@ -123,9 +133,7 @@ fn main() -> Result<()> {
                 attach: named.contains_key("attach"),
                 ink: named.get("ink").map(Into::into),
                 spawn_table: named.get("spawn-table").map(Into::into),
-                ink_measure: named.contains_key("ink-measure"),
                 live: named.get("live").map(Into::into),
-                own_shots: named.contains_key("own-shots"),
                 build: std::env::current_exe()
                     .ok()
                     .and_then(|path| Some(path.file_name()?.to_string_lossy().into_owned()))
@@ -180,8 +188,39 @@ fn main() -> Result<()> {
             serve::run(&grid, &sources)?
         }
         Some("check") => check(plain.get(1).context("check <file>")?, &grid)?,
-        _ => bail!("usage: grizzco-bot play|replay|serve|check ..."),
+        Some("pursuit" | "threat") => ways_table(
+            plain[0].as_str(),
+            Path::new(plain.get(1).context("pursuit|threat <out> [tide]")?),
+            plain.get(2).map_or(Ok(2), |x| x.parse())?,
+            Path::new(&grid),
+        )?,
+        _ => {
+            bail!("usage: grizzco-bot play|replay|serve|check|pursuit|threat ...")
+        }
     }
+    Ok(())
+}
+
+/// Work out a table of ways between the places of a stage once and keep it in a file: how long the feet can
+/// keep away from a Steel Eel's head (`pursuit`), or how far lessers and an Eel's head have to go (`threat`)
+fn ways_table(what: &str, out: &Path, tide: u8, grid: &Path) -> Result<()> {
+    let mut nav =
+        job::navigator(Some(grid), job::water_line(tide))?.context("no map of the stage")?;
+    let places = match what {
+        "pursuit" => {
+            let table = grizzco_bot::pursuit::Pursuit::make(&mut nav);
+            table.write(out)?;
+            table.places()
+        }
+        _ => {
+            let mesh = grizzco_bot::navtable::loaded_any_stage()
+                .context("no mesh of the stage, --navtable")?;
+            let table = grizzco_bot::threat::Ways::make(&mut nav, mesh, tide);
+            table.write(out)?;
+            table.places()
+        }
+    };
+    println!("{places} places");
     Ok(())
 }
 
@@ -281,4 +320,29 @@ fn next_job_number(out: &std::path::Path) -> Result<usize> {
         }
     }
     Ok(next)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_arguments;
+
+    #[test]
+    fn a_name_before_another_name_is_a_flag_and_the_next_keeps_its_value() {
+        let words = [
+            "plan-trace",
+            "state.bin",
+            "--only",
+            "--navtable",
+            "Cop_Shakeup.nav",
+            "--print",
+            "x",
+            "--paced",
+        ];
+        let (plain, named) = parse_arguments(words.iter().map(|w| w.to_string()));
+        assert_eq!(plain, ["plan-trace", "state.bin"]);
+        assert_eq!(named["only"], "");
+        assert_eq!(named["navtable"], "Cop_Shakeup.nav");
+        assert_eq!(named["print"], "x");
+        assert_eq!(named["paced"], "", "a flag at the end");
+    }
 }

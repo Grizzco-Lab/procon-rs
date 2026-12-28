@@ -1,9 +1,10 @@
 //! Lifebuoys: a teammate's, which comes before everything else, since two
 //! down ends the job, and one's own, which swims to where it can be shot and calls for it.
 //!
-//! A player splatted is motion `Dead` for some 400 frames of the wave's timer, its `position` standing where it was hit, 12 off on the
-//! other console, then for some 200 a ring falling in, at its true place by then on both consoles, then a ring on the ground: `Walk` at 0.06
-//! a frame by the stick, `Wait` without it, HP 1000 all along (F, 2026-11-06). Only `Player::ring` tells that from a squid.
+//! A player splatted is motion `Dead` for some 400 frames of the wave's timer, its `position`
+//! standing where it was hit, 12 off on the other console, then for some 200 a ring falling in, at
+//! its true place by then on both consoles, then a ring on the ground: `Walk` at 0.06 a frame by
+//! the stick, `Wait` without it, HP 1000 all along. Only `Player::ring` tells that from a squid.
 
 use crate::brain::{Brain, Decision, Feet, GunClass, Layer, Name, Proposal, SWIM, Shot};
 use crate::control::{self, Action};
@@ -12,25 +13,25 @@ use crate::gun;
 use crate::world::{World, is_dead_motion};
 use gameplay_data::state::Player;
 
-/// Over the sea or a clear line nothing stops a shot at a ring this wide (G)
+/// Over the sea or a clear line nothing stops a shot at a ring this wide
 const RING_RADIUS: f32 = 1.0;
-/// How far over its place a ring is aimed at (G)
+/// How far over its place a ring is aimed at
 const RING_AIM_UP: f32 = 0.5;
-/// The way to a ring goes on to this near it while no shot can be taken (G)
+/// The way to a ring goes on to this near it while no shot can be taken
 const RESCUE_NEAR: f32 = 2.0;
 /// A ring's motion coming down, `Jump`
 const RING_COMING_DOWN: u16 = 0x9b;
-/// While it comes the feet go to this share of the gun's reach from it (G)
+/// While it comes the feet go to this share of the gun's reach from it
 const WAITS_AT: f32 = 0.6;
 /// Among what goes first: under what the sea forces, `land` and `knocked` at 3.0, over all the rest
 const RESCUE_VALUE: f32 = 2.9;
 /// The name of the proposal, for the look ahead to tell it apart
 pub(crate) const RESCUE: Name = "rescue";
-/// A ring with a teammate up goes to them while they are this near, else to the basket (G)
+/// A ring with a teammate up goes to them while they are this near, else to the basket
 const TEAMMATE_NEAR: f32 = 40.0;
-/// How near what it swims to a ring stops (G)
+/// How near what it swims to a ring stops
 const RING_THERE: f32 = 2.0;
-/// The Help! signal: frames of the button, and from one press to the next (G)
+/// The Help! signal: frames of the button, and from one press to the next
 const HELP_FRAMES: u64 = 6;
 const HELP_EVERY: u64 = 180;
 
@@ -66,10 +67,14 @@ impl Brain {
             window: None,
             back: None,
             worth_share: 1.0,
+            bomb: false,
+            throw: None,
+            tail_toward: None,
         };
-        // Splatted it is no ring yet, its place not where the ring will be, and its feet can do nothing for it: the job goes on as it was. Then the ring
-        // comes down, for some 200 frames of the wave's timer, and shots at it do nothing (F: b165, 96 frames of them, nothing; on the ground 4 to 40 brought it
-        // back): to it, as work among work, for that waiting at it took bites and a Fish Stick's rain with the gun silent (F: b165, jobs 15, 17, 18)
+        // Splatted it is no ring yet, its place not where the ring will be, and its feet can do
+        // nothing for it: the job goes on as it was. Then the ring comes down, for some 200 frames
+        // of the wave's timer, and shots at it do nothing: to it, as work among work, for that
+        // waiting at it took bites and a Fish Stick's rain with the gun silent
         if is_dead_motion(mate.motion) {
             return;
         }
@@ -124,9 +129,12 @@ impl Brain {
             buttons.push("up");
         }
         Decision {
+            special: None,
             swim_jump: false,
             thunder: false,
+            enemy_edge: None,
             leap: None,
+            run_up: false,
             feet: "lifebuoy",
             why: goal.map_or_else(
                 || "nowhere to go".to_string(),
@@ -144,16 +152,21 @@ impl Brain {
             err: (f32::NAN, f32::NAN),
             swim: false,
             lob: false,
+            blocked: "",
             flick: 0,
             wall: None,
+            wall_rise: None,
             action: Action {
                 buttons,
                 left_stick: Some(stick),
                 gyro: Some(control::gyro_raw(0.0, 0.0)),
             },
+            asked: dir,
+            gun_on: None,
             zones: 0,
             path_left: 0,
             idle: false,
+            hands: Vec::new(),
             rejected: Vec::new(),
             plan: String::new(),
             sums: String::new(),

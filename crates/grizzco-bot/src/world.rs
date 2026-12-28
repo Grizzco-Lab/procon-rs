@@ -40,8 +40,8 @@ pub fn is_lesser(kind: u8) -> bool {
     matches!(kind, KIND_CHUM | KIND_COHOCK | KIND_SMALLFRY)
 }
 
-/// The player's motions with no feet to go by: splatted (`Dead`, which is the whole of a lifebuoy: it lasts until the player
-/// is shot back up, HP 0 all along, F) and drowned, in the sea or the bottomless ink (`WaterDrown`, `KebaInkDrown`)
+/// The player's motions with no feet to go by: splatted (the whole of a lifebuoy: it lasts until the player
+/// is shot back up, HP 0 all along) and drowned, in the sea or the bottomless ink
 pub fn is_dead_motion(motion: u16) -> bool {
     matches!(motion, 0x103..=0x105)
 }
@@ -51,17 +51,11 @@ fn in_play(p: &Player) -> bool {
     finite(p.position) && p.position != [0.0; 3] && p.motion != gameplay_data::state::UNKNOWN_U16
 }
 
-/// A player is down: a lifebuoy, or about to be one. The motions and HP of a ring are a living squid's (F: `Dead` for about 400
-/// frames of the wave's timer, one row of `Wait`, about 200 of `Jump` in the air, then `Walk` at 0.06 a frame and `Wait`, HP 1000 all
-/// along), so that without `ring` a reader of older rows sees only the first part
+/// A player is down: a lifebuoy, or about to be one. The motions and HP of a ring are a living
+/// squid's, so that without `ring` a reader of older rows sees only the first part
 pub fn is_down(p: &Player) -> bool {
     is_dead_motion(p.motion) || p.ring == 1 || (p.hp == 0 && in_play(p))
 }
-
-/// How near a lesser Salmonid bites from
-const BITE_REACH: f32 = 2.5;
-/// The slowest closing counted in a time to reach, units a frame, about what a Chum walks
-const MIN_CLOSING: f32 = 0.06;
 
 /// A Salmonid being followed
 #[derive(Clone, Debug)]
@@ -72,13 +66,46 @@ pub struct Foe {
     pub pos: [f32; 3],
     /// Units per game frame, smoothed
     pub vel: [f32; 3],
+    /// How fast its facing turns, radians a frame about up, from the row before (left positive, as
+    /// x to z): what its turning law keeps from frame to frame; 0 without a row just before
+    pub turn: f32,
     /// HP of its first damage receiver, as the row has it
     pub hp: i32,
     /// From the player's feet
     pub dist: f32,
+    /// Golden eggs it has taken, a Snatcher's ([`Tracker`]): none for every other kind
+    pub carries: u8,
 }
 
 impl Foe {
+    /// The motion inferred from two observations, live or in offline play.
+    pub(crate) fn motion(s: &Entity, f: u64, before: Option<Track>) -> (f32, [f32; 3]) {
+        let turn = match before {
+            Some((f0, _, _, w0)) if f > f0 && f - f0 <= 3 => {
+                let (a, b) = ([w0[0], w0[2]], [s.forward[0], s.forward[2]]);
+                let cross = a[0] * b[1] - a[1] * b[0];
+                let dot = a[0] * b[0] + a[1] * b[1];
+                let t = cross.atan2(dot) / (f - f0) as f32;
+                if t.is_finite() { t } else { 0.0 }
+            }
+            _ => 0.0,
+        };
+        let vel = match before {
+            Some((f0, p0, v0, _)) if f > f0 && f - f0 < 30 => {
+                let dt = (f - f0) as f32;
+                let raw: [f32; 3] = core::array::from_fn(|i| (s.position[i] - p0[i]) / dt);
+                // A place's jump is a new life, not a speed
+                if raw.iter().any(|c| c.abs() > 1.5) {
+                    [0.0; 3]
+                } else {
+                    core::array::from_fn(|i| v0[i] * 0.7 + raw[i] * 0.3)
+                }
+            }
+            _ => [0.0; 3],
+        };
+        (turn, vel)
+    }
+
     /// Spawned, and not yet gone: dead only with every receiver's HP at 0 (a Fish Stick has eight)
     pub fn alive(&self) -> bool {
         finite(self.pos) && self.parts_left() > 0
@@ -88,18 +115,6 @@ impl Foe {
     pub fn parts_left(&self) -> usize {
         let more = self.raw.hp_past.iter();
         self.raw.hp.iter().chain(more).filter(|hp| **hp > 0).count()
-    }
-
-    /// Frames until it reaches a place, closing as it is now
-    pub fn frames_to(&self, q: [f32; 3]) -> f32 {
-        let to = crate::geom::toward(self.pos, q);
-        let closing = self.vel[0] * to[0] + self.vel[2] * to[1];
-        (crate::geom::flat(self.pos, q) - BITE_REACH).max(0.0) / closing.max(MIN_CLOSING)
-    }
-
-    /// Where it will be in a number of frames
-    pub fn ahead(&self, frames: f32) -> [f32; 3] {
-        crate::geom::along(self.pos, self.vel, frames)
     }
 
     /// Its record and activation, which follow it through a job
@@ -122,7 +137,22 @@ impl Foe {
     pub fn weak(&self, slot: usize) -> Option<[f32; 3]> {
         self.raw.weak.get(slot).copied().filter(|q| finite(*q))
     }
+
+    /// Where the gun is to point for its first weak place: a little over it for a Steelhead and a
+    /// Slammin' Lid
+    pub fn aim_weak(&self) -> Option<[f32; 3]> {
+        let over = match self.raw.kind {
+            KIND_STEELHEAD => 0.65,
+            KIND_LID => LID_OVER,
+            _ => 0.0,
+        };
+        self.weak(0).map(|q| [q[0], q[1] + over, q[2]])
+    }
 }
+
+/// How far over a Slammin' Lid's weak place the gun points: its rim stops the shots that go through
+/// the place itself or lower
+pub(crate) const LID_OVER: f32 = 0.45;
 
 /// The camera as the aim and the stick need it
 #[derive(Clone, Copy, Debug)]
@@ -144,26 +174,6 @@ impl View {
     pub fn right_flat(&self) -> [f32; 2] {
         let r = self.rotation[0];
         crate::geom::unit2([r[0], r[2]])
-    }
-
-    /// The angles to a world point, in degrees: to the right of the view's centre, and above it
-    pub fn angles_to(&self, p: [f32; 3]) -> (f32, f32) {
-        let d = [
-            p[0] - self.position[0],
-            p[1] - self.position[1],
-            p[2] - self.position[2],
-        ];
-        let v: [f32; 3] = core::array::from_fn(|i| {
-            self.rotation[i][0] * d[0] + self.rotation[i][1] * d[1] + self.rotation[i][2] * d[2]
-        });
-        let bearing = v[0].atan2(-v[2]).to_degrees();
-        let elevation = v[1].atan2((v[0] * v[0] + v[2] * v[2]).sqrt()).to_degrees();
-        (bearing, elevation)
-    }
-
-    /// Degrees of the view's centre above the horizon
-    pub fn pitch(&self) -> f32 {
-        (-self.rotation[2][1]).clamp(-1.0, 1.0).asin().to_degrees()
     }
 }
 
@@ -188,6 +198,10 @@ pub struct World {
     pub quota: i16,
     /// Golden eggs this player holds
     pub held: i16,
+    /// Of those, one flying to the hands that the game does not count held yet ([`taking`]): no throw goes until it does
+    pub taking: bool,
+    /// First observed frame of the current pickup flight, before held credit.
+    pub taking_since: Option<u64>,
     /// Golden eggs this player banked this wave
     pub banked: i16,
     /// Golden eggs this player banked in the whole job
@@ -204,19 +218,32 @@ pub struct World {
     pub me: Player,
     /// The others in the job
     pub others: Vec<Player>,
+    /// The camera's turn under the lines sent that the row does not show yet, where a brain knows
+    /// them
+    pub turning: Option<crate::control::Turning>,
     /// The basket of this tide
     pub basket: Option<[f32; 3]>,
     /// The camera, when known
     pub view: Option<View>,
     /// Salmonids
     pub foes: Vec<Foe>,
+    /// First Wait of each new Lid, in simulation frames. Its initial bank trip includes the climb.
+    pub lid_starts: Vec<((u16, u16), i32)>,
     /// Golden eggs on the map
     pub eggs: Vec<Entity>,
     /// Attack objects
     pub attacks: Vec<Attack>,
 }
 
+/// What is under feet on ground no ink is on
+const BARE: u8 = 4;
+
 impl World {
+    /// Alone with the quota met: the rest of the wave is to be lived through. An unknown quota is never met.
+    pub(crate) fn finish_wave(&self) -> bool {
+        self.quota > 0 && self.team_banked >= self.quota && self.others.is_empty()
+    }
+
     /// The player's feet
     pub fn pos(&self) -> [f32; 3] {
         self.me.position
@@ -257,28 +284,41 @@ const STAGE_VIEW_LAST: u16 = 0x13b;
 /// A first wave's timer stands at 6000 until GO, so below this it runs
 const TIMER_BEFORE_GO: i32 = 5990;
 
-/// A Salmonid's last frame, place and smoothed velocity
-type Track = (u64, [f32; 3], [f32; 3]);
+/// A Salmonid's last frame, place, smoothed velocity and facing
+type Track = (u64, [f32; 3], [f32; 3], [f32; 3]);
 
 /// Turns rows into worlds, following what moves
 #[derive(Default)]
 pub struct Tracker {
     /// Each Salmonid's track, by its record and activation
     tracks: HashMap<(u16, u16), Track>,
+    lid_starts: HashMap<(u16, u16), Option<i32>>,
     last_f: Option<u64>,
+    /// Egg identity, local player slot and start of the current pickup flight.
+    pickup: Option<((u16, u16), u8, u64)>,
     /// The row a while ago, for the speed: its frame and its time
     pace_from: Option<(u64, u64)>,
     fps: f32,
     /// How often each player slot was the one nearest the camera
     camera_votes: [u32; 4],
+    /// The eggs of the row before, by record and activation, and where they were
+    eggs_before: Vec<((u16, u16), [f32; 3])>,
+    /// The eggs each Snatcher has taken: an egg gone from the rows with one standing at it ([`SNATCHER_TAKES_STATES`], within
+    /// [`SNATCHER_TAKES_NEAR`])
+    carried: HashMap<(u16, u16), u8>,
 }
 
+/// A Snatcher's states at the eggs, where it takes them, and how near an egg that goes from the
+/// rows it is when it took it
+pub const SNATCHER_TAKES_STATES: core::ops::RangeInclusive<u8> = 5..=8;
+const SNATCHER_TAKES_NEAR: f32 = 2.5;
+
 impl Tracker {
-    /// The player this console plays. With others in the job the rows hold them all and nothing read so far
-    /// says which is its own, but the camera follows its own: the one most often nearest the camera over all
-    /// the job's rows, from GO on with everyone up. A moment says little: with two players close the camera
-    /// is nearer the other for a second or two (seen, just after GO), at a lifebuoy it hangs high over the
-    /// ring, and before GO it shows the stage.
+    /// The player this console plays. With others in the job the rows hold them all and nothing
+    /// read so far says which is its own, but the camera follows its own: the one most often
+    /// nearest the camera over all the job's rows, from GO on with everyone up. A moment says
+    /// little: with two players close the camera is nearer the other for a second or two, at a
+    /// lifebuoy it hangs high over the ring, and before GO it shows the stage.
     fn local_player(&mut self, row: &Row) -> Option<Player> {
         let players = row.players.as_ref()?;
         let counts = players.len() > 1
@@ -332,6 +372,7 @@ impl Tracker {
             None => self.pace_from = Some((row.f, row.t_ns)),
             _ => {}
         }
+        let mut lid_starts = Vec::new();
         let foes = row
             .salmonids
             .iter()
@@ -339,29 +380,63 @@ impl Tracker {
             .filter(|s| finite(s.position))
             .map(|s| {
                 let key = (s.record, s.activation);
-                let vel = match self.tracks.get(&key) {
-                    Some(&(f0, p0, v0)) if row.f > f0 && row.f - f0 < 30 => {
-                        let dt = (row.f - f0) as f32;
-                        let raw: [f32; 3] = core::array::from_fn(|i| (s.position[i] - p0[i]) / dt);
-                        // A place's jump is a new life, not a speed
-                        if raw.iter().any(|c| c.abs() > 1.5) {
-                            [0.0; 3]
-                        } else {
-                            core::array::from_fn(|i| v0[i] * 0.7 + raw[i] * 0.3)
-                        }
+                if s.kind == KIND_LID && s.behaviour_state != gameplay_data::state::UNKNOWN_U8 {
+                    // The first Wait normally appears at age one. A subsequent Wait after landing
+                    // never starts another trip. A cold Path has no clock.
+                    let start = self.lid_starts.entry(key).or_insert_with(|| {
+                        (s.behaviour_state == crate::bosslaw::LID_WAIT && s.state_time.is_finite())
+                            .then(|| row.f as i32 + 1 - s.state_time as i32)
+                    });
+                    if let Some(t) = *start {
+                        lid_starts.push((key, t));
                     }
-                    _ => [0.0; 3],
-                };
-                self.tracks.insert(key, (row.f, s.position, vel));
+                }
+                let (turn, vel) = Foe::motion(s, row.f, self.tracks.get(&key).copied());
+                self.tracks.insert(key, (row.f, s.position, vel, s.forward));
                 Foe {
                     raw: *s,
                     pos: s.position,
                     vel,
+                    turn,
                     hp: s.hp[0],
                     dist: dist(s.position, me.position),
+                    carries: 0,
                 }
             })
+            .collect::<Vec<Foe>>();
+        // The game says air of feet on a Slammin' Lid's top
+        let mut me = me;
+        if me.under_feet == crate::walls::AIR
+            && crate::lidtop::under_row(&foes, me.position).is_some()
+            && me.velocity[1].abs() < 0.02
+        {
+            me.under_feet = BARE;
+        }
+        // An egg gone from the rows with a Snatcher standing at it is one it has taken
+        let now: Vec<((u16, u16), [f32; 3])> = row
+            .eggs
+            .iter()
+            .flatten()
+            .filter(|e| finite(e.position))
+            .map(|e| ((e.record, e.activation), e.position))
             .collect();
+        for (key, at) in core::mem::take(&mut self.eggs_before) {
+            if now.iter().any(|(k, _)| *k == key) {
+                continue;
+            }
+            if let Some(s) = foes.iter().find(|s| {
+                s.raw.kind == KIND_SNATCHER
+                    && SNATCHER_TAKES_STATES.contains(&s.raw.behaviour_state)
+                    && flat(s.pos, at) < SNATCHER_TAKES_NEAR
+            }) {
+                *self.carried.entry(s.key()).or_default() += 1;
+            }
+        }
+        self.eggs_before = now;
+        let mut foes = foes;
+        for s in foes.iter_mut().filter(|s| s.raw.kind == KIND_SNATCHER) {
+            s.carries = self.carried.get(&s.key()).copied().unwrap_or(0);
+        }
         let eggs = row
             .egg_counts
             .get(usize::from(me.slot))
@@ -381,7 +456,18 @@ impl Tracker {
             rotation: row.camera.rotation,
             position: row.camera.position,
         });
+        self.pickup = (eggs.held == 0)
+            .then(|| taking(row, &me))
+            .flatten()
+            .map(|key| {
+                let since = self
+                    .pickup
+                    .filter(|&(k, slot, f)| k == key && slot == me.slot && row.f >= f)
+                    .map_or(row.f, |(_, _, f)| f);
+                (key, me.slot, since)
+            });
         Some(World {
+            turning: None,
             f: row.f,
             df,
             now_s: row.t_ns as f64 * 1e-9,
@@ -390,7 +476,9 @@ impl Tracker {
             wave: row.wave,
             timer: row.timer_frames,
             quota: row.quota,
-            held: eggs.held,
+            held: if self.pickup.is_some() { 1 } else { eggs.held },
+            taking: self.pickup.is_some(),
+            taking_since: self.pickup.map(|(_, _, f)| f),
             banked: eggs.banked_wave,
             banked_job: eggs.banked_job,
             team_banked: team(|e| e.banked_wave),
@@ -402,6 +490,7 @@ impl Tracker {
             basket: gameplay_data::state::basket_at(row.stage, row.tide),
             view,
             foes,
+            lid_starts,
             eggs: eggs_left(row, &me),
             attacks: row.attacks.clone().unwrap_or_default(),
         })
@@ -412,8 +501,38 @@ impl Tracker {
 /// than this player by this much: two on one egg is one of them walking for nothing, and a job's score is the team's
 const EGG_THEIRS_LEAD: f32 = 3.0;
 /// How near that is being at it, and what is on the way: their speed along the way to it, units a frame
+/// A golden egg's state coming down from where it was dropped, and flying into a player's hands
+pub(crate) const EGG_DROPS: u8 = 1;
+pub(crate) const EGG_GOT: u8 = 2;
 const EGG_THEIRS_AT: f32 = 3.0;
 const EGG_THEIRS_COMING: f32 = 0.03;
+
+/// Whether a golden egg is one to go for
+pub fn egg_to_get(e: &Entity) -> bool {
+    matches!(e.state, gameplay_data::state::EGG_WAIT | EGG_DROPS)
+}
+
+/// Whether an egg is flying into this player's hands. Nearer this player than any other
+fn taking(row: &Row, me: &Player) -> Option<(u16, u16)> {
+    row.eggs
+        .iter()
+        .flatten()
+        .find(|e| {
+            let off = flat(e.position, me.position);
+            e.state == EGG_GOT
+                && off <= EGG_TAKING_NEAR
+                && row
+                    .players
+                    .iter()
+                    .flatten()
+                    .filter(|p| p.slot != me.slot && in_play(p))
+                    .all(|p| flat(e.position, p.position) > off)
+        })
+        .map(|e| (e.record, e.activation))
+}
+
+/// How near the feet an egg on its way to a hand is theirs
+const EGG_TAKING_NEAR: f32 = 2.5;
 
 /// The golden eggs on the map for this player: all but one on its way to each teammate's hands
 fn eggs_left(row: &Row, me: &Player) -> Vec<Entity> {
@@ -571,6 +690,29 @@ mod tests {
     use super::testing::*;
     use super::*;
 
+    /// A Snatcher at the eggs takes one: the egg gone from the rows with it standing at it counts as its, one gone far from it does not, and
+    /// nothing else carries any
+    #[test]
+    fn a_snatcher_counts_the_eggs_it_takes() {
+        let mut tracker = Tracker::default();
+        let mut s = salmonid(KIND_SNATCHER, [0.0, 15.5, 0.0], 1000);
+        s.behaviour_state = 6;
+        let chum = salmonid(KIND_CHUM, [5.0, 15.5, 0.0], 1000);
+        let egg = |at: [f32; 3], record: u16| {
+            let mut e = salmonid(0, at, 0);
+            e.record = record;
+            e
+        };
+        let mut r = row(10, player([10.0, 15.5, 0.0]), vec![s, chum]);
+        r.eggs = Some(vec![egg([0.8, 15.5, 0.4], 1), egg([-20.0, 15.5, 0.0], 2)]);
+        tracker.see(&r);
+        let mut r = row(11, player([10.0, 15.5, 0.0]), vec![s, chum]);
+        r.eggs = Some(vec![]);
+        let w = tracker.see(&r).unwrap();
+        let carries: Vec<u8> = w.foes.iter().map(|f| f.carries).collect();
+        assert_eq!(carries, vec![1, 0]);
+    }
+
     #[test]
     fn a_salmonid_has_a_velocity_in_units_a_frame() {
         let mut t = Tracker::default();
@@ -603,19 +745,6 @@ mod tests {
             ))
             .unwrap();
         assert_eq!(w.foes[0].vel, [0.0; 3]);
-    }
-
-    #[test]
-    fn the_view_reads_right_and_above() {
-        let mut t = Tracker::default();
-        let me = player([0.0, 15.5, 0.0]);
-        let w = t.see(&row(1, me, vec![])).unwrap();
-        let v = w.view.unwrap();
-        assert_eq!(v.forward_flat(), [0.0, 1.0]);
-        assert_eq!(v.right_flat(), [-1.0, 0.0]);
-        let (b, e) = v.angles_to([-3.0, 17.5, 0.0]);
-        assert!(b > 30.0 && b < 45.0, "{b}");
-        assert!(e.abs() < 0.01, "{e}");
     }
 
     fn two_players(f: u64, me: Player, camera_by: Player) -> Row {

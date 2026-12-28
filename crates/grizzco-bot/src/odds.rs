@@ -1,17 +1,16 @@
-//! What a job is likely to come to, in the three numbers the overlay shows: the chance of dying in the next 4 seconds, the
-//! eggs it will end on, and the chance it finishes. The first is fitted against what happened; the others are rough, and the
-//! flag stays down until they are: with no clear at hazard 100 in the data, its clear reads near nothing there.
+//! What a job is likely to come to, in the three numbers the overlay shows: the chance of dying in
+//! the next 4 seconds, the eggs it will end on, and the chance it finishes.
 
 use crate::rollout::Risk;
 use crate::world::World;
 
 /// Salmonids this near the feet count as near, for the odds
 pub const NEAR: f32 = 8.0;
-/// A job's waves and a wave's frames (R)
+/// A job's waves and a wave's frames
 const WAVES: f32 = 3.0;
 const WAVE_FRAMES: f32 = 6000.0;
-/// What a job lives, and eggs an alive second brings beyond what the plan sees, by the wave 1 quota that tells the level:
-/// F on hazard 100's b101 and b105 (32 s, 0.2 eggs) and the lowest's b98 and b99 (about 100 s of a first wave, 4 to 6 eggs)
+/// What a job lives, and eggs an alive second brings beyond what the plan sees, by the wave 1 quota
+/// that tells the level
 const LIFE_S_LOW: f32 = 150.0;
 const LIFE_S_HIGH: f32 = 30.0;
 const EGGS_A_SECOND_LOW: f32 = 0.05;
@@ -28,8 +27,6 @@ pub struct Odds {
     pub eggs_total: Option<f32>,
     /// The chance of finishing the job
     pub clear: Option<f32>,
-    /// Whether these have been fitted against what happened
-    pub calibrated: bool,
 }
 
 impl Odds {
@@ -57,15 +54,12 @@ impl Odds {
             death_4s: Some(death_4s(w, risk, high)),
             eggs_total: Some(eggs_total),
             clear: Some(clear),
-            calibrated: false,
         }
     }
 }
 
-/// The weights of the chance of dying in the next 240 frames: bias, HP share the best plan loses, Salmonids near over ten,
-/// HP over a thousand, whether a look ahead ran, the tank. F: logistic fits on replays of the kept jobs (b95 to b108), held
-/// out by job. Hazard 100: 52 jobs, log loss 0.405 against 0.462 from the base rate of 0.171, its top buckets too high (0.53
-/// said for 0.39, 0.80 for 0.60). The lowest: 37 jobs, 0.070 against 0.107 from 0.034
+/// The weights of the chance of dying in the next 240 frames: bias, HP share the best plan loses,
+/// Salmonids near over ten, HP over a thousand, whether a look ahead ran, the tank: a logistic fit
 const DEATH_HIGH: [f32; 6] = [0.12, 2.87, 2.31, -1.68, -0.75, -0.95];
 const DEATH_LOW: [f32; 6] = [0.63, 2.46, 3.4, -4.19, -0.32, -0.72];
 

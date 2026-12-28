@@ -2,6 +2,7 @@
 //! time, and the folder keeps `state.bin`, `actions.jsonl`, `decisions.jsonl` and `job.json`.
 
 use crate::brain::{Brain, Decision};
+use crate::control::Sent;
 use crate::link::{Pad, Rows};
 use crate::nav::Nav;
 use crate::schedule::Spawns;
@@ -47,11 +48,7 @@ pub struct Setup {
     pub ink: Option<PathBuf>,
     /// The local table of each level's boss numbers (`solo-spawn-table.json`, never in a repository)
     pub spawn_table: Option<PathBuf>,
-    /// Keep the game's map to measure it against the feet, the planners still going by the memory
-    pub ink_measure: bool,
-    /// The reader also keeps the player's own bomb and shots, for measuring
-    pub own_shots: bool,
-    /// End a job at the start of this wave (counted from 0), a bench's jobs not going on past their goal
+    /// End a job at the start of this wave (counted from 0)
     pub until_wave: Option<i16>,
     /// A file kept up to date with what the job is likely to come to, for the overlay
     pub live: Option<PathBuf>,
@@ -109,7 +106,6 @@ pub struct Judge {
     last_wave: i16,
     first: Option<(u64, u64)>,
     down_was: bool,
-    last_timer: i32,
 }
 
 impl Judge {
@@ -143,7 +139,6 @@ impl Judge {
             if w.wave == 0 {
                 self.v.quota = w.quota;
                 self.v.banked_wave1 = w.team_banked;
-                self.last_timer = w.timer;
             }
             if w.wave >= 0 {
                 let wave = w.wave as usize;
@@ -242,7 +237,7 @@ fn near_count(w: &World) -> usize {
 pub fn decision_line(w: &World, d: &Decision) -> serde_json::Value {
     let p = w.pos();
     let nearest = w.nearest(|_| true);
-    json!({
+    let mut line = json!({
         "f": w.f,
         "timer": w.timer,
         "wave": w.wave,
@@ -262,8 +257,9 @@ pub fn decision_line(w: &World, d: &Decision) -> serde_json::Value {
         "task": d.feet,
         "why": d.why,
         "swim": d.swim,
-        "flick": d.flick, "lob": d.lob,
+        "flick": d.flick, "lob": d.lob, "blocked": d.blocked,
         "wall": d.wall.map(|s| format!("{s:?}")),
+        "wall_rise": d.wall_rise.map(round),
         "gun": d.gun,
         "class": d.class.map(|c| format!("{c:?}")),
         "fire": d.fired,
@@ -287,18 +283,34 @@ pub fn decision_line(w: &World, d: &Decision) -> serde_json::Value {
                     .collect::<Vec<_>>(),
                 "kills": f.kills[..f.kills_n],
                 "feet": f.feet.map(|q| [round(q[0]), round(q[1])]),
+                "ends": f.ends,
+                "eel": f.eel.iter().any(Option::is_some).then(|| {
+                    f.eel.map(|e| e.map(|e| [round(e[0]), round(e[1]), round(e[2])]))
+                }),
             })
         }),
         "near_n": near_count(w),
         "odds": [d.odds.death_4s, d.odds.eggs_total, d.odds.clear],
         "jump": d.swim_jump,
         "thunder": d.thunder,
+        "enemy_edge": d.enemy_edge,
         "leap": d.leap,
+        "asked": d.asked,
+        "run_up": d.run_up,
         "path": d.path_left,
+        "gun_on": d.gun_on.map(|((record, activation), now)| json!([record, activation, now])),
         "buttons": d.action.buttons,
         "stick": d.action.left_stick,
         "gyro": d.action.gyro,
-    })
+    });
+    // What of the hands' own went into the inputs, with the planner on: the lines of the old brain stay as they were
+    if let Some(o) = line.as_object_mut() {
+        o.insert("hands".into(), json!(d.hands));
+    }
+    if let Some(event) = d.special.as_deref() {
+        line["special"] = event.clone();
+    }
+    line
 }
 
 fn round(v: f32) -> f32 {
@@ -312,7 +324,10 @@ fn round3(v: f32) -> f32 {
 /// Open the stage's navigator at a tide's water
 pub fn navigator(grid: Option<&Path>, water: f32) -> Result<Option<Nav>> {
     let Some(path) = grid else { return Ok(None) };
-    Ok(Some(Nav::new(Grid::load(path)?, water)))
+    let mut nav = Nav::new(Grid::load(path)?, water);
+    // Its walls go up only to tops a swim comes out onto
+    nav.square_tops();
+    Ok(Some(nav))
 }
 
 /// The grid of a job's stage: the file beside the named one under the stage's name; a stage without
@@ -435,7 +450,6 @@ impl LiveLine {
             "death_4s": self.odds.death_4s.map(round3),
             "eggs_total": self.odds.eggs_total.map(round),
             "clear": self.odds.clear.map(round3),
-            "calibrated": self.odds.calibrated,
             "plan": self.plan,
         })
     }
@@ -443,7 +457,7 @@ impl LiveLine {
 
 /// When bosses are due: the job's seed, and from the local table each wave's numbers at the level asked for
 /// (`JOB_DIFFICULTY`, as the starter reads it: unset or under 0 is the lowest). With neither, nothing is known
-pub(crate) fn read_spawns(table: Option<&Path>, seed: Option<&str>) -> Spawns {
+pub fn read_spawns(table: Option<&Path>, seed: Option<&str>) -> Spawns {
     let words: Vec<u32> = seed
         .unwrap_or_default()
         .split('-')
@@ -477,7 +491,252 @@ pub(crate) fn read_spawns(table: Option<&Path>, seed: Option<&str>) -> Spawns {
     Spawns {
         seed: <[u32; 4]>::try_from(words).ok(),
         waves: waves.into_iter().map(|(_, c, r)| (c, r)).collect(),
+        rules: rows
+            .as_ref()
+            .map(crate::spawner::Rules::read)
+            .unwrap_or_default(),
+        // The stage's places where Salmonids come out, a file of our own
+        points: std::env::var_os("GB_SPAWN_POINTS")
+            .and_then(|p| crate::spawner::Points::read(p.as_ref()))
+            .map(std::sync::Arc::new),
     }
+}
+
+/// The job folder's journal of the map's readings ([`ink_map::Journal`]), with `play --ink`
+pub const INK_FILE: &str = "ink.bin";
+
+/// A kept job's map as its decisions had it, for the job played again: the reading each decision had (`decisions.jsonl`'s
+/// `map_n`), made again from the job's journal; without decisions, each reading from its frame on. A job without a journal has
+/// none, and plays again on the bot's memory alone
+pub struct KeptInk {
+    journal: ink_map::Journal,
+    /// Each decision's frame and the reading it had, in order
+    used: Vec<(u64, Option<u64>)>,
+    /// How far along `used` the rows have come
+    at: usize,
+}
+
+impl KeptInk {
+    /// The journal beside a kept job's `state.bin`, if it has one
+    pub fn open(state: &Path) -> Result<Option<Self>> {
+        let folder = state.parent().unwrap_or(Path::new("."));
+        let Some(journal) = ink_map::Journal::open(&folder.join(INK_FILE))? else {
+            return Ok(None);
+        };
+        let decided = folder.join("decisions.jsonl");
+        if !decided.exists() {
+            // A job someone else played, its map kept beside it (`ink-map`): each reading from its frame on
+            let every = ink_map::Journal::open(&folder.join(INK_FILE))?;
+            let used = every.map_or_else(Vec::new, |mut j| {
+                (1..)
+                    .map_while(|n| j.at(n).map(|m| (m.f, Some(n))))
+                    .collect()
+            });
+            return Ok(Some(Self {
+                journal,
+                used,
+                at: 0,
+            }));
+        }
+        let text = std::fs::read_to_string(decided)?;
+        let mut used = Vec::new();
+        for line in text.lines().filter(|l| l.contains("\"map_n\"")) {
+            let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
+                continue;
+            };
+            let Some(f) = v["f"].as_u64() else { continue };
+            used.push((f, v["map_n"].as_u64()));
+        }
+        Ok(Some(Self {
+            journal,
+            used,
+            at: 0,
+        }))
+    }
+
+    /// Give the brain the map the decision at a frame had, or the last before it; rows go on in order
+    pub fn give(&mut self, b: &mut Brain, f: u64) {
+        self.give_paint(&mut b.paint, f);
+    }
+
+    /// [`KeptInk::give`] to a paint map alone
+    pub fn give_paint(&mut self, paint: &mut crate::paint::PaintMap, f: u64) {
+        while self.used.get(self.at + 1).is_some_and(|u| u.0 <= f) {
+            self.at += 1;
+        }
+        let map = self
+            .used
+            .get(self.at)
+            .filter(|u| u.0 <= f)
+            .and_then(|u| u.1)
+            .and_then(|n| self.journal.at(n));
+        paint.set_ink(map);
+    }
+}
+
+/// `plan.jsonl` in a job's folder: a line for each program taken up with what it foresaw, and for each that ended before its end
+pub struct PlanFile(BufWriter<File>);
+
+impl PlanFile {
+    /// Open it in a folder
+    pub fn open(folder: &Path) -> Result<Self> {
+        let file = File::create(folder.join("plan.jsonl"))?;
+        Ok(Self(BufWriter::new(file)))
+    }
+
+    /// Write what the brain has to say since the last
+    pub fn write(&mut self, brain: &mut Brain) -> Result<()> {
+        for line in brain.take_plan_lines() {
+            writeln!(self.0, "{line}")?;
+        }
+        Ok(())
+    }
+
+    /// Put it on the disk
+    pub fn flush(&mut self) -> Result<()> {
+        Ok(self.0.flush()?)
+    }
+}
+
+/// A row as a feed read it ([`Feed`]), and its world where it is a job's
+pub struct Fed {
+    pub row: gameplay_data::state::Row,
+    pub w: Option<World>,
+}
+
+/// What a feed's thread and the drive share: the newest row read and its count, the drive's last action and ink map for the planner's
+/// rows, and the word to stop; how the thread ended
+#[derive(Default)]
+struct FeedShared {
+    newest: std::sync::Mutex<Option<(u64, Fed)>>,
+    came: std::sync::Condvar,
+    stop: core::sync::atomic::AtomicBool,
+    sent: std::sync::Mutex<Option<Sent>>,
+    ink: std::sync::Mutex<Option<alloc::sync::Arc<ink_map::InkMap>>>,
+    ended: std::sync::Mutex<Option<String>>,
+}
+
+/// The rows read at the game's pace on a thread of their own, once the planner's thread is there
+pub struct Feed {
+    shared: alloc::sync::Arc<FeedShared>,
+    thread: Option<std::thread::JoinHandle<()>>,
+    /// The count of the last row taken, and how many rows were read and taken
+    taken: u64,
+    pub read: u64,
+    pub took: u64,
+}
+
+impl Feed {
+    /// Begin reading on a thread of its own: the lab's rows, the file they are written to and the
+    /// tracker they are seen by, the planner's handle
+    pub fn start(
+        mut rows: Rows,
+        mut state: BufWriter<File>,
+        mut tracker: Tracker,
+        planner: crate::planner::PlannerFeed,
+    ) -> Self {
+        let shared = alloc::sync::Arc::new(FeedShared::default());
+        let there = shared.clone();
+        let thread = std::thread::Builder::new()
+            .name("feed".into())
+            .spawn(move || {
+                let said = feed_rows(&mut rows, &mut state, &mut tracker, &planner, &there)
+                    .and_then(|()| state.flush().map_err(Into::into));
+                *there.ended.lock().unwrap() = Some(match said {
+                    Ok(()) => String::new(),
+                    Err(e) => format!("{e:#}"),
+                });
+                there.came.notify_all();
+            })
+            .expect("a thread");
+        Self {
+            shared,
+            thread: Some(thread),
+            taken: 0,
+            read: 0,
+            took: 0,
+        }
+    }
+
+    /// The newest row not taken yet, waiting for one up to `wait`: none where none came; an error where the reading ended with one
+    pub fn next(&mut self, wait: Duration) -> Result<Option<Fed>> {
+        let until = Instant::now() + wait;
+        let mut slot = self.shared.newest.lock().unwrap();
+        loop {
+            if slot.as_ref().is_some_and(|(n, _)| *n > self.taken) {
+                let (n, fed) = slot.take().expect("just looked");
+                self.read = n;
+                self.taken = n;
+                self.took += 1;
+                return Ok(Some(fed));
+            }
+            if let Some(why) = self.shared.ended.lock().unwrap().as_ref() {
+                if why.is_empty() {
+                    bail!("the feed stopped");
+                }
+                bail!("the feed: {why}");
+            }
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Ok(None);
+            }
+            slot = self.shared.came.wait_timeout(slot, left).unwrap().0;
+        }
+    }
+
+    /// The action the drive sent, for the planner's rows to come
+    pub fn sent(&self, sent: Sent) {
+        *self.shared.sent.lock().unwrap() = Some(sent);
+    }
+
+    /// The game's ink map the drive's brain has, for the planner's rows to come
+    pub fn ink(&self, map: Option<alloc::sync::Arc<ink_map::InkMap>>) {
+        *self.shared.ink.lock().unwrap() = map;
+    }
+
+    /// Stop reading: the thread ends, `state.bin` written out, and the lab's reader with it
+    pub fn finish(mut self) -> Result<()> {
+        self.shared
+            .stop
+            .store(true, core::sync::atomic::Ordering::Relaxed);
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+        Ok(())
+    }
+}
+
+/// A feed's thread ([`Feed`])
+fn feed_rows(
+    rows: &mut Rows,
+    state: &mut BufWriter<File>,
+    tracker: &mut Tracker,
+    planner: &crate::planner::PlannerFeed,
+    shared: &FeedShared,
+) -> Result<()> {
+    use core::sync::atomic::Ordering;
+    let (mut n, mut flush_at) = (0u64, Instant::now());
+    while !shared.stop.load(Ordering::Relaxed) {
+        let Some((row, bytes)) = rows.newest()? else {
+            std::thread::sleep(Duration::from_micros(300));
+            continue;
+        };
+        state.write_all(bytes)?;
+        let w = tracker.see(&row).filter(|w| w.in_job);
+        // As the drive gave them: the rows of a job, the feet up
+        if let Some(w) = w.as_ref().filter(|w| !is_down(&w.me)) {
+            let ink = shared.ink.lock().unwrap().clone();
+            planner.row(w, ink, *shared.sent.lock().unwrap());
+        }
+        n += 1;
+        *shared.newest.lock().unwrap() = Some((n, Fed { row, w }));
+        shared.came.notify_all();
+        if flush_at.elapsed() > Duration::from_secs(1) {
+            flush_at = Instant::now();
+            state.flush()?;
+        }
+    }
+    Ok(())
 }
 
 /// Play one job in a folder of its own; a seed as `new_job.py` reads it
@@ -486,19 +745,23 @@ pub fn play_job(setup: &Setup, seed: Option<&str>, folder: &Path) -> Result<Verd
     if !setup.attach {
         start_job(setup, seed, folder)?;
     }
-    let mut rows = Rows::start(&setup.lab, &setup.mem, setup.own_shots)?;
-    let ink = setup
-        .ink
-        .as_ref()
-        .map(|socket| ink_map::Reader::start(setup.mem.clone(), socket.clone()));
+    let rows = Rows::start(&setup.lab, &setup.mem)?;
+    let ink = setup.ink.as_ref().map(|socket| {
+        ink_map::Reader::start_kept(
+            setup.mem.clone(),
+            socket.clone(),
+            Some(folder.join(INK_FILE)),
+        )
+    });
     let mut state = BufWriter::new(File::create(folder.join("state.bin"))?);
     state.write_all(&rows.header)?;
     let mut decisions = BufWriter::new(File::create(folder.join("decisions.jsonl"))?);
     let mut actions = BufWriter::new(File::create(folder.join("actions.jsonl"))?);
+    let mut plans = Some(PlanFile::open(folder)).transpose()?;
     // The replay port takes one client at a time, so it is held only for the job: whoever brings the
     // game to it needs the port until then
     let mut pad = None;
-    let mut tracker = Tracker::default();
+    let tracker = Tracker::default();
     let mut brain: Option<Brain> = None;
     let mut judge = Judge::default();
     let live = setup.live.clone().map(LiveFile::start);
@@ -513,13 +776,29 @@ pub fn play_job(setup: &Setup, seed: Option<&str>, folder: &Path) -> Result<Verd
     let mut out_of_job = 0;
     let mut slot = 0;
     let mut live_seed: Option<String> = None;
+    // The rows read here, or a thread of their own once the planner's is there ([`Feed`]): then the
+    // newest taken when the drive is free, and when it took it
+    let mut direct = Some((rows, state, tracker));
+    let mut feed: Option<Feed> = None;
     while started.elapsed() < limit {
-        let Some((row, bytes)) = rows.newest()? else {
-            std::thread::sleep(Duration::from_micros(300));
-            continue;
+        let (row, w) = match feed.as_mut() {
+            Some(feed) => match feed.next(Duration::from_millis(50))? {
+                Some(fed) => (fed.row, fed.w),
+                None => continue,
+            },
+            None => {
+                let (rows, state, tracker) = direct
+                    .as_mut()
+                    .context("the rows are read here or by a feed")?;
+                let Some((row, bytes)) = rows.newest()? else {
+                    std::thread::sleep(Duration::from_micros(300));
+                    continue;
+                };
+                state.write_all(bytes)?;
+                let w = tracker.see(&row).filter(|w| w.in_job);
+                (row, w)
+            }
         };
-        state.write_all(bytes)?;
-        let w = tracker.see(&row).filter(|w| w.in_job);
         let Some(w) = w else {
             out_of_job += 1;
             if played && out_of_job > OVER_ROWS {
@@ -567,20 +846,48 @@ pub fn play_job(setup: &Setup, seed: Option<&str>, folder: &Path) -> Result<Verd
                     });
             }
             b.spawns = read_spawns(setup.spawn_table.as_deref(), seed.or(live_seed.as_deref()));
+            // The planner's plans on a thread of its own, which sees the rows as this brain does
+            {
+                let (grid, water, spawns) = (grid.clone(), water_line(w.tide), b.spawns.clone());
+                b.start_planner(move || {
+                    let mut b = Brain::new(navigator(grid.as_deref(), water)?);
+                    b.spawns = spawns.clone();
+                    Ok(b)
+                });
+            }
+            let feed_handle = Some(b.planner_feed()).flatten();
+            if let Some(handle) = feed_handle {
+                let (rows, state, tracker) = direct
+                    .take()
+                    .context("the rows are read here until a feed reads them")?;
+                feed = Some(Feed::start(rows, state, tracker, handle));
+            }
             brain = Some(b);
         }
         let b = brain.as_mut().unwrap();
         if is_down(&w.me) {
+            if b.special.current.is_some() {
+                b.special.observe(&w);
+                b.plan_running = None;
+            }
             dead_rows += 1;
             // With others in the job one may bring it back; alone it is the end, unless a new build took over to watch
             if !w.others.is_empty() {
                 let d = b.lifebuoy(&w);
                 pad.send(&d.action)?;
+                b.sent(Sent::of(&d.action));
+                if let Some(f) = feed.as_ref() {
+                    f.sent(Sent::of(&d.action));
+                }
                 writeln!(decisions, "{}", decision_line(&w, &d))?;
                 continue;
             }
             if setup.attach {
                 pad.send(&crate::control::Action::default())?;
+                b.sent(Sent::default());
+                if let Some(f) = feed.as_ref() {
+                    f.sent(Sent::default());
+                }
                 continue;
             }
             if dead_rows > 10 {
@@ -593,13 +900,24 @@ pub fn play_job(setup: &Setup, seed: Option<&str>, folder: &Path) -> Result<Verd
             }
             continue;
         }
+        let mut map_n = None;
         if let Some(reader) = &ink {
-            b.paint.set_ink(reader.latest(), !setup.ink_measure);
+            let map = reader.latest();
+            map_n = Some(map.as_ref().map(|m| m.n));
+            if let Some(f) = feed.as_ref() {
+                f.ink(map.clone());
+            }
+            b.paint.set_ink(map);
             // Between its full readings, the floors round the feet, the nearer the more often, by the held gun's reach
             let p = w.pos();
             reader.focus(p[0], p[2], crate::gun::reach());
         }
+        let took = Instant::now();
         let d = b.decide(&w);
+        let took_us = took.elapsed().as_micros() as u64;
+        if let Some(plans) = plans.as_mut() {
+            plans.write(b)?;
+        }
         judge.did(&w, &d);
         if let Some(live) = &live {
             live.tell(LiveLine {
@@ -620,10 +938,26 @@ pub fn play_job(setup: &Setup, seed: Option<&str>, folder: &Path) -> Result<Verd
             });
         }
         pad.send(&d.action)?;
-        writeln!(decisions, "{}", decision_line(&w, &d))?;
+        b.sent(Sent::of(&d.action));
+        if let Some(f) = feed.as_ref() {
+            f.sent(Sent::of(&d.action));
+        }
+        // What the decision took, for how late its action went: the presents meanwhile are not decided on
+        let mut line = decision_line(&w, &d);
+        line["us"] = json!(took_us);
+        // The map's reading it had, by the reader's count: what a job played again gives it ([`KeptInk`])
+        if let Some(n) = map_n {
+            line["map_n"] = json!(n);
+        }
+        writeln!(decisions, "{line}")?;
         if flush_at.elapsed() > Duration::from_secs(1) {
             flush_at = Instant::now();
-            state.flush()?;
+            if let Some(plans) = plans.as_mut() {
+                plans.flush()?;
+            }
+            if let Some((_, state, _)) = direct.as_mut() {
+                state.flush()?;
+            }
             decisions.flush()?;
             actions.flush()?;
         }
@@ -635,30 +969,60 @@ pub fn play_job(setup: &Setup, seed: Option<&str>, folder: &Path) -> Result<Verd
         )?;
     }
     drop(pad);
-    state.flush()?;
+    // The feed's thread ends with `state.bin` written out; the rows read and those the drive took
+    let fed = feed.as_ref().map(|f| (f.read, f.took));
+    if let Some(feed) = feed.take() {
+        feed.finish()?;
+    }
+    if let Some((_, state, _)) = direct.as_mut() {
+        state.flush()?;
+    }
     decisions.flush()?;
     actions.flush()?;
     let mut v = judge.verdict().clone();
     v.ended = ended.to_string();
     v.ink = brain.as_ref().map_or(0.0, |b| b.ink_spent);
-    let report = json!({"build": setup.build, "seed": seed.or(live_seed.as_deref()), "weapon": setup.weapon, "stage": setup.stage, "slot": slot,
+    let mut report = json!({"build": setup.build, "seed": seed.or(live_seed.as_deref()), "weapon": setup.weapon, "stage": setup.stage, "slot": slot,
                         "map_vs_feet": brain.as_ref().map(|b| b.map_vs_feet),
-                        "memory_vs_feet": brain.as_ref().map(|b| b.memory_vs_feet),
-                        "ink_vs_feet": brain.as_ref().map(|b| b.ink_vs_feet),
-                        "lob_frames": brain.as_ref().map(|b| b.lob_frames),
-                        "hops": brain.as_ref().map(|b| b.hops),
-                        "shot_blobs": brain.as_ref().map(|b| b.shot_blobs.iter().map(|(d, n, r, a)| json!([round(*d), n, round(*r), a])).collect::<Vec<_>>()),
-                        "wall_points": brain.as_ref().map(|b| b.wall_points.get()),
-                        "swim_jumps": brain.as_ref().map(|b| b.swim_jumps),
-                        "ink_word_age": brain.as_ref().map(|b| b.paint.word_ages().map(|(mean, n)| json!({"frames": mean, "words": n}))),
-                        "patch_at_boss": brain.as_ref().and_then(|b| b.patch_at_boss).map(|(cells, paint, frames)| json!({"cells": cells, "paint": paint, "frames": frames})),
-                        "wall_map": brain.as_ref().map(|b| b.wall_map),
+                        // Frames with the trigger down by what their arc met first, all and a ring's paint
+                        "shots_blocked": brain.as_ref().map(|b| {
+                            let by = |row: &[u32]| {
+                                crate::brain::BLOCKS
+                                    .iter()
+                                    .zip(row)
+                                    .map(|(name, n)| (name.to_string(), json!(n)))
+                                    .collect::<serde_json::Map<_, _>>()
+                            };
+                            json!({"all": by(&b.shots_blocked[0]), "ring": by(&b.shots_blocked[1])})
+                        }),
                         "check_us": brain.as_ref().map(|b| json!({
                             "mean": b.check_ns.0 / b.check_ns.2.max(1) / 1000,
                             "most": b.check_ns.1 / 1000,
                             "p99": b.check_p99_us(),
                         })),
+                        "feed": fed.map(|(read, took)| json!({"read": read, "taken": took})),
+                        // Whether the planner's thread lived through the job, and its deaths ([`crate::planner::Died`]); none without one
                         "verdict": v.to_json()});
+    if let Some(ahead) = brain.as_mut().and_then(|b| b.ahead.as_mut()) {
+        report["planner"] = ahead.threads().map(|p| p.health_json()).collect();
+    }
     std::fs::write(folder.join("job.json"), report.to_string())?;
     Ok(v)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_kept_job_without_a_journal_plays_again_on_the_memory_alone() {
+        let folder = std::env::temp_dir().join(format!("kept-ink-test-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("decisions.jsonl"), "{\"f\": 5, \"map_n\": 1}\n").unwrap();
+        assert!(KeptInk::open(&folder.join("state.bin")).unwrap().is_none());
+        // One of another kind is no journal to go by
+        std::fs::write(folder.join(INK_FILE), b"GBINK\x09").unwrap();
+        assert!(KeptInk::open(&folder.join("state.bin")).is_err());
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
 }

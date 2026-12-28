@@ -10,6 +10,7 @@
 
 use crate::brain::{Brain, SWIM, WADE_TAPPED, WALK};
 use crate::danger::Forecast;
+use crate::geom::Hyp;
 use crate::geom::{dist, finite, flat, toward, unit2};
 use crate::gun;
 use crate::navtable;
@@ -21,26 +22,15 @@ use crate::tactics::{
 use crate::walls;
 use crate::world::{KIND_PILLAR, KIND_SCRAPPER, KIND_STEELHEAD, World};
 
-/// How far the way round a gap of water is looked along, units, and how near a cell is to what stands on it
-const GAP_LOOK: f32 = 40.0;
 const GAP_SAME_PLACE: f32 = 1.5;
-/// What walks after the feet from off their level: how far off it counts so, how near they it is looked for, how far its way is looked
-/// along, and how near their height its way's end is theirs (G; 2.5 is the look ahead's height a bite reaches)
+/// What walks after the feet from off their level: how far off it counts so, how near they it is
+/// looked for, how far its way is looked along, and how near their height its way's end is theirs
 const WALK_OFF_LEVEL: f32 = 2.5;
 const WALK_ROUND_NEAR: f32 = 30.0;
 const WALK_ROUND_LOOK: f32 = 60.0;
 /// What a walker the grid finds no way for in its look waits before it is on the feet's level, frames: the end of the look ahead's 5 s
 const WALK_NONE_WAITS: f32 = 300.0;
 const WALK_ON_LEVEL: f32 = 1.0;
-
-/// A gap of water near the feet, and what going round it takes what chases them
-#[derive(Clone, Debug)]
-pub struct Gap {
-    /// Where its jump comes down
-    pub to: [f32; 3],
-    /// Each chaser's record, and the frames its way round takes over its straight line
-    pub rounds: Vec<(u16, f32)>,
-}
 
 /// A place to be, for the look ahead to weigh with the rest: not a thing to do there, only somewhere to be
 #[derive(Clone, Copy, Debug)]
@@ -54,8 +44,8 @@ pub struct Place {
     pub wall: Option<walls::Up>,
 }
 
-/// How far places are looked for, frames; how often; how many of each sort, how far apart; how much over the feet is high ground; how much of it
-/// has to be ours round about for a patch of ours (G: a few hundred looks a frame go; a look takes 12 us)
+/// How far places are looked for, frames; how often; how many of each sort, how far apart; how much
+/// over the feet is high ground; how much of it has to be ours round about for a patch of ours
 const PLACES_LOOK: f32 = 300.0;
 const PLACES_EVERY: u64 = 15;
 const PLACES_LEAST: f32 = 24.0;
@@ -63,6 +53,15 @@ const PLACES_EACH: usize = 3;
 /// Under a salvo: how many ways round, and how far a place may be in frames: what is in the air and to come takes about this long
 const SALVO_PLACES: usize = 8;
 const SALVO_PLACE_FRAMES: f32 = 240.0;
+/// Under a salvo, the nearest ground out of every missile's zone too: how many, how far a place may
+/// be in frames, how far apart, how far out of a zone's edge, and what being off our ink and having
+/// a lesser there first count for, frames
+const SALVO_OUT: usize = 6;
+const SALVO_OUT_FRAMES: f32 = 150.0;
+const SALVO_OUT_APART: f32 = 2.0;
+const SALVO_OUT_MARGIN: f32 = 0.3;
+const SALVO_OUT_NOT_OURS: f32 = 15.0;
+const SALVO_OUT_CHASED: f32 = 60.0;
 const PLACES_APART: f32 = 6.0;
 const PLACE_HIGH: f32 = 2.5;
 const PATCH_ROUND: f32 = 2.0;
@@ -72,13 +71,44 @@ const NOTHING_NEAR_FOR_PLACES: f32 = 30.0;
 const POINTS_LOOK: f32 = 180.0;
 const POINT_CELL: f32 = 1.5;
 const POINT_LEVEL: f32 = 2.0;
-/// A place on a wall: held at this far over its foot, the least over what walks under it that nothing hit in the jobs (F: 2,499 kept
-/// jobs, a squid on a wall in our ink with a lesser under it: hit 5 times in 6 to 18 frames from 0.6 to 2.2 over it, never in 31
-/// spells of up to 50 frames from 2.5 over), where our ink holds a little further up, on walls this much taller at the least, and
-/// how many of them
+/// A place on a wall: held at this far over its foot, the least over what walks under it that
+/// nothing hit in the jobs, where our ink holds a little further up, on walls this much taller at
+/// the least, and how many of them
 const WALL_HOLD_UP: f32 = 2.6;
 const WALL_HOLD_INK: f32 = 0.3;
 const WALL_POINTS: usize = 12;
+
+/// What chases a column's stand costs it ([`Brain::plan_column`]), from what [`Brain::crowd_cost`]
+/// says of the place and the frames from now to the feet's leaving it for the wall (`safe_at`:
+/// there, the strip, the lane): what chases is worth its margin over that leaving, not its own way
+/// alone, so that a stand left at once for a side ours to 7.5 is worth more than one further off
+/// for a strip painted whole there with the Chums a second later; off, the crowd as it says
+pub(crate) fn column_crowd(crowd: f32, safe_at: f32) -> f32 {
+    crowd + CROWD_WORTH * safe_at.min(CROWD_ENOUGH)
+}
+
+/// How far round from a column's side a stand for that side's strip may stand, as the cosine of the
+/// angle at the axis: a strip's shots go toward the axis (`walls::side_pitch` along the way to it),
+/// so from 30 degrees round they meet the side within 0.6 of its middle, and from 45 at its edge,
+/// off the lane a squid swims up from under them
+const COLUMN_FACING: f32 = 0.866;
+
+/// Whether a stand on the way `from` out of a column's axis faces the side whose way out is `side`
+/// for its strip: within [`COLUMN_FACING`] of it; any place the side is the nearest to, off
+pub(crate) fn faces_its_side(from: [f32; 2], side: [f32; 2]) -> bool {
+    from[0] * side[0] + from[1] * side[1] >= COLUMN_FACING
+}
+
+/// How far the feet move from where a column's plan was made before it is made again
+/// ([`moved_since`]): as far as the feet may be from a stand and be at it ([`STAND_NEAR`]; C)
+const STAND_MOVED: f32 = STAND_NEAR;
+
+/// Whether the feet at `p` have moved [`STAND_MOVED`] from where a column's plan was made: its
+/// stands' costs are walks from there, and a plan made from where the feet were a second before
+/// kept its far stand for its 45 frames and then by its keep bias; off, never
+fn moved_since(c: &ColumnPlan, p: [f32; 3]) -> bool {
+    flat(c.from, p) > STAND_MOVED
+}
 
 /// How near and how far from its axis a stand is looked for: past that a shot does not reach
 const STAND_NEAREST: f32 = 3.0;
@@ -88,6 +118,11 @@ const STAND_INSIDE: f32 = 0.4;
 /// How far the feet are looked after, in frames of going, and how often the place is looked at again
 const STAND_LOOK: f32 = 600.0;
 const STAND_EVERY: u64 = 45;
+/// How far the map's way to a stand is looked for, frames, and how near its end is the stand, flat
+/// and in height
+const STAND_WAY_LOOK: f32 = 1200.0;
+const STAND_WAY_NEAR: f32 = 1.0;
+const STAND_WAY_HIGH: f32 = 1.0;
 /// Frames the place planned counts as nearer than it is: another has to be that much better
 const STAND_KEPT: f32 = 40.0;
 /// What each costs a place, in frames: something that gets there before the feet are on the wall (a shot's 18
@@ -97,28 +132,57 @@ const STAND_BITE: f32 = 35.0;
 const STAND_ENEMY: f32 = 25.0;
 const STAND_RAIN: f32 = 20.0;
 const STAND_OURS: f32 = 10.0;
-/// Over this elevation the aim goes slowly, and it costs this many frames a degree (F: 26 frames to halve what is
-/// left near 70, job 223)
+/// Over this elevation the aim goes slowly, and it costs this many frames a degree
 const STAND_STEEP: f32 = 50.0;
 const STAND_STEEP_COST: f32 = 1.0;
-/// A Fish Stick on its way: units a frame in the air, and frames from over its place to down (F: job 345, 29.6
-/// units in 192 frames, 130 there)
+/// A Fish Stick on its way: units a frame in the air, and frames from over its place to down
 const PILLAR_FLIES: f32 = 0.154;
 const PILLAR_HANGS: f32 = 130.0;
-/// Behind a downed Scrapper: how near and far from it, how far round from straight behind (the cosine; F: shots
-/// land from within 60 degrees of its back), what is looked at in frames, how far off is best and what a unit off
-/// that costs, frames
+/// A Fish Stick on its way by its behaviour state, frames: its rise (4) before it flies, its hang
+/// over its place (6) and its drop (7) to down (8), each from the frames it has been in that state
+/// (`state_time`)
+const PILLAR_RISES: f32 = 72.0;
+const PILLAR_HANGS_OVER: f32 = 72.0;
+const PILLAR_DROPS: f32 = 59.0;
+
+/// The frames until a Fish Stick on its way is down at its place ([`crate::tactics::landing_of`]'s), by its behaviour state and the frames
+/// it has been in it: none for one that is not on its way. Before it has a state it is taken as rising from now
+pub(crate) fn lands_in(s: &crate::world::Foe) -> Option<f32> {
+    let to = crate::tactics::landing_of(s)?;
+    let t = if s.raw.state_time.is_finite() {
+        s.raw.state_time.max(0.0)
+    } else {
+        0.0
+    };
+    let flies = flat(s.pos, to) / PILLAR_FLIES;
+    Some(match s.raw.behaviour_state {
+        5 => flies + PILLAR_HANGS_OVER + PILLAR_DROPS,
+        6 => (PILLAR_HANGS_OVER - t).max(0.0) + PILLAR_DROPS,
+        7 => (PILLAR_DROPS - t).max(0.0),
+        4 => (PILLAR_RISES - t).max(0.0) + flies + PILLAR_HANGS_OVER + PILLAR_DROPS,
+        _ => PILLAR_RISES + flies + PILLAR_HANGS_OVER + PILLAR_DROPS,
+    })
+}
+/// Behind a downed Scrapper: how near and far from it, how far round from straight behind (the
+/// cosine; shots land from within 60 degrees of its back), what is looked at in frames, how far off
+/// is best and what a unit off that costs, frames
 const REAR_NEAREST: f32 = 4.6;
 const REAR_FURTHEST: f32 = 8.5;
 const REAR_COS: f32 = 0.6;
 const REAR_LOOK: f32 = 130.0;
 const REAR_BEST: f32 = 6.0;
 const REAR_OFF_COST: f32 = 3.0;
-/// A Steelhead's stand: how near and far from its axis, how far along the line of fire its bomb may be (a shot's reach
-/// less a margin), what is looked at in frames, how far off is best and what a unit off that costs in frames, and
-/// what a unit of height over it is worth, up to how much (F, the table above; G the costs)
+/// A rear's stand by the sea: what of the lessers getting to it before the rear's kill is done
+/// would knock the feet into it, by the share of their kind's knocks that go that far
+/// (`rollout::knock_share`), costs this many frames for all of it: the window and more
+const REAR_SEA_FRAMES: f32 = 600.0;
+const REAR_KILL_FRAMES: f32 = 84.0;
+/// A Steelhead's stand: how near and far from its axis, how far along the line of fire its bomb may
+/// be (a shot's reach less a margin), what is looked at in frames, how far off is best and what a
+/// unit off that costs in frames, and what a unit of height over it is worth, up to how much
 const FISH_STAND_LOOK: f32 = 300.0;
-/// What a unit of height over a Fish Stick's foot is worth for a place to shoot its fish from, frames, up to how much (G: the reach is the wider for it; the player's 3.9 up)
+/// What a unit of height over a Fish Stick's foot is worth for a place to shoot its fish from,
+/// frames, up to how much
 const FISH_HIGH_WORTH: f32 = 12.0;
 const FISH_HIGH_MOST: f32 = 5.0;
 const STEEL_NEAREST: f32 = 9.5;
@@ -129,7 +193,7 @@ const STEEL_BEST: f32 = 10.2;
 const STEEL_OFF_COST: f32 = 6.0;
 const STEEL_HIGH_WORTH: f32 = 12.0;
 const STEEL_HIGH_MOST: f32 = 4.0;
-/// A place that would not go is left for this long, frames (G), with what lies this near it
+/// A place that would not go is left for this long, frames, with what lies this near it
 const STAND_FAILED_FOR: u64 = 900;
 const STAND_FAILED_NEAR: f32 = 2.5;
 /// Places that failed before a column is left
@@ -144,7 +208,7 @@ pub(crate) const STAND_ARRIVE: f32 = 0.7;
 /// 32 units at a Chum's 0.077; G)
 const CROWD_WORTH: f32 = 3.0;
 const CROWD_ENOUGH: f32 = 420.0;
-/// What each near the straight way to a place costs, frames, and how near (G, as the plan's)
+/// What each near the straight way to a place costs, frames, and how near
 const CROWD_WAY_FRAMES: f32 = 25.0;
 const CROWD_WAY_NEAR: f32 = 6.0;
 
@@ -163,12 +227,21 @@ pub struct ColumnPlan {
     pub walk: f32,
     /// When it was made
     pub made_f: u64,
+    /// The frames its strip takes from the stand by what its side's texture held when it was made (`Brain::column_word`: only what is
+    /// missing is painted, as the hands' strip paints it); none where not worked out
+    pub paint: Option<f32>,
+    /// Where the feet were when it was made: it is made again once they have moved [`STAND_MOVED`]
+    /// from there
+    pub from: [f32; 3],
 }
 
 impl ColumnPlan {
     /// Whether the paint can be fired from here, as [`walls`] will judge it
     pub fn in_band(&self, p: [f32; 3]) -> bool {
-        let (least, most) = walls::paint_band(walls::paint_to(self.foot[1], self.top), p[1]);
+        let (least, most) = walls::paint_band(
+            walls::column_paint_to(self.foot[1], self.axis[1], self.top),
+            p[1],
+        );
         let far = flat(p, self.foot);
         far >= least && far <= most
     }
@@ -183,8 +256,9 @@ pub struct RearPlan {
     pub stand: [f32; 3],
     /// When it was made
     pub made_f: u64,
-    /// Frames to it then by the map's way, walls and gaps included
+    /// Frames to it then by the map's way, walls and gaps included, and where the feet were then
     pub frames: f32,
+    pub from: [f32; 3],
 }
 
 /// A place to shoot a Fish Stick's fish from, off it
@@ -211,9 +285,34 @@ pub struct SteelPlan {
     pub made_f: u64,
 }
 
-/// The spot of a Fish Stick's circle a shot from a place would hold, as an angle round its axis, if there is one in reach: its near side, or round from there as far as the
-/// aim has to be off straight up. None where a shot does not get there
+/// Whether a stopped Scrapper, its front turned to feet at a place, would have ground behind it for a stand at its rear once down
+pub(crate) fn rear_has_ground(nav: &crate::nav::Nav, pos: [f32; 3], feet: [f32; 3]) -> bool {
+    let away = toward(feet, pos);
+    let q = [
+        pos[0] + away[0] * REAR_BEST,
+        pos[1],
+        pos[2] + away[1] * REAR_BEST,
+    ];
+    !nav.is_shore(q[0], q[2])
+        && nav
+            .grid
+            .ground(q[0], pos[1] + CLIMB_LEVEL, q[2])
+            .is_some_and(|y| (y - pos[1]).abs() <= CLIMB_LEVEL)
+}
+
+/// The spot of a Fish Stick's circle a shot from a place would hold, as an angle round its axis, if
+/// there is one in reach: the game's law's ([`crate::fishlaw::spot`], the one place the drive, the
+/// hands and the mind's runs aim at), else its sums ([`fish_in_reach_sums`])
 pub(crate) fn fish_in_reach(axis: [f32; 3], q: [f32; 3]) -> Option<f32> {
+    crate::fishlaw::spot(axis, q).map(|at| {
+        let d = toward(axis, at);
+        d[1].atan2(d[0])
+    })
+}
+
+/// The spot of a Fish Stick's circle a shot from a place would hold by the sums, as an angle round its axis, if there is one in reach: its near
+/// side, or round from there as far as the aim has to be off straight up. None where a shot does not get there
+pub(crate) fn fish_in_reach_sums(axis: [f32; 3], q: [f32; 3]) -> Option<f32> {
     let up = axis[1] + FISH_UP - (q[1] + gun::MUZZLE_UP);
     if up <= 0.0 {
         return None;
@@ -226,8 +325,8 @@ pub(crate) fn fish_in_reach(axis: [f32; 3], q: [f32; 3]) -> Option<f32> {
         let cos = (r * r + FISH_RADIUS * FISH_RADIUS - least * least) / (2.0 * r * FISH_RADIUS);
         angle += cos.clamp(-1.0, 1.0).acos();
     }
-    // By the same sums as the shot itself, a shot's fall and all: what a line's length alone calls in reach had the feet standing for
-    // a shot the gun would not take (F: b165, job 14, a Stepper's 3-frame straight, 1764 of 2426 frames of it, along 14 against a reach of 12.6)
+    // By the same sums as the shot itself, a shot's fall and all: what a line's length alone calls
+    // in reach had the feet standing for a shot the gun would not take
     let spot = [
         axis[0] + angle.cos() * FISH_RADIUS,
         axis[1] + FISH_UP,
@@ -293,7 +392,7 @@ impl Brain {
             reached = reached.min((flat(c.pos, q) - c.reach).max(0.0) / c.speed.max(0.01));
             let (dx, dz) = (c.pos[0] - p[0], c.pos[2] - p[2]);
             let on = (dx * dir[0] + dz * dir[1]).clamp(0.0, along);
-            if (dx - dir[0] * on).hypot(dz - dir[1] * on) < CROWD_WAY_NEAR {
+            if (dx - dir[0] * on).hyp(dz - dir[1] * on) < CROWD_WAY_NEAR {
                 near_way += CROWD_WAY_FRAMES;
             }
         }
@@ -315,6 +414,30 @@ impl Brain {
         let flyfish = self.flyfish_place(w, fc);
         let drizzler = self.drizzler_place(w, fc);
         let stinger = self.stinger_place(w, fc);
+        // The Flyfish's by the map's way, walls and ink and all, for the look's walk there: a
+        // straight line in the mind stopped at a wall short of it, the window was lost there and so
+        // was every move for it
+        let f = w.f;
+        let from = w.pos();
+        let paint = &self.paint;
+        self.flyfish_way = flyfish.and_then(|q| {
+            let nav = self.nav.as_mut()?;
+            let speed = |at: [f32; 3]| match paint.owner(at[0], at[2], f).0 {
+                Owner::Ours => SWIM,
+                Owner::Enemy => WADE_TAPPED,
+                Owner::Neither => WALK,
+            };
+            let (_, frames) = nav.route(
+                from,
+                f,
+                STAND_WAY_LOOK,
+                &speed,
+                &|_, _| 0.0,
+                &|at, _| flat(at, q) < STAND_WAY_NEAR && (at[1] - q[1]).abs() < STAND_WAY_HIGH,
+                &|at| flat(at, q) / SWIM,
+            )?;
+            Some((q, frames, f, from))
+        });
         for (name, place) in [
             ("flyfish", flyfish),
             ("drizzler", drizzler),
@@ -331,28 +454,41 @@ impl Brain {
         }
     }
 
-    /// Where to stand for a Steelhead: far and high, for near it its armoured body stands between the feet and the bomb
-    /// on its head (F, per shot at the bomb: 33 HP from 6 to 8 off its axis, 129 from 8 to 10, 172 from 10 to 12, 284 from
-    /// 12 to 14; from far and high its weak point is in plain view), the line free, and got to before its wind-up is over
-    /// The places there are to be, as the map has them, walls and gaps and all at their cost: high ground the nearest first, patches of our ink,
-    /// the feet's home. What the look ahead makes of them is its own; nothing here says which, so its search is blind to none of them
-    /// Where the feet might be, for what chases them
+    /// A place's frames from the feet where they are now: the flood's from where it began, by how
+    /// far the feet now are from the place against how far they were
+    pub(crate) fn frames_from_here(&self, place: &Place, now: [f32; 3]) -> f32 {
+        let was = dist(self.places_from, place.at).max(1.0);
+        (place.frames * dist(now, place.at) / was).max(1.0)
+    }
+
+    /// Where to stand for a Steelhead: far and high, for near it its armoured body stands between
+    /// the feet and the bomb on its head, the line free, and got to before its wind-up is over. The
+    /// places there are to be, as the map has them, walls and gaps and all at their cost: high
+    /// ground the nearest first, patches of our ink, the feet's home. What the look ahead makes of
+    /// them is its own; nothing here says which, so its search is blind to none of them. Where the
+    /// feet might be, for what chases them
     pub(crate) fn plan_places(&mut self, w: &World, fc: &Forecast) {
         if w.f < self.places_f + PLACES_EVERY {
             return;
         }
         self.places_f = w.f;
+        self.places_from = w.pos();
         self.places.clear();
         self.points.clear();
         let p = w.pos();
-        if !w
-            .foes
-            .iter()
-            .any(|s| s.alive() && flat(s.pos, p) < NOTHING_NEAR_FOR_PLACES)
+        if !fc.salvo
+            && !w
+                .foes
+                .iter()
+                .any(|s| s.alive() && flat(s.pos, p) < NOTHING_NEAR_FOR_PLACES)
         {
             return;
         }
         let (f, home) = (w.f, self.home);
+        // With a Flyfish's course on, all of it within a bomb's range of that launcher: its
+        // missiles follow the feet anywhere, and the furthest each way took them out of the next
+        // throw's reach
+        let ring = self.flyfish_ring(w);
         let paint = &self.paint;
         let Some(nav) = self.nav.as_mut() else {
             return;
@@ -367,7 +503,13 @@ impl Brain {
         // Under a salvo, somewhere to go for all of it: the furthest there is each way, by what can be gone on, for each lands where the feet were 73 frames before and a way that
         // goes on leaves them all behind, while wandering about walks back into where the last ones came down
         let salvo = fc.salvo;
+        let in_range = |q: [f32; 3]| ring.is_none_or(|r| crate::tactics::into_ring(q, r).1 <= 0.0);
         let mut far: [Option<Place>; SALVO_PLACES] = [None; SALVO_PLACES];
+        // And the nearest out of every missile's zone that is to land, each by what it costs to be at: its frames, off our ink, a lesser there first
+        let landing: Vec<&crate::danger::Zone> =
+            fc.zones.iter().filter(|z| z.name == "missile").collect();
+        let chasers = &fc.chasers;
+        let mut out: Vec<(f32, Place)> = Vec::new();
         // Each cell of the lattice by the first the flood comes to in it, which is the soonest there
         let mut cells: alloc::collections::BTreeSet<(i32, i32, i32)> = Default::default();
         let mut points: Vec<Place> = Vec::new();
@@ -389,7 +531,39 @@ impl Brain {
                     wall: None,
                 });
             }
-            if salvo && t <= SALVO_PLACE_FRAMES && paint.owner(q[0], q[2], f).0 != Owner::Enemy {
+            if salvo
+                && t <= SALVO_OUT_FRAMES
+                && in_range(q)
+                && !landing.is_empty()
+                && landing
+                    .iter()
+                    .all(|z| flat(q, z.centre) >= crate::danger::MISSILE_SAFE + SALVO_OUT_MARGIN)
+            {
+                let mut cost = t;
+                if paint.owner(q[0], q[2], f).0 != Owner::Ours {
+                    cost += SALVO_OUT_NOT_OURS;
+                }
+                if chasers
+                    .iter()
+                    .any(|c| (flat(c.pos, q) - c.reach).max(0.0) / c.speed.max(0.01) < t)
+                {
+                    cost += SALVO_OUT_CHASED;
+                }
+                out.push((
+                    cost,
+                    Place {
+                        at: q,
+                        frames: t,
+                        up: false,
+                        wall: None,
+                    },
+                ));
+            }
+            if salvo
+                && t <= SALVO_PLACE_FRAMES
+                && in_range(q)
+                && paint.owner(q[0], q[2], f).0 != Owner::Enemy
+            {
                 let a = (q[2] - p[2]).atan2(q[0] - p[0]) + core::f32::consts::PI;
                 let k = (a / core::f32::consts::TAU * SALVO_PLACES as f32) as usize % SALVO_PLACES;
                 if far[k].is_none_or(|d| t > d.frames) {
@@ -437,8 +611,21 @@ impl Brain {
             .extend(high.iter().filter(|d| !nav.is_shore(d.at[0], d.at[2])));
         self.places.extend(patches);
         self.places.extend(far.iter().flatten().copied());
-        // On the walls at the foot of the lattice's places, where our ink holds high enough to stay as a squid: a place to be, out of
-        // the lessers' reach for a while, though held too long they get to it
+        out.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut nearest: Vec<Place> = Vec::with_capacity(SALVO_OUT);
+        for (_, d) in out {
+            if nearest.len() >= SALVO_OUT {
+                break;
+            }
+            if !nav.is_shore(d.at[0], d.at[2])
+                && nearest.iter().all(|o| flat(o.at, d.at) >= SALVO_OUT_APART)
+            {
+                nearest.push(d);
+            }
+        }
+        self.places.extend(nearest);
+        // On the walls at the foot of the lattice's places, where our ink holds high enough to stay
+        // as a squid
         let mut walls_at: Vec<Place> = Vec::new();
         for d in points.iter() {
             if walls_at.len() >= WALL_POINTS {
@@ -481,44 +668,14 @@ impl Brain {
             .filter(|d| !nav.is_shore(d.at[0], d.at[2]))
             .chain(walls_at)
             .collect();
-        // What chases has the way round a gap of water that the feet jump, and that is what the jump buys (never into the sea, but over it,
-        // leaving the Salmonids and bosses after the feet behind): how far that is on the ground, for each of them, from each gap's far side
+        // What walks after the feet from off their level, up or down, by the ground's own way to
+        // them, ramps and steps and no climbs: how much longer that is than straight. Up a wall
+        // only the feet go, so a place whose one way in is a long ramp is one they get to late, and
+        // up and down it the feet get round them; with the game's own ways a way it has is a late
+        // arrival however long, and only one the grid finds none for in its look is put at the end
+        // of the look, never at none
         let chasing: Vec<&crate::danger::Chaser> =
             fc.chasers.iter().chain(fc.out_of_height.iter()).collect();
-        self.gaps.clear();
-        if !chasing.is_empty() {
-            for (from, to) in nav.jumps_near(p, crate::rollout::JUMPS_FROM) {
-                if !nav.over_water(from, to) {
-                    continue;
-                }
-                let mut route = vec![f32::MAX; chasing.len()];
-                let mut visit = |q: [f32; 3], t: f32| {
-                    for (r, c) in route.iter_mut().zip(&chasing) {
-                        if t < *r && flat(q, c.pos) < GAP_SAME_PLACE {
-                            *r = t;
-                        }
-                    }
-                };
-                nav.spread(to, GAP_LOOK, false, &|_| 1.0, &|_, _| true, &mut visit);
-                let rounds = chasing
-                    .iter()
-                    .zip(&route)
-                    .map(|(c, r)| {
-                        let way = if *r == f32::MAX { GAP_LOOK } else { *r };
-                        (
-                            c.key.0,
-                            (way - flat(c.pos, to)).max(0.0) / c.speed.max(0.01),
-                        )
-                    })
-                    .collect();
-                self.gaps.push(Gap { to, rounds });
-            }
-        }
-        // What walks after the feet from off their level, up or down, by the ground's own way to them, ramps and steps and no climbs: how much
-        // longer that is than straight. Up a wall only the feet go, so a place whose one way in is a long ramp is one they get to late, and up
-        // and down it the feet get round them; with the game's own ways a way it has is a late arrival however long, and only one the grid
-        // finds none for in its look is put at the end of the look, never at none (F: by the basket, the grid gave a lesser below the feet no way 87%
-        // of the time, and the platform looked safer than it is)
         self.walk_rounds.clear();
         for c in chasing.iter().filter(|c| {
             (c.pos[1] - p[1]).abs() > WALK_OFF_LEVEL && flat(c.pos, p) < WALK_ROUND_NEAR
@@ -544,8 +701,8 @@ impl Brain {
             self.steel_stand = None;
             return;
         };
-        // It stands still through a throw, and so the place does: one made as it turned is kept to its end (seen, job 686: the place changed
-        // twice in a throw, the feet out and back along their way, and 150 frames later still 14 off, neither going in nor backing off)
+        // It stands still through a throw, and so the place does: one made as it turned is kept to
+        // its end
         let throwing = matches!(s.raw.behaviour_state, 5 | 6);
         if self.steel_stand.is_some_and(|r| {
             r.key == s.key() && (w.f < r.made_f + STAND_EVERY || (throwing && r.for_throw))
@@ -608,10 +765,9 @@ impl Brain {
         });
     }
 
-    /// Where to stand behind a downed Scrapper: its rear is all that takes a shot then, and for some 240 frames of which
-    /// its driver's 14 shots take 84. Behind it by what the ground allows, not by a sum that may lie off a platform's
-    /// edge (seen, job 345: down five times, each time 240 frames stood in front of it looking at a place with no
-    /// way to it, not a shot)
+    /// Where to stand behind a downed Scrapper: its rear is all that takes a shot then, and for
+    /// some 240 frames of which its driver's 14 shots take 84. Behind it by what the ground allows,
+    /// not by a sum that may lie off a platform's edge
     pub(crate) fn plan_rear(&mut self, w: &World, fc: &Forecast) {
         self.plan_front(w);
         let Some(s) = w.nearest(|s| {
@@ -664,24 +820,49 @@ impl Brain {
             if nav.is_shore(q[0], q[2]) || !nav.grid.clear_line(muzzle, rear) {
                 continue;
             }
-            let cost =
-                t + self.crowd_cost(w, fc, q, t) + (flat(q, pos) - REAR_BEST).abs() * REAR_OFF_COST;
+            // What comes to it before the kill is done, and how much of its knocks would carry the feet over the sea from there
+            let sea = fc
+                .chasers
+                .iter()
+                .filter(|c| {
+                    (flat(c.pos, q) - c.reach).max(0.0) / c.speed.max(0.01) <= t + REAR_KILL_FRAMES
+                })
+                .map(|c| {
+                    self.sea_along(
+                        q,
+                        toward(c.pos, q),
+                        crate::rollout::knock_reach(c.kind)[3] + 1.0,
+                    )
+                    .map_or(0.0, |d| crate::rollout::knock_share(c.kind, d))
+                })
+                .fold(0.0f32, f32::max);
+            let cost = t
+                + self.crowd_cost(w, fc, q, t)
+                + (flat(q, pos) - REAR_BEST).abs() * REAR_OFF_COST
+                + sea * REAR_SEA_FRAMES;
             if best.is_none_or(|(c, _, _)| cost < c) {
                 best = Some((cost, q, t));
             }
         }
-        self.rear_plan = best.map(|(_, stand, frames)| RearPlan {
-            key,
-            stand,
-            made_f: frame,
-            frames,
-        });
+        // None found from here, the last one for it stays until one is, and the next frame looks
+        // again: a roll's arc or a step off a ledge took the feet past what the search reaches, and
+        // the rear's kill was no candidate for those frames
+        let kept = self.rear_plan.filter(|r| r.key == key);
+        self.rear_plan = best
+            .map(|(_, stand, frames)| RearPlan {
+                key,
+                stand,
+                made_f: frame,
+                frames,
+                from: p,
+            })
+            .or(kept);
     }
 
-    /// Where to stand at a stopped Scrapper: its front follows the feet until it goes down and then stays (F: its
-    /// forward to a degree on the way to the feet in state 6, not a degree of turn in 7), so its rear will point
-    /// away from where they are then, and where its rear points is the feet's to choose. What is behind it from here has
-    /// to be ground the feet can get to; if not, some place round it from which it is
+    /// Where to stand at a stopped Scrapper: its front follows the feet until it goes down and then
+    /// stays, so its rear will point away from where they are then, and where its rear points is
+    /// the feet's to choose. What is behind it from here has to be ground the feet can get to; if
+    /// not, some place round it from which it is
     fn plan_front(&mut self, w: &World) {
         let Some(s) = w.nearest(|s| {
             s.raw.kind == KIND_SCRAPPER
@@ -696,19 +877,7 @@ impl Brain {
         let Some(nav) = self.nav.as_mut() else {
             return;
         };
-        let open = |nav: &crate::nav::Nav, from: [f32; 3]| {
-            let away = toward(from, pos);
-            let q = [
-                pos[0] + away[0] * REAR_BEST,
-                pos[1],
-                pos[2] + away[1] * REAR_BEST,
-            ];
-            !nav.is_shore(q[0], q[2])
-                && nav
-                    .grid
-                    .ground(q[0], pos[1] + CLIMB_LEVEL, q[2])
-                    .is_some_and(|y| (y - pos[1]).abs() <= CLIMB_LEVEL)
-        };
+        let open = |nav: &crate::nav::Nav, from: [f32; 3]| rear_has_ground(nav, pos, from);
         if open(nav, p) {
             self.front_stand = None;
             return;
@@ -759,15 +928,22 @@ impl Brain {
         self.column_of_egg(e).map(|axis| (axis, 0.0))
     }
 
-    /// Where the fish of a Fish Stick that stands or is coming can be shot from, off it: the player's way, from a height or the level, the trigger held on one spot of their
-    /// circle as they go by (F: 8 fish in 136 frames from 10 off and 3.9 up, one each 15, all dead 10 s after it showed; from 6.5 off on the level the same; the bot's by paint and
-    /// climb 19 s, and its top is where what gathers bites)
+    /// The Fish Stick whose fish are to be shot, from where the feet are: no search ([`Brain::plan_fish_stand`])
+    pub(crate) fn fish_here(&mut self, w: &World) {
+        self.fish_stand =
+            self.column_wanted(w)
+                .filter(|_| self.fish_to_shoot(w))
+                .map(|(axis, _)| FishStand {
+                    axis,
+                    stand: w.pos(),
+                    made_f: w.f,
+                });
+    }
+
+    /// Where the fish of a Fish Stick that stands or is coming can be shot from, off it: the
+    /// player's way, from a height or the level, the trigger held on one spot of their circle as
+    /// they go by
     pub(crate) fn plan_fish_stand(&mut self, w: &World, fc: &Forecast) {
-        #[cfg(test)]
-        if self.fish_stands_off {
-            self.fish_stand = None;
-            return;
-        }
         let Some((axis, _)) = self.column_wanted(w).filter(|_| self.fish_to_shoot(w)) else {
             self.fish_stand = None;
             return;
@@ -792,10 +968,19 @@ impl Brain {
             Owner::Enemy => WADE_TAPPED,
             Owner::Neither => WALK,
         };
-        let mut places: Vec<([f32; 3], f32)> = Vec::new();
+        let said_for = Some((axis, gun::weapon()));
+        if self.fish_reach_for != said_for {
+            self.fish_reach_for = said_for;
+            self.fish_reach.clear();
+        }
+        let said = &mut self.fish_reach;
+        let mut places: Vec<([f32; 3], f32, f32)> = Vec::new();
         let mut visit = |q: [f32; 3], t: f32| {
-            if fish_in_reach(axis, q).is_some() {
-                places.push((q, t));
+            let angle = *said
+                .entry(q.map(f32::to_bits))
+                .or_insert_with(|| fish_in_reach(axis, q));
+            if let Some(angle) = angle {
+                places.push((q, t, angle));
             }
         };
         nav.spread(p, FISH_STAND_LOOK, true, &speed, &|_, _| true, &mut visit);
@@ -803,16 +988,9 @@ impl Brain {
             return;
         };
         let crowd_cost = |q: [f32; 3], t: f32| self.crowd_cost(w, fc, q, t);
-        let mut best: Option<(f32, [f32; 3])> = None;
-        for (q, t) in places {
-            let Some(angle) = fish_in_reach(axis, q) else {
-                continue;
-            };
-            let spot = [
-                axis[0] + angle.cos() * FISH_RADIUS,
-                axis[1] + FISH_UP,
-                axis[2] + angle.sin() * FISH_RADIUS,
-            ];
+        let mut scored: Vec<(f32, [f32; 3], f32)> = Vec::new();
+        for (q, t, angle) in places {
+            let spot = crate::tactics::fish_place(axis, angle);
             let muzzle = [q[0], q[1] + gun::MUZZLE_UP, q[2]];
             if nav.is_shore(q[0], q[2])
                 || nav.grid.grate(q[0], q[1], q[2])
@@ -825,8 +1003,54 @@ impl Brain {
             if kept.is_some_and(|k| flat(k, q) < 1.0) {
                 cost -= STAND_KEPT;
             }
-            if best.is_none_or(|(c, _)| cost < c) {
-                best = Some((cost, q));
+            scored.push((cost, q, t));
+        }
+        // Under the game's law a stand's cost has its fish's kill from there too, the law's frames from its arrival
+        // ([`crate::fishlaw::kill_frames`]): the stands soonest by the rest are tried first, none past the best's whole
+        let fish = Some({
+            w.foes
+                .iter()
+                .find(|s| {
+                    s.raw.kind == KIND_PILLAR
+                        && s.alive()
+                        && flat(landing_of(s).unwrap_or(s.pos), axis) < 1.0
+                })
+                .and_then(|s| {
+                    crate::fishlaw::Fish::of(s, self.kill_facts(w, s).map_or(0.0, |k| k.opens))
+                })
+        })
+        .flatten();
+        let mut best: Option<(f32, [f32; 3])> = None;
+        if let Some(f) = fish {
+            scored.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let most = crate::goals::FISH_KILL_MOST;
+            let mut bound: Vec<(f32, usize, f32, [f32; 3], f32)> = scored
+                .iter()
+                .enumerate()
+                .map(|(i, &(base, q, t))| {
+                    let least = crate::fishlaw::kill_frames_least(&f, q, t, most, Some(&nav.grid))
+                        .map_or(most, |l| l.min(most));
+                    (base + least, i, base, q, t)
+                })
+                .collect();
+            bound.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            let mut won: Option<(f32, usize, [f32; 3])> = None;
+            for (least, i, base, q, t) in bound {
+                if won.is_some_and(|(c, _, _)| least > c) {
+                    break;
+                }
+                let kill =
+                    crate::fishlaw::kill_frames(&f, q, t, most, Some(&nav.grid)).unwrap_or(most);
+                if won.is_none_or(|(c, j, _)| base + kill < c || (base + kill == c && i < j)) {
+                    won = Some((base + kill, i, q));
+                }
+            }
+            best = won.map(|(c, _, q)| (c, q));
+        } else {
+            for (cost, q, _) in scored {
+                if best.is_none_or(|(c, _)| cost < c) {
+                    best = Some((cost, q));
+                }
             }
         }
         self.fish_stand = best.map(|(_, stand)| FishStand {
@@ -843,8 +1067,9 @@ impl Brain {
         })
     }
 
-    /// Where the feet go to get a column's side painted: looked at again every so often, by what is on the way
-    /// and what will be there, and at once when a place failed
+    /// Where the feet go to get a column's side painted: looked at again every so often, by what is
+    /// on the way and what will be there, and at once when a place failed. (a measure's) each place
+    /// on stderr
     pub(crate) fn plan_column(&mut self, w: &World, fc: &Forecast) {
         let Some((axis, lands_in)) = self.column_wanted(w) else {
             self.column_plan = None;
@@ -868,7 +1093,7 @@ impl Brain {
             return;
         }
         let kept = self.column_plan.filter(|c| flat(c.axis, axis) < 1.0);
-        // There, and it does not do from there: seen, job 343, at 18.5 under a platform at 19.5
+        // There, and it does not do from there
         if let Some(c) = kept
             && flat(p, c.stand) <= STAND_ARRIVE
             && !c.in_band(p)
@@ -877,10 +1102,15 @@ impl Brain {
         }
         if let Some(c) = self.column_plan.filter(|c| flat(c.axis, axis) < 1.0)
             && w.f < c.made_f + STAND_EVERY
+            && !moved_since(&c, p)
         {
             return;
         }
-        let kept = self.column_plan.filter(|c| flat(c.axis, axis) < 1.0);
+        // The place planned counts as nearer than it is, but not once the feet have moved from
+        // where it was planned: its walk was from there
+        let kept = self
+            .column_plan
+            .filter(|c| flat(c.axis, axis) < 1.0 && !moved_since(c, p));
         let failed: Vec<[f32; 3]> = self
             .stands_failed
             .iter()
@@ -919,18 +1149,23 @@ impl Brain {
                 ],
                 axis[1],
             );
-            let plan = ColumnPlan {
+            let mut plan = ColumnPlan {
                 axis,
                 top,
                 stand: q,
                 foot,
                 walk: t,
                 made_f: f,
+                paint: None,
+                from: p,
             };
-            let to = walls::paint_to(foot[1], top);
+            let to = walls::column_paint_to(foot[1], axis[1], top);
             let (least, most) = walls::paint_band(to, q[1]);
             let far = flat(q, foot);
             if far < least + STAND_INSIDE || far > most - STAND_INSIDE {
+                continue;
+            }
+            if !faces_its_side(toward(axis, q), side) {
                 continue;
             }
             let Some(nav) = self.nav.as_ref() else {
@@ -950,18 +1185,25 @@ impl Brain {
             let lane = far / SWIM;
             let begins = t.max(lands_in);
             // Only what its texture says is missing of that side gets painted
-            let missing = self
-                .column_word(
-                    w,
-                    walls::Up {
-                        base: foot,
-                        top: on_top,
-                        face: foot,
-                        hold: None,
-                    },
-                )
-                .map_or(to - foot[1], |(from, to)| to - from);
-            let paint_frames = walls::paint_frames_about(missing);
+            let word = self.column_word(
+                w,
+                walls::Up {
+                    base: foot,
+                    top: on_top,
+                    face: foot,
+                    hold: None,
+                },
+            );
+            let paint_frames = if walls::strip_climb() {
+                // By its strip's shots from what its ours holds from the foot
+                let held = word.map_or(walls::STRIP_FROM, |(from, _)| {
+                    (from - axis[1]).max(walls::STRIP_FROM)
+                });
+                walls::strip_paint_mind(held, walls::STRIP_TO)
+            } else {
+                walls::paint_frames_about(word.map_or(to - foot[1], |(from, to)| to - from))
+            };
+            plan.paint = Some(paint_frames);
             let safe_at = begins + paint_frames + lane;
             let bites = fc
                 .chasers
@@ -969,11 +1211,12 @@ impl Brain {
                 .filter(|c| (flat(c.pos, q) - c.reach) / c.speed.max(0.01) < safe_at)
                 .count();
             let steep = (to - (q[1] + gun::MUZZLE_UP)).atan2(far).to_degrees();
+            let crowd = column_crowd(self.crowd_cost(w, fc, q, t), safe_at);
             let mut cost = begins
                 + lane
                 + paint_frames
                 + bites as f32 * STAND_BITE
-                + self.crowd_cost(w, fc, q, t)
+                + crowd
                 + (steep - STAND_STEEP).max(0.0) * STAND_STEEP_COST;
             if flat(q, axis) < crate::danger::PILLAR_RAIN {
                 cost += STAND_RAIN;
@@ -986,9 +1229,9 @@ impl Brain {
             }
         }
         self.column_plan = best.map(|(_, plan)| plan);
-        // Nowhere within reach near it, for as long as that goes on: it stays left for a while. A look that found nothing once is mostly the look: feet on the enemy's ink see little by
-        // their speed, and feet on no cell of the map nothing at all (F: b175, job 20, frame 6803, no place from a slope, left for 1200 frames: its 8 fish shot from under it, its 3
-        // eggs left up there for a Snatcher, the wave lost with none)
+        // Nowhere within reach near it, for as long as that goes on: it stays left for a while. A
+        // look that found nothing once is mostly the look: feet on the enemy's ink see little by
+        // their speed, and feet on no cell of the map nothing at all
         if self.column_plan.is_some() {
             self.no_plan_since = None;
         } else {
@@ -1016,5 +1259,82 @@ impl Brain {
         if tried >= STAND_TRIES {
             self.leave_wall([c.axis[0], c.top, c.axis[2]], f);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::world::Tracker;
+    use crate::world::testing::*;
+
+    /// What chases a column's stand is counted by its margin over the feet's leaving it
+    /// ([`column_crowd`]): of two stands whose chasers come 80 frames apart, the one left 100
+    /// frames sooner costs less; off, the one the chasers get to later
+    #[test]
+    fn a_columns_stand_counts_what_chases_by_its_margin() {
+        // Each stand: its frames to the feet's leaving it (there, the strip, the lane) and the frames what chases takes to get there
+        let cost =
+            |safe_at: f32, reached: f32| safe_at + column_crowd(-CROWD_WORTH * reached, safe_at);
+        let (near, far) = ((120.0, 200.0), (220.0, 280.0));
+        assert!(cost(near.0, near.1) < cost(far.0, far.1));
+        // Past what counts at all, the leaving is all
+        assert_eq!(column_crowd(-CROWD_WORTH * CROWD_ENOUGH, 500.0), 0.0);
+    }
+
+    /// A column's plan is made again once the feet have moved [`STAND_MOVED`] from where it was
+    /// made ([`moved_since`]), within its 45 frames and without its keep bias; off, never by that
+    #[test]
+    fn a_columns_plan_is_made_again_once_the_feet_have_moved() {
+        let plan = ColumnPlan {
+            axis: [-31.75, 19.6, -2.0],
+            top: 29.6,
+            stand: [-24.25, 19.5, -1.25],
+            foot: [-30.75, 19.5, -2.0],
+            walk: 85.0,
+            made_f: 100,
+            paint: None,
+            from: [-31.7, 17.3, 5.1],
+        };
+        assert!(!moved_since(&plan, [-31.6, 17.4, 4.6]));
+        assert!(moved_since(&plan, [-30.2, 18.8, 2.2]));
+    }
+
+    /// A stand paints the side it faces from within 30 degrees of that side's way out
+    /// ([`faces_its_side`]); off, any place whose nearest side it is
+    #[test]
+    fn a_columns_stand_faces_its_side() {
+        let south = [0.0, 1.0];
+        let at = |deg: f32| [deg.to_radians().cos(), deg.to_radians().sin()];
+        assert!(faces_its_side(at(90.0), south));
+        assert!(faces_its_side(at(65.0), south));
+        assert!(!faces_its_side(at(47.0), south));
+        assert!(!faces_its_side(at(130.0), south));
+    }
+
+    /// A Fish Stick on its way is down once it has risen, flown, hung and dropped, less the frames it has spent; one that is down or has no place is none
+    #[test]
+    fn a_fish_stick_on_its_way_is_down_by_its_states_clock() {
+        let to = [-31.75, 19.52, -2.0];
+        let at = |state: u8, t: f32, pos: [f32; 3]| {
+            let mut s = salmonid(KIND_PILLAR, pos, 320);
+            s.behaviour_state = state;
+            s.state_time = t;
+            s.aim = to;
+            let w = Tracker::default()
+                .see(&row(10, player([0.0, 15.5, 0.0]), vec![s]))
+                .unwrap();
+            lands_in(&w.foes[0])
+        };
+        let far = [-61.44, 20.99, 1.39];
+        let flies = flat(far, to) / PILLAR_FLIES;
+        let rising = at(4, 12.0, far).unwrap();
+        assert!((rising - (60.0 + flies + 72.0 + 59.0)).abs() < 1e-3);
+        assert!((rising - 382.0).abs() < 8.0, "{rising}");
+        assert!((at(5, 40.0, far).unwrap() - (flies + 131.0)).abs() < 1e-3);
+        assert!((at(6, 27.0, to).unwrap() - (45.0 + 59.0)).abs() < 1e-3);
+        assert!((at(7, 36.0, to).unwrap() - 23.0).abs() < 1e-3);
+        assert_eq!(at(7, 80.0, to), Some(0.0));
+        assert_eq!(at(8, 0.0, to), None);
     }
 }

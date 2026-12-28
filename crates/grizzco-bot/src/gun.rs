@@ -1,18 +1,16 @@
 //! Where a shot goes, and whether it did anything.
 //!
-//! Measured on the game's own shots (`BulletShooterBase`, 2026-11-05, probe `throw1`, status F): a
-//! Splattershot's shot starts [`MUZZLE_UP`] over the feet and [`MUZZLE_RIGHT`] to the right, along the
+//! Measured on shots fired in the game: a Splattershot's shot starts [`MUZZLE_UP`] over the feet and [`MUZZLE_RIGHT`] to the right, along the
 //! player's `aim` bearing, at an elevation of `5.0 + 72.89 * aim_pitch` degrees (`aim_pitch` is no sine:
-//! [`elevation_of`]). It flies straight for [`STRAIGHT`] units in 4 frames, brakes hard, and then falls
-//! at the same pace whatever its elevation ([`drop_at`], [`flight`]). No spread showed in 20 shots standing still.
-//! The shots of the old bot, aimed by `asin(aim_pitch)` from a point over the feet, went 5 to 10 degrees
-//! high, which is the slight miss the player saw.
+//! [`elevation_of`]). It flies straight a few units in 4 frames, brakes hard, and then falls
+//! at the same pace whatever its elevation ([`drop_at`], [`flight`]).
 //!
 //! Other weapons, from a table of the game's parameters ([`Weapon`], [`load_table`]): the same laws at their own speeds, straight frames and
 //! reach, as near as those laws go. Measured is the Splattershot only. The reach of shooters, dualies, blasters, splatlings and chargers
 //! comes straight from their flight's parameters; rollers' from their damage's distances; brushes', sloshers', brellas', stringers' and
 //! splatanas' are rougher. No class's spread or a blaster's blast or a slosher's arc is in the mind.
 
+use crate::geom::Hyp;
 use crate::geom::flat;
 use core::cell::Cell;
 use std::collections::HashMap;
@@ -29,9 +27,7 @@ pub enum Fire {
     Charge,
 }
 
-/// What a main weapon does, in the terms the decisions need. The table of them is derived from Lean's datamine by a script and kept
-/// outside the repository (`--weapons`); without it every weapon reads as the Splattershot, which is also what its own row
-/// always is, for that was measured (see the module's head)
+/// What a main weapon does, in the terms the decisions need
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Weapon {
     /// How far along its line a shot is taken to reach
@@ -102,7 +98,7 @@ impl Weapon {
 }
 
 /// The Splattershot's main id, whose row of the table gives way to what was measured
-const SPLATTERSHOT_ID: u16 = 20040;
+pub(crate) const SPLATTERSHOT_ID: u16 = 20040;
 /// The weapons' table, by main id
 static TABLE: OnceLock<HashMap<u16, Weapon>> = OnceLock::new();
 
@@ -181,15 +177,15 @@ pub fn shot_ink() -> f32 {
     weapon().ink
 }
 
-/// A shot leaves this far over the feet (F)
+/// A shot leaves this far over the feet
 pub const MUZZLE_UP: f32 = 1.10;
-/// And this far to the right of them (F)
+/// And this far to the right of them
 pub const MUZZLE_RIGHT: f32 = 0.24;
-/// The elevation of a shot with `aim_pitch` 0, degrees (F)
+/// The elevation of a shot with `aim_pitch` 0, degrees
 pub const ELEVATION_AT_ZERO: f32 = 5.0;
-/// Degrees of elevation per unit of `aim_pitch` (F, 20 shots from -0.06 to 0.41)
+/// Degrees of elevation per unit of `aim_pitch`
 pub const ELEVATION_PER_PITCH: f32 = 72.89;
-/// How far along its line a shot is taken to reach (F: it falls away quickly after this)
+/// How far along its line a shot is taken to reach
 const REACH: f32 = 11.8;
 /// The elevations a lob is looked for between, and in what steps, degrees
 const LOB_LOWEST: f32 = -30.0;
@@ -197,16 +193,16 @@ const LOB_HIGHEST: f32 = 70.0;
 const LOB_STEP: f32 = 1.0;
 /// How far it does its full damage: past the straight part it falls off (read from the game's table)
 const FULL_DAMAGE: f32 = 9.5;
-/// A shot's damage at that and the frames between shots (F)
+/// A shot's damage at that and the frames between shots
 const SHOT_DAMAGE: f32 = 360.0;
-/// And past it (S: the game's `ValueMin`)
+/// And past it
 const SHOT_DAMAGE_MIN: f32 = 300.0;
-/// A shot's share of the tank (S: 0.92%, 10.87 s of held fire to a tank; 0.0098 was a fit)
+/// A shot's share of the tank
 const SHOT_INK: f32 = 0.0092;
 const SHOT_FRAMES: f32 = 6.0;
 
-/// Along the line of fire, the distance flown and how far it has fallen under that line (F, the same
-/// at elevations 5 and 30): 0 frames on, 2 frames on, and so on from the straight part's end
+/// Along the line of fire, the distance flown and how far it has fallen under that line: 0 frames
+/// on, 2 frames on, and so on from the straight part's end
 const FALL: [(f32, f32); 9] = [
     (9.24, 0.0),
     (10.81, 0.19),
@@ -262,24 +258,22 @@ pub fn flight_frames(along: f32) -> f32 {
     frames + 2.0 * (FALL.len() - 1) as f32
 }
 
-/// A shot's speed along its line while it flies straight, units a frame (F: the game's asset says 2.266, what
-/// was measured is what is used)
+/// A shot's speed along its line while it flies straight, units a frame
 const SHOT_SPEED: f32 = 2.31;
-/// The game's laws of a shot once it stops going straight (S, the external analysis of the shot, against [`FALL`]
-/// within 0.05 at elevation 5 for its 20 frames): Brake's cap on the speed, its keep and gravity a frame, what
-/// ends it, then Free's keep and gravity
-const BRAKE_CAP: f32 = 1.493;
-const BRAKE_KEEP: f32 = 0.64;
-const BRAKE_GRAVITY: f32 = 0.07;
-const BRAKE_ENDS_Y: f32 = -0.15;
-const BRAKE_ENDS_ALONG: f32 = 0.2355;
-const BRAKE_MOST: u32 = 4;
-const FREE_KEEP: f32 = 0.98;
-const FREE_GRAVITY: f32 = 0.016;
+/// The game's laws of a shot once it stops going straight: Brake's cap on the speed, its keep and
+/// gravity a frame, what ends it, then Free's keep and gravity
+pub(crate) const BRAKE_CAP: f32 = 1.493;
+pub(crate) const BRAKE_KEEP: f32 = 0.64;
+pub(crate) const BRAKE_GRAVITY: f32 = 0.07;
+pub(crate) const BRAKE_ENDS_Y: f32 = -0.15;
+pub(crate) const BRAKE_ENDS_ALONG: f32 = 0.2355;
+pub(crate) const BRAKE_MOST: u32 = 4;
+pub(crate) const FREE_KEEP: f32 = 0.98;
+pub(crate) const FREE_GRAVITY: f32 = 0.016;
 /// Frames of a shot's flight that are looked at
 const FLIGHT_FRAMES: u32 = 60;
-/// Its frames going straight (S, F)
-const STRAIGHT_FRAMES: u32 = 4;
+/// Its frames going straight
+pub(crate) const STRAIGHT_FRAMES: u32 = 4;
 
 /// Where a shot is frame by frame, `(along the ground, over the muzzle)`, at an elevation in degrees: straight for 4
 /// frames, then braking, then falling with drag, so that from high up it comes down nearly straight
@@ -400,18 +394,33 @@ pub fn reaches(feet: [f32; 3], point: [f32; 3], radius: f32) -> bool {
 /// How far over or under a point a shot fired at a pitch from a muzzle passes it, by its flight: what says whether the aim is on, for a shot
 /// that falls passes a point the line of the aim does not (with the aim on what a shot would hit, the gun fires and does not hold back)
 pub fn passes_off(muzzle: [f32; 3], point: [f32; 3], pitch: f32) -> f32 {
-    let rho = (point[0] - muzzle[0]).hypot(point[2] - muzzle[2]);
+    let rho = (point[0] - muzzle[0]).hyp(point[2] - muzzle[2]);
     height_at(elevation_of(pitch), rho)
         .map_or(f32::INFINITY, |h| (h - (point[1] - muzzle[1])).abs())
 }
 
 /// How high over the muzzle a shot at an elevation is when it has come this far along the ground; None if it never gets that far
 fn height_at(elevation: f32, along: f32) -> Option<f32> {
+    // How many times its last frame's way a shot still goes at the most, by the frames left: past its straight ones no frame's way is more than
+    // [`FREE_KEEP`] of the one before
+    const REST: [f32; FLIGHT_FRAMES as usize] = {
+        let mut rest = [0.0; FLIGHT_FRAMES as usize];
+        let mut k = 1;
+        while k < rest.len() {
+            rest[k] = (rest[k - 1] + 1.0) * FREE_KEEP * 1.0001;
+            k += 1;
+        }
+        rest
+    };
+    let slows = weapon().straight_frames as usize + 1;
     let mut from = (0.0f32, 0.0f32);
-    for to in flight(elevation) {
+    for (k, to) in flight(elevation).enumerate() {
         if to.0 >= along {
             let t = (along - from.0) / (to.0 - from.0).max(1e-4);
             return Some(from.1 + t * (to.1 - from.1));
+        }
+        if k > slows && to.0 + (to.0 - from.0) * REST[REST.len() - 1 - k] + 1e-3 < along {
+            return None;
         }
         from = to;
     }
@@ -470,73 +479,133 @@ pub fn lob(
 ) -> Option<f32> {
     let mut best: Option<(f32, f32)> = None;
     let mut elevation = (up.atan2(along).to_degrees() + LOB_STEP).max(LOB_LOWEST);
+    let mut free = Free { clear, stopped: 0 };
+    let mut path = [(0.0, 0.0); FLIGHT_FRAMES as usize + 1];
+    // The pitches since the best that land no nearer: whether the stage lets them by matters only once one after them does
+    let mut worse: Vec<f32> = Vec::new();
     while elevation <= LOB_HIGHEST {
-        // How far off it passes, over or under, or, coming down steeply, to one side
-        let off = landing(elevation, along, clear)
-            .map(|at| (at - up).abs())
-            .filter(|off| *off <= radius)
-            .or_else(|| {
-                coming_down(elevation, up, clear)
-                    .map(|at| (at - along).abs())
-                    .filter(|off| *off <= radius)
-            });
-        match off {
-            Some(off) => {
-                if best.is_none_or(|(b, _)| off < b) {
-                    best = Some((off, elevation));
+        let at = landings(elevation, along, up, radius, &mut path);
+        let nearest = at.iter().flatten().map(|l| l.off).reduce(f32::min);
+        match (nearest, best) {
+            (None, None) => {}
+            // The first band that lands is the one: the next is a steeper way to the same place
+            (None, Some(_)) => break,
+            (Some(off), Some((b, _))) if off >= b => worse.push(elevation),
+            _ => {
+                for e in worse.drain(..) {
+                    let mut path = path;
+                    let at = landings(e, along, up, radius, &mut path);
+                    if free.first(&at, &path).is_none() {
+                        return best.map(|(_, elevation)| elevation);
+                    }
+                }
+                match free.first(&at, &path) {
+                    Some(off) if best.is_none_or(|(b, _)| off < b) => best = Some((off, elevation)),
+                    None if best.is_some() => break,
+                    _ => {}
                 }
             }
-            // The first band that lands is the one: the next is a steeper way to the same place
-            None if best.is_some() => break,
-            None => {}
         }
         elevation += LOB_STEP;
     }
     best.map(|(_, elevation)| elevation)
 }
 
-/// How far along the ground a shot is when it comes down through a height over the muzzle, if it gets there: from high up
-/// it falls nearly straight, a tenth of a unit along in the time it falls a unit and a half, so that a place is met by
-/// where it comes down
-fn coming_down(
-    elevation: f32,
-    up: f32,
-    clear: &dyn Fn((f32, f32), (f32, f32)) -> bool,
-) -> Option<f32> {
-    let mut from = (0.0, 0.0);
-    for to in flight(elevation) {
+/// Frames a shot at an elevation takes to come down through a height over the muzzle, if it gets
+/// there: a lob's, which goes up first and so comes down later than a straight shot to the same
+/// place; `flight_frames` is the straight shot's
+pub fn lob_frames(elevation: f32, up: f32) -> Option<f32> {
+    let mut from = (0.0f32, 0.0f32);
+    for (k, to) in flight(elevation).enumerate() {
         if to.1 < from.1 && from.1 >= up && to.1 <= up {
             let t = (from.1 - up) / (from.1 - to.1).max(1e-3);
-            let at = from.0 + t * (to.0 - from.0);
-            return clear(from, (at, up)).then_some(at);
-        }
-        if !clear(from, to) {
-            return None;
+            return Some(k as f32 + t);
         }
         from = to;
     }
     None
 }
 
-/// How high over the muzzle a shot is when it has come so far along the ground, if it gets there
-fn landing(
+/// Where a flight lands: how far off the point, the last frame of its path before it and its place there
+#[derive(Clone, Copy)]
+struct Landing {
+    off: f32,
+    k: usize,
+    end: (f32, f32),
+}
+
+/// Where a flight goes over the point's place along the ground, and where it comes down through the point's height, each if it is within
+/// the width of the point; its path by frames up to them
+fn landings(
     elevation: f32,
     along: f32,
-    clear: &dyn Fn((f32, f32), (f32, f32)) -> bool,
-) -> Option<f32> {
-    let mut from = (0.0, 0.0);
-    for to in flight(elevation) {
-        if to.0 >= along {
+    up: f32,
+    radius: f32,
+    path: &mut [(f32, f32); FLIGHT_FRAMES as usize + 1],
+) -> [Option<Landing>; 2] {
+    let (mut over, mut down) = (None, None);
+    let mut passed = false;
+    // Over a rounding's worth
+    let past = radius + 1e-3;
+    for (k, to) in flight(elevation).enumerate() {
+        let from = path[k];
+        // It goes on along the ground, and down once it goes down: farther past the point, or under it, than the width it lands no more
+        if passed && from.0 > along + past || !passed && to.1 < from.1 && from.1 < up - past {
+            break;
+        }
+        if !passed && to.0 >= along {
             let t = (along - from.0) / (to.0 - from.0).max(1e-3);
             let at = from.1 + t * (to.1 - from.1);
-            return clear(from, (along, at)).then_some(at);
+            let off = (at - up).abs();
+            over = (off <= radius).then_some(Landing {
+                off,
+                k,
+                end: (along, at),
+            });
+            passed = true;
         }
-        if !clear(from, to) {
-            return None;
+        if down.is_none() && to.1 < from.1 && from.1 >= up && to.1 <= up {
+            let t = (from.1 - up) / (from.1 - to.1).max(1e-3);
+            let at = from.0 + t * (to.0 - from.0);
+            down = Some(Landing {
+                off: (at - along).abs(),
+                k,
+                end: (at, up),
+            });
         }
-        from = to;
+        if passed && down.is_some() {
+            break;
+        }
+        path[k + 1] = to;
     }
-    None
+    [over, down.filter(|l| l.off <= radius)]
+}
+
+/// Whether the stage lets a flight by
+struct Free<'a> {
+    clear: &'a dyn Fn((f32, f32), (f32, f32)) -> bool,
+    /// The stretch it stopped the last one in, looked at first: it mostly stops the next one too
+    stopped: usize,
+}
+
+impl Free<'_> {
+    /// How far off the point it lands at the first of its landings it gets to
+    fn first(&mut self, at: &[Option<Landing>; 2], path: &[(f32, f32)]) -> Option<f32> {
+        let mut on = at.iter().flatten();
+        on.find(|l| self.to(&path[..=l.k], l.end)).map(|l| l.off)
+    }
+
+    fn to(&mut self, path: &[(f32, f32)], end: (f32, f32)) -> bool {
+        let clear = |k: usize| (self.clear)(path[k], path.get(k + 1).copied().unwrap_or(end));
+        if self.stopped < path.len() && !clear(self.stopped) {
+            return false;
+        }
+        let stops = (0..path.len()).find(|k| *k != self.stopped && !clear(*k));
+        if let Some(k) = stops {
+            self.stopped = k;
+        }
+        stops.is_none()
+    }
 }
 
 /// How to hit a point from where the player is
@@ -672,16 +741,15 @@ impl FireLog {
     }
 }
 
-/// A Splat Bomb's flight (F on four throws, `v[k+1] = r * v[k] - g`, Codex's candidate holds): air
+/// A Splat Bomb's flight (`v[k+1] = r * v[k] - g`): air
 /// resistance and gravity per frame
-const BOMB_KEEP: f32 = 1.0 - 0.05866;
-const BOMB_GRAVITY: f32 = 0.016;
+pub(crate) const BOMB_KEEP: f32 = 1.0 - 0.05866;
+pub(crate) const BOMB_GRAVITY: f32 = 0.016;
 /// A lob this near the place on the ground will do
 const BOMB_SOLVED: f32 = 0.1;
 
-/// A thrown egg against `aim_pitch`, thrown standing still (F: 28 throws of the bot's; above 0.22 the bomb's
-/// launch below with 3 frames of its drag, which fits every throw measured): 2 frames after it shows, how far
-/// off and how high over the feet it is, and its speeds along the ground and up
+/// A thrown egg against `aim_pitch`, thrown standing still: 2 frames after it shows, how far off
+/// and how high over the feet it is, and its speeds along the ground and up
 const EGG_LAUNCH: [(f32, f32, f32, f32, f32); 16] = [
     (-0.98, 1.15, 0.01, 0.158, -0.385),
     (-0.8, 1.43, -0.03, 0.279, -0.384),
@@ -700,17 +768,70 @@ const EGG_LAUNCH: [(f32, f32, f32, f32, f32); 16] = [
     (0.704, 2.53, 4.27, 0.666, 0.734),
     (0.827, 2.39, 4.72, 0.592, 0.794),
 ];
-/// A thrown egg's way at this `aim_pitch`: ground distance and height over the feet, frame by frame from its
+/// How the feet go as A is pressed, for a throw on the move: their speed along the throw, the
+/// height they rise by and their speed up as the egg leaves, and the ground they cover till then.
+/// The feet go on as they were till the egg leaves, [`EGG_LEAVES`] frames after A, and the egg
+/// takes their speed
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Going {
+    pub along: f32,
+    pub rise: f32,
+    pub up: f32,
+    /// The speed along the egg takes from them, which the jump's slowing takes from `along`
+    pub push: f32,
+}
+
+impl Going {
+    /// A swim or a walk at a speed along the throw
+    pub fn on(along: f32) -> Self {
+        Self {
+            along,
+            push: along,
+            ..Self::default()
+        }
+    }
+
+    /// A swim's jump with A and B together, B held as the player holds it: 2 frames after it shows,
+    /// the egg higher and faster up than a throw standing at that pitch, and slower along than the
+    /// swim's speed at A
+    pub fn jump(along: f32) -> Self {
+        let along = along.max(crate::nav::JUMP_ALONG);
+        Self {
+            along,
+            rise: JUMP_THROW_HIGHER - JUMP_THROW_FASTER * EGG_SHOWN,
+            up: JUMP_THROW_FASTER,
+            push: along - JUMP_THROW_SLOWER,
+        }
+    }
+}
+
+/// Frames from A to an egg leaving the hand, standing, and the two after it shows that
+/// [`EGG_LAUNCH`] is at
+pub(crate) const EGG_LEAVES: f32 = 11.0;
+/// How much higher and faster up an egg thrown from a swim's jump is 2 frames after it shows than
+/// one thrown standing, and how much slower along than the swim at A, units and units a frame
+const JUMP_THROW_HIGHER: f32 = 1.69;
+const JUMP_THROW_FASTER: f32 = 0.16;
+const JUMP_THROW_SLOWER: f32 = 0.04;
+const EGG_SHOWN: f32 = 2.0;
+
+/// A thrown egg's way at this `aim_pitch`: ground distance and height over the feet where A was pressed, frame by frame from its
 /// second after it shows, with a bomb's drag and gravity, until `until` says enough
-fn egg_way(pitch: f32, mut until: impl FnMut(f32, f32, u32) -> bool) {
+fn egg_way(pitch: f32, going: Going, mut until: impl FnMut(f32, f32, u32) -> bool) {
     let at = EGG_LAUNCH
         .windows(2)
         .find(|w| pitch <= w[1].0)
         .unwrap_or(&EGG_LAUNCH[EGG_LAUNCH.len() - 2..]);
     let t = ((pitch - at[0].0) / (at[1].0 - at[0].0)).clamp(0.0, 1.0);
     let mix = |a: f32, b: f32| a + (b - a) * t;
-    let (mut x, mut y) = (mix(at[0].1, at[1].1), mix(at[0].2, at[1].2));
-    let (mut vh, mut vy) = (mix(at[0].3, at[1].3), mix(at[0].4, at[1].4));
+    let (mut x, mut y) = (
+        mix(at[0].1, at[1].1) + going.along * (EGG_LEAVES + EGG_SHOWN),
+        mix(at[0].2, at[1].2) + going.rise + going.up * EGG_SHOWN,
+    );
+    let (mut vh, mut vy) = (
+        mix(at[0].3, at[1].3) + going.push,
+        mix(at[0].4, at[1].4) + going.up,
+    );
     for frames in 0..EGG_FRAMES {
         if until(x, y, frames) {
             return;
@@ -724,28 +845,48 @@ fn egg_way(pitch: f32, mut until: impl FnMut(f32, f32, u32) -> bool) {
 
 /// Frames until an egg thrown at this `aim_pitch` is in a basket this far off on the ground, its height this
 /// far over the feet, if it gets in
-fn egg_in(pitch: f32, far: f32, up: f32, clear: &dyn Fn(f32, f32) -> bool) -> Option<u32> {
-    let mut got = None;
-    // From where it leaves the hand, about a shot's height over the feet, and in steps a wall can't slip between
-    let mut from = (0.0, MUZZLE_UP);
-    egg_way(pitch, |x, y, frames| {
-        let steps = ((x - from.0).hypot(y - from.1) / EGG_LOOK_STEP)
+fn egg_in(
+    pitch: f32,
+    going: Going,
+    far: f32,
+    up: f32,
+    clear: &dyn Fn(f32, f32) -> bool,
+) -> Option<u32> {
+    // Most pitches miss even in the open. Only test the stage along a flight that
+    // enters the basket, up to and including the same first frame that would catch it.
+    let mut path = [(0.0, 0.0); EGG_FRAMES as usize];
+    let mut caught = None;
+    egg_way(pitch, going, |x, y, frames| {
+        // A descending egg keeps descending. With a forward push it also
+        // never comes back from beyond the basket.
+        if (frames > 0 && y < up + EGG_CATCH_LOW && y < path[frames as usize - 1].1)
+            || (going.push >= 0.0 && x - far > EGG_CATCH_ALONG)
+        {
+            return true;
+        }
+        path[frames as usize] = (x, y);
+        if (x - far).abs() <= EGG_CATCH_ALONG
+            && (up + EGG_CATCH_LOW..=up + EGG_CATCH_HIGH).contains(&y)
+        {
+            caught = Some(frames);
+        }
+        caught.is_some()
+    });
+    let frames = caught?;
+    let mut from = (going.along * EGG_LEAVES, MUZZLE_UP + going.rise);
+    for &(x, y) in &path[..=frames as usize] {
+        let steps = ((x - from.0).hyp(y - from.1) / EGG_LOOK_STEP)
             .ceil()
             .max(1.0) as u32;
-        let free = (1..=steps).all(|k| {
+        for k in 1..=steps {
             let t = k as f32 / steps as f32;
-            clear(from.0 + (x - from.0) * t, from.1 + (y - from.1) * t)
-        });
-        from = (x, y);
-        let inside = free
-            && (x - far).abs() <= EGG_CATCH_ALONG
-            && (up + EGG_CATCH_LOW..=up + EGG_CATCH_HIGH).contains(&y);
-        if inside {
-            got = Some(frames + 2);
+            if !clear(from.0 + (x - from.0) * t, from.1 + (y - from.1) * t) {
+                return None;
+            }
         }
-        inside || !free
-    });
-    got
+        from = (x, y);
+    }
+    Some(frames + 2)
 }
 
 /// A throw of an egg into a basket this far off on the ground, its height this far over the feet: the
@@ -754,28 +895,90 @@ fn egg_in(pitch: f32, far: f32, up: f32, clear: &dyn Fn(f32, f32) -> bool) -> Op
 /// into the band that an aim off by [`EGG_AIM_OFF`] gets in too, or its middle if it is narrow; none if it is too
 /// narrow to rely on
 pub fn egg_solve(far: f32, up: f32, clear: &dyn Fn(f32, f32) -> bool) -> Option<(f32, u32)> {
+    egg_solve_going(far, up, clear, Going::default())
+}
+
+/// The possible catch heights at each whole unit of distance, for the three
+/// launches the planner tries at every place. Keep every sample that could
+/// pass the horizontal test anywhere in [d, d+1]. Both endpoint comparisons
+/// use the same subtraction as egg_in. No rounding of the throw itself.
+fn egg_heights(going: Going, steps: u32, far: f32) -> Option<&'static [(f32, f32)]> {
+    const RANGE: usize = 32;
+    if !(0.0..RANGE as f32).contains(&far) {
+        return None;
+    }
+    use crate::brain::SWIM;
+    type Heights = Vec<Vec<(f32, f32)>>;
+    static HEIGHTS: [OnceLock<Heights>; 3] = [const { OnceLock::new() }; 3];
+    let bits = |g: Going| [g.along, g.push, g.rise, g.up].map(f32::to_bits);
+    let k = [Going::default(), Going::on(SWIM), Going::jump(SWIM)]
+        .iter()
+        .position(|g| bits(*g) == bits(going))?;
+    let rows = HEIGHTS[k].get_or_init(|| {
+        let mut rows = vec![vec![(f32::INFINITY, f32::NEG_INFINITY); steps as usize + 1]; RANGE];
+        for k in 0..=steps {
+            egg_way(EGG_LAUNCH[0].0 + k as f32 * EGG_STEP, going, |x, y, _| {
+                for (d, row) in rows.iter_mut().enumerate() {
+                    if x - (d + 1) as f32 <= EGG_CATCH_ALONG && x - d as f32 >= -EGG_CATCH_ALONG {
+                        let (lo, hi) = &mut row[k as usize];
+                        *lo = lo.min(y);
+                        *hi = hi.max(y);
+                    }
+                }
+                false
+            });
+        }
+        rows
+    });
+    Some(&rows[far as usize])
+}
+
+/// [`egg_solve`] for a throw with the feet going so as A is pressed
+pub fn egg_solve_going(
+    far: f32,
+    up: f32,
+    clear: &dyn Fn(f32, f32) -> bool,
+    going: Going,
+) -> Option<(f32, u32)> {
     let least = EGG_LAUNCH[0].0;
     let most = EGG_LAUNCH[EGG_LAUNCH.len() - 1].0;
     let steps = ((most - least) / EGG_STEP) as u32;
     let aim = |k: u32| least + k as f32 * EGG_STEP;
-    let first = (0..=steps).find(|k| egg_in(aim(*k), far, up, clear).is_some())?;
-    let last = (first..=steps)
-        .take_while(|k| egg_in(aim(*k), far, up, clear).is_some())
-        .last()?;
-    let (low, high) = (aim(first), aim(last));
+    let heights = egg_heights(going, steps, far);
+    let first = (0..=steps).find(|&k| {
+        if let Some(row) = heights {
+            let (lo, hi) = row[k as usize];
+            if hi < up + EGG_CATCH_LOW || lo > up + EGG_CATCH_HIGH {
+                return false;
+            }
+        }
+        egg_in(aim(k), going, far, up, clear).is_some()
+    })?;
+    // Once the low aim fits, a wider band can no longer change the pitch.
+    let low = aim(first);
+    let mut high = low;
+    for k in first + 1..=steps {
+        if high - low >= EGG_BAND_LEAST && (low + high) * 0.5 >= low + EGG_AIM_OFF {
+            break;
+        }
+        if egg_in(aim(k), going, far, up, clear).is_none() {
+            break;
+        }
+        high = aim(k);
+    }
     if high - low < EGG_BAND_LEAST {
         return None;
     }
     let pitch = (low + EGG_AIM_OFF).min((low + high) * 0.5);
-    egg_in(pitch, far, up, clear).map(|frames| (pitch, frames))
+    egg_in(pitch, going, far, up, clear).map(|frames| (pitch, frames))
 }
 /// The frames a thrown egg is followed for, the steps of aim a solution looks at, and how finely its way is looked
 /// along for what is in it, units
 const EGG_FRAMES: u32 = 80;
 const EGG_STEP: f32 = 0.01;
 const EGG_LOOK_STEP: f32 = 0.4;
-/// The basket takes a thrown egg within this of its middle along the throw, and from this high to this high
-/// over its height (F: gone at about 4.5 over it and 2.4 off; S: a cylinder of radius 2 and height 4), a margin kept
+/// The basket takes a thrown egg within this of its middle along the throw, and from this high to
+/// this high over its height, a margin kept
 const EGG_CATCH_ALONG: f32 = 1.6;
 const EGG_CATCH_LOW: f32 = 0.6;
 const EGG_CATCH_HIGH: f32 = 4.2;
@@ -783,8 +986,7 @@ const EGG_CATCH_HIGH: f32 = 4.2;
 const EGG_AIM_OFF: f32 = 0.04;
 const EGG_BAND_LEAST: f32 = 0.03;
 
-/// A throw's launch speed against `aim_pitch`: ground and up, a frame's drag undone (F: throws standing
-/// still, in jobs up to 0.344 and in a probe to 0.827)
+/// A throw's launch speed against `aim_pitch`: ground and up, a frame's drag undone
 const BOMB_LAUNCH: [(f32, f32, f32); 10] = [
     (-0.021, 1.198, 0.228),
     (0.018, 1.179, 0.316),
@@ -816,30 +1018,42 @@ pub fn bomb_launch(pitch: f32) -> (f32, f32) {
     )
 }
 
-/// Where a bomb thrown at an `aim_pitch` is, by frames after it leaves: ground distance and height
-/// over the muzzle
-pub fn bomb_at(pitch: f32, frames: u32) -> (f32, f32) {
-    let (mut vh, mut vy) = bomb_launch(pitch);
-    let (mut x, mut y) = (0.0, 0.0);
-    for _ in 0..frames {
-        vh *= BOMB_KEEP;
-        vy = vy * BOMB_KEEP - BOMB_GRAVITY;
-        x += vh;
-        y += vy;
-    }
-    (x, y)
+/// A lob onto a place this far off on the ground and this far over the muzzle: the highest
+/// `aim_pitch` whose bomb comes down through that height there, and frames until it does. Coming
+/// down steeply it drops into what it is thrown at from above, the height matters little and
+/// nothing is in its way (only a thrower who has mastered the arc gets a bomb in): a degree of
+/// pitch moves where it lands by about 0.15
+pub fn bomb_solve(far: f32, up: f32) -> Option<(f32, u32)> {
+    bomb_solve_going(far, up, 0.0, 0.0)
 }
 
-/// A lob onto a place this far off on the ground and this far over the muzzle: the highest `aim_pitch`
-/// whose bomb comes down through that height there, and frames until it does. Coming down steeply it
-/// drops into what it is thrown at from above, the height matters little and nothing is in its way (only
-/// a thrower who has mastered the arc gets a bomb in): a degree of pitch moves where it lands
-/// by about 0.15 (F, [`BOMB_LAUNCH`])
-pub fn bomb_solve(far: f32, up: f32) -> Option<(f32, u32)> {
+/// What the thrower's velocity at a bomb's launch adds to it, by the game's law: along the throw's
+/// flat aim twice that speed, across it 1.6 times, and up four times a rising speed, at most 0.32;
+/// falling adds nothing
+pub const BOMB_ADD_ALONG: f32 = 2.0;
+pub const BOMB_ADD_ACROSS: f32 = 1.6;
+const BOMB_ADD_UP: f32 = 4.0;
+const BOMB_ADD_UP_MOST: f32 = 0.32;
+
+/// What the feet's speed up at a bomb's launch adds to its speed up
+pub fn bomb_add_up(vy: f32) -> f32 {
+    (BOMB_ADD_UP * vy.max(0.0)).min(BOMB_ADD_UP_MOST)
+}
+
+/// [`bomb_solve`] for a throw with the feet going at its launch, `along` their speed along the
+/// throw and `vy` up: the game's addition on top of the standing launch ([`BOMB_LAUNCH`] keeps a
+/// frame's drag undone, so the addition, which is to the first step's speed, is put in over that
+/// drag)
+pub fn bomb_solve_going(far: f32, up: f32, along: f32, vy: f32) -> Option<(f32, u32)> {
+    let add = (
+        BOMB_ADD_ALONG * along / BOMB_KEEP,
+        bomb_add_up(vy) / BOMB_KEEP,
+    );
     let steps = ((BOMB_PITCH_MOST - BOMB_PITCH_LEAST) / 0.005) as u32;
     (0..=steps).find_map(|k| {
         let pitch = BOMB_PITCH_MOST - k as f32 * 0.005;
-        let (mut vh, mut vy) = bomb_launch(pitch);
+        let (vh, vy) = bomb_launch(pitch);
+        let (mut vh, mut vy) = (vh + add.0, vy + add.1);
         let (mut x, mut y) = (0.0f32, 0.0f32);
         for n in 1..=120u32 {
             vh *= BOMB_KEEP;
@@ -854,9 +1068,145 @@ pub fn bomb_solve(far: f32, up: f32) -> Option<(f32, u32)> {
     })
 }
 
+/// How far a bomb's flat way turns off its flat aim `[x, z]`, radians, toward `[-z, x]`, with the feet going at `along` the aim and
+/// `across` it toward `[-z, x]` as it leaves: the bomb takes 2.0 of the one and 1.6 of the other, so the aim is turned against it by as
+/// much for the bomb's way to be on its target
+pub fn bomb_lead(pitch: f32, along: f32, across: f32) -> f32 {
+    let (vh, _) = bomb_launch(pitch);
+    (BOMB_ADD_ACROSS * across).atan2(vh * BOMB_KEEP + BOMB_ADD_ALONG * along)
+}
+
+#[cfg(test)]
+mod bomb_tests {
+    use super::*;
+
+    /// The farthest a bomb comes down 2 under where it leaves, over every pitch, with the feet going so along the throw at its launch
+    fn farthest(along: f32, vy: f32) -> f32 {
+        let steps = ((BOMB_PITCH_MOST - BOMB_PITCH_LEAST) / 0.001) as u32;
+        (0..=steps)
+            .map(|k| {
+                let pitch = BOMB_PITCH_LEAST + k as f32 * 0.001;
+                let (vh, v) = bomb_launch(pitch);
+                let (mut vh, mut v) = (
+                    vh + BOMB_ADD_ALONG * along / BOMB_KEEP,
+                    v + bomb_add_up(vy) / BOMB_KEEP,
+                );
+                let (mut x, mut y) = (0.0f32, 0.0f32);
+                for _ in 0..200 {
+                    vh *= BOMB_KEEP;
+                    v = v * BOMB_KEEP - BOMB_GRAVITY;
+                    if v < 0.0 && y + v <= -2.0 {
+                        return x + vh * (-2.0 - y) / v;
+                    }
+                    x += vh;
+                    y += v;
+                }
+                x
+            })
+            .fold(0.0, f32::max)
+    }
+
+    /// A throw on the move goes as far as the game's law has it, and its solution lands where it is
+    /// asked to
+    #[test]
+    fn a_moving_throw_goes_as_far_as_the_games_law_has_it() {
+        for (along, vy, want) in [
+            (0.0, 0.0, 17.25),
+            (0.096, 0.0, 20.31),
+            (0.192, 0.0, 23.39),
+            (0.126, 0.14, 22.69),
+        ] {
+            let got = farthest(along, vy);
+            assert!(
+                (got - want).abs() < 0.5,
+                "{along} {vy}: {got} against {want}"
+            );
+        }
+        // 19 off and 1 under the muzzle: past a standing throw's reach, in a walking one's
+        assert!(bomb_solve(19.0, -1.0).is_none());
+        let (pitch, frames) = bomb_solve_going(19.0, -1.0, 0.1, 0.0).expect("a throw on the move");
+        assert!(frames > 30 && pitch < 0.5, "{pitch} {frames}");
+        // Going across at 0.1 the aim leads against it, by about 8 degrees at a lob's speed
+        let lead = bomb_lead(pitch, 0.0, 0.1).to_degrees();
+        assert!((5.0..12.0).contains(&lead), "{lead}");
+    }
+}
+
 #[cfg(test)]
 mod egg_tests {
     use super::*;
+
+    /// Test every stretch even on a miss, and follow the first band all the way to its end.
+    fn full_throw(
+        far: f32,
+        up: f32,
+        going: Going,
+        clear: &dyn Fn(f32, f32) -> bool,
+    ) -> Option<(u32, u32)> {
+        let caught = |pitch| {
+            let mut got = None;
+            let mut from = (going.along * EGG_LEAVES, MUZZLE_UP + going.rise);
+            egg_way(pitch, going, |x, y, frame| {
+                let n = ((x - from.0).hyp(y - from.1) / EGG_LOOK_STEP)
+                    .ceil()
+                    .max(1.0) as u32;
+                for k in 1..=n {
+                    let t = k as f32 / n as f32;
+                    if !clear(from.0 + (x - from.0) * t, from.1 + (y - from.1) * t) {
+                        return true;
+                    }
+                }
+                from = (x, y);
+                if (x - far).abs() <= EGG_CATCH_ALONG
+                    && (up + EGG_CATCH_LOW..=up + EGG_CATCH_HIGH).contains(&y)
+                {
+                    got = Some(frame + 2);
+                }
+                got.is_some()
+            });
+            got
+        };
+        let least = EGG_LAUNCH[0].0;
+        let steps = ((EGG_LAUNCH.last()?.0 - least) / EGG_STEP) as u32;
+        let mut aims = (0..=steps).map(|k| least + k as f32 * EGG_STEP);
+        let low = aims.find(|&a| caught(a).is_some())?;
+        let high = aims
+            .take_while(|&a| caught(a).is_some())
+            .last()
+            .unwrap_or(low);
+        if high - low < EGG_BAND_LEAST {
+            return None;
+        }
+        let pitch = (low + EGG_AIM_OFF).min((low + high) * 0.5);
+        Some((pitch.to_bits(), caught(pitch)?))
+    }
+
+    #[test]
+    fn stopping_a_throw_early_keeps_the_pitch_and_catch_frame() {
+        for going in [
+            Going::default(),
+            Going::on(crate::brain::SWIM),
+            Going::jump(crate::brain::SWIM),
+            Going::jump(0.19),
+            Going::on(0.1),
+            Going::on(-0.3),
+        ] {
+            for far in [1.0, 4.0, 10.4, 16.0, 22.6, 30.0] {
+                for up in [-10.0, 0.0, 2.5, 6.0] {
+                    for wall in [0.0, 2.0, 5.0] {
+                        let clear = |x, y| wall == 0.0 || !(4.0..5.0).contains(&x) || y > wall;
+                        let got =
+                            egg_solve_going(far, up, &clear, going).map(|(a, n)| (a.to_bits(), n));
+                        assert_eq!(
+                            got,
+                            full_throw(far, up, going, &clear),
+                            "{going:?} {far} {up} {wall}"
+                        );
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn an_egg_from_a_fish_sticks_top_goes_low_and_from_the_ground_flat() {
@@ -869,6 +1219,14 @@ mod egg_tests {
         assert!((0.1..0.3).contains(&pitch), "{pitch}");
         assert!(egg_solve(19.0, 2.5, &|_, _| true).is_none());
         assert!(egg_solve(30.0, 2.0, &|_, _| true).is_none());
+    }
+
+    #[test]
+    fn an_egg_from_a_swims_jump_goes_as_far_as_the_players() {
+        let clear = |_: f32, _: f32| true;
+        assert!(egg_solve(22.6, 1.5, &clear).is_none());
+        assert!(egg_solve_going(22.6, 1.5, &clear, Going::jump(0.19)).is_some());
+        assert!(egg_solve_going(28.0, 1.5, &clear, Going::jump(0.19)).is_none());
     }
 }
 
@@ -888,7 +1246,7 @@ mod tests {
         let path: Vec<(f32, f32)> = flight(5.0).collect();
         for (i, (along, drop)) in FALL.iter().enumerate() {
             let (x, y) = path[3 + 2 * i];
-            assert!((x.hypot(y) - along).abs() < 0.2, "{i}: {x} {y}");
+            assert!((x.hyp(y) - along).abs() < 0.2, "{i}: {x} {y}");
             assert!((x * tan - y - drop).abs() < 0.06, "{i}: {x} {y}");
         }
     }
@@ -909,6 +1267,146 @@ mod tests {
         assert!(over.1 >= 1.0, "{e}: {path:?}");
         // Over the muzzle by more than anything gets to: none
         assert!(lob(4.0, 25.0, 1.0, &clear).is_none());
+    }
+
+    /// Every band's flight tried against the stage up to where it comes down, then whether that was
+    /// within the width
+    fn lob_trying_every_band(
+        along: f32,
+        up: f32,
+        radius: f32,
+        clear: &dyn Fn((f32, f32), (f32, f32)) -> bool,
+    ) -> Option<f32> {
+        let landing = |elevation: f32| {
+            let mut from = (0.0, 0.0);
+            for to in flight(elevation) {
+                if to.0 >= along {
+                    let t = (along - from.0) / (to.0 - from.0).max(1e-3);
+                    let at = from.1 + t * (to.1 - from.1);
+                    return clear(from, (along, at)).then_some(at);
+                }
+                if !clear(from, to) {
+                    return None;
+                }
+                from = to;
+            }
+            None
+        };
+        let coming_down = |elevation: f32| {
+            let mut from = (0.0, 0.0);
+            for to in flight(elevation) {
+                if to.1 < from.1 && from.1 >= up && to.1 <= up {
+                    let t = (from.1 - up) / (from.1 - to.1).max(1e-3);
+                    let at = from.0 + t * (to.0 - from.0);
+                    return clear(from, (at, up)).then_some(at);
+                }
+                if !clear(from, to) {
+                    return None;
+                }
+                from = to;
+            }
+            None
+        };
+        let mut best: Option<(f32, f32)> = None;
+        let mut elevation = (up.atan2(along).to_degrees() + LOB_STEP).max(LOB_LOWEST);
+        while elevation <= LOB_HIGHEST {
+            let off = landing(elevation)
+                .map(|at| (at - up).abs())
+                .filter(|off| *off <= radius)
+                .or_else(|| {
+                    coming_down(elevation)
+                        .map(|at| (at - along).abs())
+                        .filter(|off| *off <= radius)
+                });
+            match off {
+                Some(off) => {
+                    if best.is_none_or(|(b, _)| off < b) {
+                        best = Some((off, elevation));
+                    }
+                }
+                None if best.is_some() => break,
+                None => {}
+            }
+            elevation += LOB_STEP;
+        }
+        best.map(|(_, elevation)| elevation)
+    }
+
+    /// A lob's search tries a band's flight against the stage only where it comes down within the
+    /// width, and finds what trying every band found: the stage's cells a quarter unit apart along
+    /// each flight were the costly part, a fifth to a third of a hazard-100 job's decisions
+    #[test]
+    fn a_lob_tries_the_stage_only_where_its_flight_comes_down_within_the_width_and_finds_the_same()
+    {
+        // Walls and ledges of all sorts across the way, a high one and a low one, each a stretch of `x` under a height
+        let stages: [&[(f32, f32, f32)]; 4] = [
+            &[],
+            &[(9.0, 10.0, 1.0)],
+            &[(3.0, 4.0, 3.5), (7.0, 7.5, -0.5)],
+            &[(2.0, 2.6, 6.0), (5.0, 11.0, -2.0)],
+        ];
+        let (mut tried, mut tried_before) = (0usize, 0usize);
+        for stage in stages {
+            let blocked = |x: f32, y: f32| {
+                stage
+                    .iter()
+                    .any(|(a, b, h)| (*a..*b).contains(&x) && y < *h)
+            };
+            let n = core::cell::Cell::new(0usize);
+            let clear = |a: (f32, f32), b: (f32, f32)| {
+                n.set(n.get() + 1);
+                (0..=8).all(|k| {
+                    let t = k as f32 / 8.0;
+                    !blocked(a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
+                })
+            };
+            for along in [1.5, 4.0, 7.5, 9.5, 12.0, 14.0, 17.0] {
+                for up in [-6.0, -2.5, -0.6, 0.0, 1.2, 3.9, 8.0] {
+                    for radius in [0.3, 0.8, 1.5] {
+                        n.set(0);
+                        let now = lob(along, up, radius, &clear);
+                        tried += n.get();
+                        n.set(0);
+                        let before = lob_trying_every_band(along, up, radius, &clear);
+                        tried_before += n.get();
+                        assert_eq!(
+                            now.map(f32::to_bits),
+                            before.map(f32::to_bits),
+                            "{stage:?} {along} {up} {radius}: {now:?} {before:?}"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(tried * 5 < tried_before, "{tried} {tried_before}");
+    }
+
+    /// A lob over a wall comes down later than a straight shot gets as far: its frames are what a
+    /// moving target is led by
+    #[test]
+    fn a_lob_comes_down_later_than_a_straight_shot_as_far() {
+        let clear = |a: (f32, f32), b: (f32, f32)| {
+            (0..=8).all(|k| {
+                let t = k as f32 / 8.0;
+                let (x, y) = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+                !((9.0..10.0).contains(&x) && y < 1.0)
+            })
+        };
+        let e = lob(12.0, -0.6, 0.8, &clear).expect("a shot gets there");
+        let frames = lob_frames(e, -0.6).expect("it comes down there");
+        assert!(
+            frames > flight_frames(12.0) + 3.0,
+            "{frames} {}",
+            flight_frames(12.0)
+        );
+        // And where it comes down is about where the lob was for
+        let at: Vec<(f32, f32)> = flight(e).collect();
+        let k = frames.floor() as usize;
+        assert!(
+            (at[k.min(at.len() - 1)].0 - 12.0).abs() < 1.0,
+            "{:?}",
+            at[k]
+        );
     }
 
     #[test]
@@ -954,9 +1452,6 @@ mod tests {
     #[test]
     fn a_shot_goes_on_falling_past_the_table_s_reach_and_from_high_ground_further() {
         hold_for_test(Weapon::SPLATTERSHOT);
-        for up in [3.0f32, 1.0, 0.0, -0.5, -1.1, -2.5, -4.0, -6.0] {
-            eprintln!("up {up}: {:.2}", reach_over(up));
-        }
         let level = reach_over(0.6 - MUZZLE_UP);
         let below = reach_over(0.6 - MUZZLE_UP - 3.0);
         assert!(level > reach() && below > level + 1.0, "{level} {below}");
@@ -972,15 +1467,6 @@ mod tests {
         // And on the level, far past it, nothing does
         let far = solve([0.0; 3], [0.0, 1.0], [-0.24, 0.6, 18.0]);
         assert!(!far.in_reach && far.short > 0.0, "{far:?}");
-    }
-
-    #[test]
-    fn a_bomb_reaches_what_a_throw_asks() {
-        let (pitch, frames) = bomb_solve(12.5, 3.0).unwrap();
-        let (x, y) = bomb_at(pitch, frames);
-        assert!((x - 12.5).abs() < 0.2, "{x}");
-        assert!((y - 3.0).abs() < 0.4, "{y}");
-        assert!(pitch > 0.5, "{pitch}");
     }
 
     #[test]

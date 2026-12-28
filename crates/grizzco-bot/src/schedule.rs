@@ -6,20 +6,16 @@
 //! and killed by the basket, its eggs landing where they bank quickly. Chums are no tasks: they are in the way of a route or
 //! about to bite, managed around the kills and the eggs. [`crate::rollout`] has the last word on each step.
 //!
-//! With nothing due, the time goes to the ground: the plan's other task is paint, the bare ground the map shows, by what it
-//! is worth, as far off as the time to the next boss allows (no standing idle while ground is bare), the feet back
-//! with ink when it comes. Boss arrivals are the seed's for a first wave (R: the external analysis of the scheduler, 53 of 53 in
-//! ten jobs) and the fixed anchors for the others, how many a local table's, read at run time.
-//!
-//! Set `GB_AGENDA=1` to also propose joint time windows before enumerating
-//! actions. This experimental pass considers up to four outcomes at once,
-//! including kills while carrying an egg. The ordinary scheduler checks
-//! each proposed prefix again and retains its own alternatives. Opening
-//! times and refill rates are estimates. The pass is off by default.
+//! With nothing due, the time goes to the ground: the plan's other task is paint, the bare ground
+//! the map shows, by what it is worth, as far off as the time to the next boss allows (no standing
+//! idle while ground is bare), the feet back with ink when it comes. Boss arrivals are the seed's
+//! for a first wave and the fixed anchors for the others, how many a local table's, read at run
+//! time.
 //!
 //! Constants are marked as in [`crate::tactics`]: F fitted on rows, R read, G a guess.
 
 use crate::brain::{Feet, GunClass, Layer, Name, Proposal, SWIM, WADE_TAPPED, WALK};
+use crate::geom::Hyp;
 use crate::geom::{finite, flat, toward};
 use crate::gun;
 use crate::paint::Owner;
@@ -31,74 +27,87 @@ use crate::world::{
 use gameplay_data::state::EGG_WAIT;
 use std::collections::BTreeMap;
 
-/// How often the plan is made again, how far it looks at most, how many orders are kept from step to step and how many steps
-/// an order has (G: 0.5 to 1 s, 30 to 60 s; a few hundred orders are nothing to reckon)
+/// How often the plan is made again, how far it looks at most, how many orders are kept from step
+/// to step and how many steps an order has
 const EVERY: u64 = 30;
-const LOOKS: f32 = 3600.0;
+pub(crate) const LOOKS: f32 = 3600.0;
 const BEAM: usize = 24;
 const DEPTH: usize = 9;
 /// How many eggs and things to kill are looked at from each place: the nearest
 const EGGS_TRIED: usize = 4;
 const KILLS_TRIED: usize = 5;
-/// Only estimate the first approach in detail, for at most eight seconds.
-const APPROACH_FRAMES: f32 = 480.0;
-/// Another first task has to bank this many eggs more than the one it is at: a plan that swings is none (F: b101, a change
-/// of task 6 times a second)
+/// Another first task has to bank this many eggs more than the one it is at: a plan that swings is
+/// none
 const KEEP: f32 = 0.7;
-/// The feet about: units a frame, over ink and bare ground alike, and how much longer the way is than the straight line (F:
-/// the player's 280 a minute is 0.08 with all stops; 0.13 a thunder step, 0.17 a swim; G for the way)
+/// The feet about: units a frame, over ink and bare ground alike, and how much longer the way is
+/// than the straight line
 const SPEED: f32 = 0.13;
 const DETOUR: f32 = 1.2;
-/// An egg carried, units a frame (F), a throw from this far with this much ink, what it takes (F)
+/// An egg carried, units a frame, a throw from this far with this much ink, what it takes
 const CARRY: f32 = 0.13;
 const THROW_FROM: f32 = 10.0;
 const THROW_TILL: f32 = 25.0;
 const THROW_INK: f32 = 0.7;
 const THROW_TAKES: f32 = 60.0;
 const BANK_NEAR: f32 = 4.2;
-/// The tank: what it gets back a frame as a squid on the way about, and sitting in the ink (F: 0.5 in 100 frames of swim)
-const INK_ABOUT: f32 = 0.002;
-const INK_SITTING: f32 = 0.005;
-/// A bomb's ink, and a frame to throw one (F)
+/// The tank: what it gets back a frame as a squid in our ink, moving or still alike, which is how
+/// the plan's ways go (`SPEED`, a thunder step and its swims) and how a lack at a task is made up,
+/// moving as well as sitting: the mind's [`crate::rollout::TANK_FILLS`], the game's full tank in
+/// 180 frames, as measured
+const INK_SWIM: f32 = crate::rollout::TANK_FILLS;
+/// A bomb's ink
 const BOMB_INK: f32 = 0.72;
-const BOMB_TAKES: f32 = 45.0;
-/// A boss's eggs (R) and what an egg not yet home counts for at the end of a plan, by how far it is from the basket: all of
-/// this from nowhere, none from this far (G)
+/// R's hold for a bomb whose aim is on, frames (`tactics::BOMB_HOLD`)
+const BOMB_HOLD: f32 = 6.0;
+/// A Flyfish's window for a kill, frames from its launchers low at 60 of its Shot: its last release
+/// at 370, a flight before the launchers go up at 400, and the flight's 112 on
+const FLYFISH_KILL_LASTS: f32 = 370.0 + crate::rollout::BOMB_FLIES - 60.0;
+/// A boss's eggs and what an egg not yet home counts for at the end of a plan, by how far it is
+/// from the basket: all of this from nowhere, none from this far
 const EGGS: f32 = 3.0;
 const LYING: f32 = 0.5;
 const LYING_FAR: f32 = 60.0;
-/// A moment taken from a plan counts for this much, in eggs, between plans that bank the same (G)
+/// A moment taken from a plan counts for this much, in eggs, between plans that bank the same
 const TIME: f32 = 0.0001;
-/// An egg banked later is worth less, by the chance of being there to bank it: frames a job lives by its level, each boss
-/// group's time what the level comes down to (F: bosses every 14.4 s at hazard 100 and 36 s at the lowest, the jobs' 32 s
-/// and 150 s; a table of the same kind for the rest, `72 / (WaveChangeNum - 1)`)
+/// An egg banked later is worth less, by the chance of being there to bank it: frames a job lives
+/// by its level, each boss group's time what the level comes down to
 const LIFE_HIGH: f32 = 1800.0;
 const LIFE_LOW: f32 = 9000.0;
-/// How often a kill set out for comes off, what comes after it counting for that much: an egg in reach is sure, and a boss
-/// across the stage is not (F: b113, hazard 100, 0.6 kills of 4.5 bosses seen a job; seen, job 540: an egg 1.6 off on a
-/// Fish Stick's top left lying for 10 s, the plan set on a Lid 40 away; G, from those, and for the lowest level from its 4
-/// to 6 kills of 6 to 9 in jobs that last)
+/// How often a kill set out for comes off, what comes after it counting for that much: an egg in
+/// reach is sure, and a boss across the stage is not
 const KILL_ODDS_HIGH: f32 = 0.5;
 const KILL_ODDS_LOW: f32 = 0.85;
 const HIGH_QUOTA: i16 = 3;
-/// Each Salmonid near the first way costs that many frames, to get by or shoot (G), how near, and which are counted
+
+/// Whether the wave is of the high hazard levels, by its quota: the bot is not told the level, and the quota goes with it (the game's: 4 at
+/// hazard 100's first wave, 1 at the lowest)
+pub(crate) fn high_hazard(w: &World) -> bool {
+    w.quota >= HIGH_QUOTA + w.wave
+}
+/// Each Salmonid near the first way costs that many frames, to get by or shoot, how near, and which
+/// are counted
 const CROWD_FRAMES: f32 = 25.0;
 const CROWD_NEAR: f32 = 6.0;
 const CROWD_HIGH: f32 = 3.0;
-/// What is brought home is killed from about here, its eggs this far from the basket (G)
-const HOME_OFF: f32 = 7.0;
 /// Near enough, what was being brought home is killed
-const LURE_DONE: f32 = 6.0;
+pub(crate) const LURE_DONE: f32 = 6.0;
+/// How much later the plan is made from to price a delay of its first task, frames
+const DELAY_PROBE: f32 = 60.0;
+/// The plan's first task's ground is made again when its place moves this far or this many frames have gone, and looks this far (frames)
+const PLAN_GROUND_SAME: f32 = 1.0;
+const PLAN_GROUND_EVERY: u64 = 30;
+const PLAN_GROUND_LOOK: f32 = 900.0;
+/// A Scrapper brought home is home this near the basket's place: its stand and the lure's done
+pub(crate) const LURE_STOPS: f32 = 8.0 + LURE_DONE;
 
-/// Frames from GO over which a wave's boss anchors are spread, and a wave's on the timer (R)
+/// Frames from GO over which a wave's boss anchors are spread, and a wave's on the timer
 const BOSS_SPAN: u32 = 4320;
 const WAVE_FRAMES: i32 = 6000;
-/// What stands for the next boss with no table to go by: nothing is known, so not far (G)
+/// What stands for the next boss with no table to go by: nothing is known, so not far
 const NO_SCHEDULE: f32 = 600.0;
-/// Frames from when a boss is due to when it is anything to the feet, at the least (F: a first boss's 10 s to the stage's
-/// middle, at the fastest kinds 5)
+/// Frames from when a boss is due to when it is anything to the feet, at the least
 const BOSS_COMES: f32 = 300.0;
-/// Frames before GO a job and a wave give (F: 821 to 901 of `opening`)
+/// Frames before GO a job and a wave give
 const BEFORE_GO: f32 = 820.0;
 /// What is worth going to paint for: time to spare, frames; the look ahead's range for it; what painting there is reckoned
 /// to take; a block of ground, its side and height, and the least it has to hold to be gone to (a cell of 0.5, worth 1 to
@@ -106,16 +115,20 @@ const BEFORE_GO: f32 = 820.0;
 const PAINT_SPARE_LEAST: f32 = 120.0;
 /// A kill's stand is this far inside the gun's reach, at the most
 const STAND_SHORT_OF_REACH: f32 = 1.0;
-/// A Fish Stick's frames when it has to be climbed: the way up, each fish, the ink, and the stand a plan takes for it (F)
+/// A Fish Stick's frames when it has to be climbed: the way up, each fish, the ink, and the stand a
+/// plan takes for it
 const PILLAR_CLIMB: f32 = 230.0;
 const PILLAR_CLIMBED_FISH: f32 = 18.0;
 const PILLAR_CLIMB_INK: f32 = 0.3;
 const PILLAR_TOP_STAND: f32 = 5.0;
-/// A teammate this near a boss and this much nearer than this player is on it, and it is worth this share to this player's plan (G)
+/// How far under a Fish Stick's top what is on it still counts as on it (as `tactics::column_under`)
+const COLUMN_UNDER: f32 = 0.6;
+/// A teammate this near a boss and this much nearer than this player is on it, and it is worth this
+/// share to this player's plan
 const MATE_ON_IT: f32 = 20.0;
 const MATE_NEARER: f32 = 3.0;
 const MATE_LEAVES: f32 = 0.5;
-/// What the plan has next is kept in view from this far, the height of the look over its feet (G)
+/// What the plan has next is kept in view from this far, the height of the look over its feet
 const IN_VIEW_NEAR: f32 = 35.0;
 const IN_VIEW_UP: f32 = 2.0;
 const PAINT_LOOK_LEAST: f32 = 120.0;
@@ -124,19 +137,21 @@ const PAINT_TAKES: f32 = 90.0;
 const PAINT_BLOCK: f32 = 4.0;
 const PAINT_BLOCK_HIGH: f32 = 3.0;
 const PAINT_WORTH_LEAST: f32 = 30.0;
-/// How often the place is looked at, frames; what the place in hand counts over another; how much of its worth has to go
-/// in that time or it is left for a while, frames, since no shot gets there from where the feet end up (G)
+/// How often the place is looked at, frames; what the place in hand counts over another; how much
+/// of its worth has to go in that time or it is left for a while, frames, since no shot gets there
+/// from where the feet end up
 const PAINT_EVERY: u64 = 45;
 const PAINT_KEPT: f32 = 1.3;
 const PAINT_GOES: f32 = 0.97;
 const PAINT_LEFT_FOR: u64 = 600;
-/// How much the ground is worth by the basket, how far that goes, on the ways round the stage, and the enemy's ink over
-/// bare ground (G; the player's ground round the basket and on the ways to the gates)
+/// How much the ground is worth by the basket, how far that goes, on the ways round the stage, and
+/// the enemy's ink over bare ground
 const PAINT_BY_BASKET: f32 = 3.0;
 const PAINT_BASKET_FAR: f32 = 45.0;
 const PAINT_ON_A_ROUND: f32 = 1.0;
 const PAINT_ENEMY_WORTH: f32 = 1.5;
-/// Where the feet stop short of the place: on the way they fire too, and a walk puts the shots' ends on new ground (F: the player's 0.073 a frame before GO, ZR on 44%)
+/// Where the feet stop short of the place: on the way they fire too, and a walk puts the shots'
+/// ends on new ground
 pub(crate) const PAINT_ARRIVE: f32 = 2.5;
 
 /// A place to wait for what goes to the basket by itself: how far from the basket, how many are looked at, and what is kept off its way
@@ -148,11 +163,11 @@ const LURE_OFF_WALKING: f32 = 22.0;
 const LURE_WALKING_KEEPS: f32 = 25.5;
 
 /// How far a place is off a stretch of ground between two others
-fn off_segment(q: [f32; 3], a: [f32; 3], b: [f32; 3]) -> f32 {
+pub(crate) fn off_segment(q: [f32; 3], a: [f32; 3], b: [f32; 3]) -> f32 {
     let (dx, dz) = (b[0] - a[0], b[2] - a[2]);
     let len2 = (dx * dx + dz * dz).max(1e-4);
     let s = (((q[0] - a[0]) * dx + (q[2] - a[2]) * dz) / len2).clamp(0.0, 1.0);
-    (q[0] - a[0] - dx * s).hypot(q[2] - a[2] - dz * s)
+    (q[0] - a[0] - dx * s).hyp(q[2] - a[2] - dz * s)
 }
 
 /// A block of ground to paint: what it is worth, the frames to its nearest cell, and that cell
@@ -179,6 +194,10 @@ pub struct Spawns {
     pub seed: Option<[u32; 4]>,
     /// By wave
     pub waves: Vec<(u32, u32)>,
+    /// What a wave is like by its hazard, from the local table too, for the bot's own world
+    pub rules: Vec<crate::spawner::AtHazard>,
+    /// The stage's lesser spawn points by tide and gate, from a local file (`GB_SPAWN_POINTS`, [`crate::spawner::Points`])
+    pub points: Option<std::sync::Arc<crate::spawner::Points>>,
 }
 
 impl Spawns {
@@ -206,9 +225,9 @@ fn xorshift(state: [u32; 4]) -> ([u32; 4], u32) {
     ([y, z, w, out], out)
 }
 
-/// The frames from GO of a wave's boss opportunities, from its seed words, the wave's `WaveChangeNum` and `RareAppearNum`
-/// (R: the external analysis of the scheduler; 53 of 53 bosses in ten jobs within a frame). Each is a chance of a boss, not a
-/// sure one, and says nothing of its kind
+/// The frames from GO of a wave's boss opportunities, from its seed words, the wave's
+/// `WaveChangeNum` and `RareAppearNum`. Each is a chance of a boss, not a sure one, and says
+/// nothing of its kind
 pub fn boss_schedule(seed: [u32; 4], change: u32, rare: u32) -> Vec<u32> {
     if change < 2 || rare < change {
         return Vec::new();
@@ -253,6 +272,10 @@ pub struct Schedule {
     pub tasks: Vec<Task>,
     /// Eggs it banks in the time, counted as the plan counts
     pub eggs: f32,
+    /// What it loses, in its own eggs, for each frame its first task is put off: the plan made
+    /// again from a start that much later, every boss alive the longer and every egg the later, the
+    /// wave's end cutting what is not banked by then
+    pub delay_price: f32,
     /// When it was made
     pub made_f: u64,
     /// Eggs lying about when last looked
@@ -288,6 +311,16 @@ struct Kill {
     flies: Option<f32>,
     /// It throws its ring where the feet are, in so many frames, and its eggs come down there
     ring_in: Option<f32>,
+    /// Frames before it comes after the feet at all: a downed Scrapper's window left, after which it gets up
+    waits: f32,
+    /// Frames from now before it can be met at the place it is done from, whatever the feet do meanwhile: what is still on its way there, an
+    /// Eel's head to its stand ([`crate::brain::Brain::eel_arrives`])
+    arrives: f32,
+    /// Frames from now before it can be at the feet as they are, coming after them ([`harmless`]): a kill had sooner than that is worth
+    /// nothing for being sooner
+    harmless: f32,
+    /// Its eggs come down on its own top, up off the ground: a Fish Stick's
+    eggs_on_top: bool,
     ink: f32,
     eggs: f32,
     /// What it costs for being alive, in eggs a frame: a kill's worth is more the sooner it comes, so that each goes in its
@@ -303,16 +336,44 @@ pub(crate) struct PlanFirst {
     pub near: f32,
     /// Eggs it is worth, what they still take counted in
     pub worth: f32,
+    /// What the whole plan loses for each frame it is put off, eggs ([`Schedule::delay_price`])
+    pub delay_price: f32,
     kill: Option<Kill>,
     /// Frames before which it can't be done, whatever the feet do: what is on its way home by itself
     not_before: f32,
+    /// An egg on a Fish Stick's top: the Fish Stick's axis, the frames of its climb for feet not up
+    /// there, and the ink its paint takes by when it begins
+    top: Option<[f32; 3]>,
+    climb: f32,
+    climb_ink: Option<(f32, f32)>,
 }
 
 impl PlanFirst {
+    /// What its place still takes over the ground's way to it from feet at a place: the climb to an
+    /// egg on a Fish Stick's top, unless they are up there
+    pub fn climb_from(&self, q: [f32; 3]) -> f32 {
+        match self.top {
+            Some(axis)
+                if !(flat(axis, q) < crate::tactics::PILLAR_ON_TOP
+                    && q[1] >= axis[1] + crate::tactics::PILLAR_TOP - COLUMN_UNDER) =>
+            {
+                self.climb
+            }
+            _ => 0.0,
+        }
+    }
+
     /// Frames from now until it is done, with the feet there at a frame
     pub fn done(&self, there: f32) -> f32 {
         let there = there.max(self.not_before);
         self.kill.as_ref().map_or(there, |k| done_at(k, there))
+    }
+
+    /// Frames from now until its kill is done, with the feet there at a frame, when its window is kept open until another by hits, so much of
+    /// its shots done already: none when they come after that
+    pub fn done_kept(&self, there: f32, until: f32, done: f32) -> Option<f32> {
+        let k = self.kill.as_ref()?;
+        (there <= until).then(|| there.max(self.not_before) + (k.needs - done).max(0.0))
     }
 
     /// What it kills, if it is a kill
@@ -320,31 +381,57 @@ impl PlanFirst {
         self.kill.as_ref().map(|k| k.key)
     }
 
-    /// The tank its kill takes, and by when: ink is a resource with a deadline, the plan's to see to
+    /// Whether its kill comes up under the feet wherever they are, its eggs there: a Maws
+    pub fn comes_to_feet(&self) -> bool {
+        self.kill.as_ref().is_some_and(|k| {
+            k.follows && k.after_arrival > 0.0 && k.flies.is_none() && k.ring_in.is_none()
+        })
+    }
+
+    /// Where its eggs come down: the kill's place, else where the feet go for it
+    pub fn drops_at(&self) -> [f32; 3] {
+        self.kill.as_ref().map_or(self.place, |k| k.place)
+    }
+
+    /// The tank its kill takes, or its climb, and by when: ink is a resource with a deadline, the
+    /// plan's to see to; what a fight spends of a climb's is a climb put off
     pub fn ink_by(&self) -> Option<(f32, f32)> {
         self.kill
             .as_ref()
             .filter(|k| k.ink > 0.0)
             .map(|k| (k.ink.min(1.0), k.opens))
+            .or(self.climb_ink)
     }
 }
 
-/// What a kill's eggs are worth while it is still to do, and an egg lying: they have to be got home yet (G)
+/// What a kill's eggs are worth while it is still to do, and an egg lying: they have to be got home
+/// yet
 const KILL_EGG_SHARE: f32 = 0.5;
-/// What a kill brings that is no boss of the plan's, a Snatcher's egg, eggs (G)
+/// What a kill brings that is no boss of the plan's, a Snatcher's egg, eggs
 const KILL_ELSE: f32 = 0.2;
 
 /// What a kill is worth in eggs, what they still take counted in: its eggs, and what it costs while it lives, its danger over the time it
 /// has left in the wave, as far as `LIVE_FOR`
 pub(crate) fn kill_worth(s: &Foe, w: &World) -> f32 {
-    let left = (w.timer.max(0) as f32 / 60.0).min(LIVE_FOR);
-    kill_of(s).map_or(KILL_ELSE, |k| k.eggs * KILL_EGG_SHARE) + live_cost(s.raw.kind, w.tide) * left
+    let left = (w.timer.max(0) as f32 / 60.0).min(LIVE_FOR) - harmless(s, w.pos()) / 60.0;
+    kill_of(s).map_or(KILL_ELSE, |k| k.eggs * KILL_EGG_SHARE)
+        + live_cost(s.raw.kind, w.tide) * left.max(0.0)
 }
 
-/// What a lesser's kill is worth, eggs: its cost while it lives over the wave left, frames, as far as `LIVE_FOR`, nothing as the wave ends. Measured
-/// as a boss's, with one within 5 of the feet (F: 150 of RL's kept jobs, high tide: a Chum 122 HP and 0.085 deaths a second, a Cohock 156
-/// and 0.035, a Smallfry 74 and 0.018), its own share smaller for being among more of them (with every boss dead and every egg
-/// banked the lessers are what is left to kill; and with a boss or eggs to go for it is a constraint)
+/// Frames before a boss can be at the feet where they are now, coming after them: what it costs
+/// while it lives is its bites, which it gets in only there, so it costs nothing before then
+/// (lure-home.md: a lure without attacks loses nothing)
+pub(crate) fn harmless(s: &Foe, feet: [f32; 3]) -> f32 {
+    if s.raw.kind != KIND_EEL {
+        return 0.0;
+    }
+    (flat(s.pos, feet) - crate::danger::EEL_HEAD_RADIUS).max(0.0) / crate::danger::EEL_SPEED
+}
+
+/// What a lesser's kill is worth, eggs: its cost while it lives over the wave left, frames, as far
+/// as `LIVE_FOR`, nothing as the wave ends. Measured as a boss's, with one within 5 of the feet,
+/// its own share smaller for being among more of them (with every boss dead and every egg banked
+/// the lessers are what is left to kill; and with a boss or eggs to go for it is a constraint)
 pub(crate) fn lesser_worth(kind: u8, _tide: u8, left: f32) -> f32 {
     let (hp, deaths) = match kind {
         KIND_CHUM => (122.0, 0.085),
@@ -354,13 +441,12 @@ pub(crate) fn lesser_worth(kind: u8, _tide: u8, left: f32) -> f32 {
     };
     (hp / LIVE_EGG_HP + deaths * LIVE_DEATH_EGGS) * LESSER_OWN_SHARE * (left / 60.0).min(LIVE_FOR)
 }
-/// Of what is lost with a lesser near, its own share (G: puts a Chum's kill with 15 s left at about 100 HP of the look ahead's, half its old 200)
+/// Of what is lost with a lesser near, its own share
 const LESSER_OWN_SHARE: f32 = 0.03;
 
-/// The feet's HP lost and deaths a second while each boss lives, by what it dealt itself, by tide, low, normal, high (F: 1,757 of RL's kept jobs,
-/// each loss put to the boss attack it was in the reach of, missiles, bombs, rain, shots and waves, an Eel's body, or to its touch, a Scrapper's,
-/// a Maws', an Eel's head, a Lid's fall, a Flipper's strike; a tide whose jobs kept no attacks takes high tide's). A Stinger's beam and a Big
-/// Shot's shots are not in what the rows keep: the set order gives them theirs (`live_cost`)
+/// The feet's HP lost and deaths a second while each boss lives, by what it dealt itself, by tide,
+/// low, normal, high. A Stinger's beam and a Big Shot's shots are not in what the rows keep: the
+/// set order gives them theirs (`live_cost`)
 fn danger_of(kind: u8) -> [(f32, f32); 3] {
     match kind {
         KIND_STEELHEAD => [(10.3, 0.0084), (10.3, 0.0084), (10.3, 0.0084)],
@@ -376,10 +462,9 @@ fn danger_of(kind: u8) -> [(f32, f32); 3] {
     }
 }
 
-/// What a boss costs a second while it lives, in eggs: its HP lost as the look ahead counts HP against an egg, a death as so many eggs; in
-/// this order: at high tide an Eel far over all the rest, a Flyfish and a Stinger, and at the other tides a Big Shot, over those not
-/// named (the bosses on the shore rank high, and high tide has no Big Shot)
-fn live_cost(kind: u8, tide: u8) -> f32 {
+/// What a boss costs a second while it lives, in eggs: its HP lost as the look ahead counts HP
+/// against an egg, a death as so many eggs
+pub(crate) fn live_cost(kind: u8, tide: u8) -> f32 {
     let at = |k: u8| {
         let (hp, deaths) = danger_of(k)[(tide as usize).min(2)];
         hp / LIVE_EGG_HP + deaths * LIVE_DEATH_EGGS
@@ -423,7 +508,7 @@ fn live_cost(kind: u8, tide: u8) -> f32 {
 /// the named ones over the rest and the Eel at high tide over those
 const LIVE_EGG_HP: f32 = 450.0;
 const LIVE_DEATH_EGGS: f32 = 3.0;
-const LIVE_FOR: f32 = 15.0;
+pub(crate) const LIVE_FOR: f32 = 15.0;
 const LIVE_HIGH_OVER: f32 = 3.0;
 const LIVE_EEL_OVER: f32 = 3.0;
 /// What follows the feet: its speed, how near it stops, its eggs
@@ -438,17 +523,94 @@ pub(crate) fn cycle_of(s: &Foe) -> f32 {
     kill_of(s).map_or(0.0, |k| k.every.min(1000.0))
 }
 
-/// How near an egg counts as got (F, [`crate::rollout`]'s)
+/// How near an egg counts as got
 const FETCHED_FROM: f32 = 1.4;
 
-/// A Flipper-Flopper's next throw: frames from setting off, from a fall, from first showing, and a whole round of it (F: see [`kill_of`])
+/// A Flipper-Flopper's next throw: frames from setting off, from a fall, from first showing, and a
+/// whole round of it
 const FLIPPER_SETS_OFF: f32 = 151.0;
 const FLIPPER_GETS_UP: f32 = 422.0;
 const FLIPPER_SHOWS: f32 = 59.0;
 const FLIPPER_ROUND: f32 = 476.0;
-/// Where its ring is waited for: off the basket's middle, as near as a Lid's eggs come down, and how near that counts as there (G)
+/// Where its ring is waited for: off the basket's middle, as near as a Lid's eggs come down, and
+/// how near that counts as there
 const RING_LURE_OFF: f32 = LID_ENDS_OFF;
 const RING_LURE_NEAR: f32 = 1.5;
+
+/// A Snatcher off with the eggs it took passes the basket on a straight line, its way back the same
+/// as its way in. A Snatcher flying past the basket with eggs is killed right there, so that its
+/// eggs come down by the basket
+#[derive(Clone, Copy, Debug)]
+pub struct SnatcherCut {
+    /// Where on its line it is nearest the basket: where it dies and its eggs come down, cut there
+    pub at: [f32; 3],
+    /// The stand by the basket the gun reaches it from as it passes, on the basket's level
+    pub stand: [f32; 3],
+    /// Frames from now it is in the gun's reach from the stand, from and to
+    pub from: f32,
+    pub to: f32,
+}
+
+/// How near the basket a Snatcher's way off passes for it to be cut there, how far off the basket's
+/// middle toward it its stand is at the nearest, and how far under the basket's place the feet
+/// stand by it
+const SNATCHER_CUT_NEAR: f32 = 16.0;
+const SNATCHER_CUT_STAND: f32 = 2.5;
+/// How far inside the gun's reach of its way the stand is, when it cannot be by the basket
+const SNATCHER_CUT_MARGIN: f32 = 1.0;
+const BASKET_OVER_FEET: f32 = 1.1;
+/// The state a Snatcher flies off in with what it took
+pub const SNATCHER_FLIES_OFF: u8 = 11;
+
+/// Where a Snatcher off with eggs is cut by the basket, by its line now ([`SnatcherCut`]): none while it is not off with eggs, is still to
+/// turn, has passed the basket, passes further than [`SNATCHER_CUT_NEAR`] or out of the gun's reach from a stand by it
+pub fn snatcher_cut(s: &Foe, basket: [f32; 3]) -> Option<SnatcherCut> {
+    if s.raw.kind != KIND_SNATCHER || s.raw.behaviour_state != SNATCHER_FLIES_OFF || !s.alive() {
+        return None;
+    }
+    let v = [s.vel[0], s.vel[2]];
+    let speed = v[0].hyp(v[1]);
+    if speed < 0.02 {
+        return None;
+    }
+    let t = ((basket[0] - s.pos[0]) * v[0] + (basket[2] - s.pos[2]) * v[1]) / (speed * speed);
+    if t <= 0.0 {
+        return None;
+    }
+    // It flies level: its height as it passes is its height now
+    let at = [s.pos[0] + v[0] * t, s.pos[1], s.pos[2] + v[1] * t];
+    let off = flat(at, basket);
+    if off > SNATCHER_CUT_NEAR {
+        return None;
+    }
+    let side = if off > 0.1 {
+        toward(basket, at)
+    } else {
+        [-v[1] / speed, v[0] / speed]
+    };
+    // By the basket, or as near it as the gun still reaches its way from: on the way from the basket to its nearest point, which is so the
+    // stand's nearest point too
+    let ground = basket[1] - BASKET_OVER_FEET;
+    let up = at[1] + crate::tactics::BODY - (ground + gun::MUZZLE_UP);
+    let reach = gun::flat_reach(gun::reach(), up);
+    let off_basket = SNATCHER_CUT_STAND.max(off - (reach - SNATCHER_CUT_MARGIN));
+    let stand = [
+        basket[0] + side[0] * off_basket,
+        ground,
+        basket[2] + side[1] * off_basket,
+    ];
+    let across = flat(stand, at);
+    if across >= reach {
+        return None;
+    }
+    let half = (reach * reach - across * across).sqrt() / speed;
+    Some(SnatcherCut {
+        at,
+        stand,
+        from: (t - half).max(0.0),
+        to: t + half,
+    })
+}
 
 /// Start and end of the first usable firing window, in frames from now.
 fn first_window(k: &Kill, there: f32) -> (f32, f32) {
@@ -506,18 +668,57 @@ fn time_in(s: &Foe) -> f32 {
     }
 }
 
-/// A Flyfish after the feet, on the whole: 291 frames of each 820 at 0.077 (F)
+/// A Flyfish after the feet, on the whole: 291 frames of each 820 at 0.077
 const FLYFISH_COMES: f32 = 0.027;
-/// A Lid: its states going up and along its way, how long it goes up, how fast it gets nearer the basket on its way, where it ends up off
-/// the basket, and how near feet stop it (F: see [`kill_of`])
+/// A Lid: its states going up and along its way, how long it goes up, how fast it gets nearer the
+/// basket on its way, where it ends up off the basket, and how near feet stop it
 const LID_UP: u8 = 0;
 const LID_FLIES: u8 = 4;
 const LID_UP_FRAMES: f32 = 116.0;
 const LID_SPEED: f32 = 0.07;
-const LID_ENDS_OFF: f32 = 3.5;
+pub(crate) const LID_ENDS_OFF: f32 = 3.5;
 pub(crate) const LID_STOPS_AT: f32 = 14.0;
 
-/// What a boss is to a plan, if it is one, by what it is doing now: F on b95 to b103's rows, see the design file
+/// A boss's kill in plain numbers, frames from now and units, for [`crate::goals`]: what [`Kill`] has of it
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct KillFacts {
+    /// Where it is killed, and how far off it is shot from at the most
+    pub place: [f32; 3],
+    /// Its window from now: when it opens, how often it comes round (none: always open, or once), and how long it lasts
+    pub opens: f32,
+    pub lasts: f32,
+    pub arrives: f32,
+    /// Golden eggs its kill drops
+    pub eggs: f32,
+}
+
+/// Frames of fire for one pot, bottom first.
+pub(crate) fn pot_frames() -> f32 {
+    2.0 * gun::shot_frames()
+}
+
+pub(crate) const FISH_OPENS: f32 = 30.0;
+
+/// At the lowest hazard it is there some 50 frames sooner
+fn fish_approach() -> [f32; 4] {
+    [72.0, 130.0, 80.0, 58.0]
+}
+
+pub(crate) fn fish_state(mut age: f32) -> (u8, f32) {
+    for (i, frames) in fish_approach()
+        .into_iter()
+        .chain([crate::fishlaw::LAND_FRAMES])
+        .enumerate()
+    {
+        if age < frames {
+            return (4 + i as u8, age);
+        }
+        age -= frames;
+    }
+    (9, age)
+}
+
+/// What a boss is to a plan, if it is one, by what it is doing now
 fn kill_of(s: &Foe) -> Option<Kill> {
     let t = time_in(s);
     let beh = s.raw.behaviour_state;
@@ -536,6 +737,10 @@ fn kill_of(s: &Foe) -> Option<Kill> {
         follows: false,
         flies: None,
         ring_in: None,
+        waits: 0.0,
+        arrives: 0.0,
+        harmless: 0.0,
+        eggs_on_top: s.raw.kind == KIND_PILLAR,
         ink: shots / gun::shot_frames() * gun::shot_ink(),
         eggs: EGGS,
         threat: live_cost(s.raw.kind, 1) / 60.0,
@@ -558,20 +763,23 @@ fn kill_of(s: &Foe) -> Option<Kill> {
             };
         }
         KIND_FLYFISH => {
-            // It moves 180 and more at 0.077, then hangs low from 60 of its 400 to the end of them, then 129: a bomb each, both in the one window as the player has it (F: a
-            // launcher of his gone at 191 of the 400 and the other at 328; 287 and 83 into the 129; its height the same all that time)
+            // Each kill a flight after its release, the second's after the first's lock, the tank's
+            // refill between them the plan's wait for their ink: so the window a kill is done in
+            // runs on past the last release by the flight
             let launchers = [1, 2].iter().filter(|i| s.raw.hp[**i] > 0).count().max(1) as f32;
             k.stand = 12.5;
             k.comes = FLYFISH_COMES;
             k.follows = true;
             k.every = 709.0;
-            k.lasts = 340.0;
-            k.needs = BOMB_TAKES * launchers;
+            k.lasts = FLYFISH_KILL_LASTS;
+            k.needs = BOMB_HOLD * launchers
+                + crate::rollout::BOMB_INK_LOCK * (launchers - 1.0)
+                + crate::rollout::BOMB_FLIES;
             k.ink = BOMB_INK * launchers;
             k.opens = match beh {
                 5 if t < 60.0 => 60.0 - t,
                 5 => {
-                    k.lasts = (400.0 - t).max(1.0);
+                    k.lasts = (FLYFISH_KILL_LASTS + 60.0 - t).max(1.0);
                     0.0
                 }
                 6 => (129.0 - t).max(0.0) + 180.0 + 60.0,
@@ -596,11 +804,10 @@ fn kill_of(s: &Foe) -> Option<Kill> {
                 }
                 _ => k.after_arrival = 52.0,
             }
-            // Up from where it is, then along its way to the basket until feet come within 14 of it: left alone it stands by the basket
-            // and its eggs land there. So it is brought home by keeping off it, against going to it and carrying them from where it stops,
-            // and the plan reckons both to the eggs banked (F: the player's: 411 frames along 47 units to 3.5 off the basket, 26 off in
-            // a straight line, and 25 off to 3 in 279; it stopped with the feet at 14.0 each time they came that near; a lure home
-            // spares ink, going straight for it may be sooner, and which is quicker is the plan's to reckon)
+            // Up from where it is, then along its way to the basket until feet come within 14 of
+            // it: left alone it stands by the basket and its eggs land there. So it is brought home
+            // by keeping off it, against going to it and carrying them from where it stops, and the
+            // plan reckons both to the eggs banked
             if matches!(beh, LID_UP | LID_FLIES) {
                 k.follows = true;
                 k.comes = LID_SPEED;
@@ -614,22 +821,23 @@ fn kill_of(s: &Foe) -> Option<Kill> {
         KIND_STINGER => {
             let pots = s.parts_left().max(1) as f32;
             k.stand = 9.0;
-            k.needs = pots * 2.0 * gun::shot_frames() + SHOT_SETTLE;
+            k.needs = pots * pot_frames() + SHOT_SETTLE;
             k.ink = pots * 2.0 * gun::shot_ink();
         }
         KIND_PILLAR => {
-            // Its fish from off it, one each 15 frames as they go by with the trigger held (F: the player's), and shots that find no fish: a lap's ink at the most
+            // Its fish from off it, one each 15 frames as they go by with the trigger held, and
+            // shots that find no fish: a lap's ink at the most
             let fish = s.parts_left().max(1) as f32;
             k.stand = 8.0;
             k.needs = fish * 15.0 + SHOT_SETTLE;
             k.ink = 0.2;
-            // Its fish come within a shot's reach as it comes down: F, the first gone 31 into its landing, which follows some 84, 157, 98 and 58 frames of its coming
             k.opens = match beh {
-                4 => (84.0 - t).max(0.0) + 157.0 + 98.0 + 58.0 + 30.0,
-                5 => (157.0 - t).max(0.0) + 98.0 + 58.0 + 30.0,
-                6 => (98.0 - t).max(0.0) + 58.0 + 30.0,
-                7 => (58.0 - t).max(0.0) + 30.0,
-                8 => (30.0 - t).max(0.0),
+                4..=7 => {
+                    let all = fish_approach();
+                    let f = &all[usize::from(beh - 4)..];
+                    f[1..].iter().fold((f[0] - t).max(0.0), |a, b| a + b) + FISH_OPENS
+                }
+                8 => (FISH_OPENS - t).max(0.0),
                 _ => 0.0,
             };
             k.every = if beh == 5 { 1.0e6 } else { 0.0 };
@@ -641,11 +849,25 @@ fn kill_of(s: &Foe) -> Option<Kill> {
             k.ink = (shots / gun::shot_frames() * gun::shot_ink()).min(1.0);
         }
         KIND_SCRAPPER => {
-            // Stopped from the front, gone round, its driver from behind (F: stops for 148 and 244 of its 600)
+            // Stopped from the front, gone round, its driver from behind
             k.comes = 0.125;
             k.follows = true;
             k.stand = 8.0;
             k.needs = 120.0 + shots;
+            // Down, its window is open now for what it has left, and only its driver to kill, from
+            // behind, the way round to there taken: missed, it gets up and is stopped again from
+            // the front, a stop's frames later
+            if beh == crate::tactics::SCRAPPER_DOWNED {
+                let left = (crate::tactics::SCRAPPER_DOWN_FRAMES - t)
+                    .max(crate::tactics::SCRAPPER_DOWN_MORE);
+                let driver = s.raw.hp[0].max(0) as f32 / gun::shot_damage() * gun::shot_frames();
+                k.opens = 0.0;
+                k.lasts = left;
+                k.every = left + 120.0 + crate::tactics::SCRAPPER_DOWN_FRAMES;
+                k.needs = driver + SHOT_SETTLE + k.stand * crate::tactics::REAR_ROUND_ARC / SPEED;
+                k.ink = driver / gun::shot_frames() * gun::shot_ink();
+                k.waits = left;
+            }
         }
         KIND_MAWS => {
             // After the feet under the ground, up within 60 frames of them: a bomb
@@ -657,19 +879,10 @@ fn kill_of(s: &Foe) -> Option<Kill> {
             k.ink = BOMB_INK;
         }
         KIND_DRIZZLER => {
-            // A rain bomb a round of 610, turned back to it
-            k.comes = 0.15;
-            k.follows = true;
-            k.stand = 25.0;
-            k.every = 610.0;
-            k.lasts = 150.0;
-            k.needs = 70.0;
-            k.ink = 3.0 * gun::shot_ink();
-            k.opens = match beh {
-                7 => (210.0 - t).max(0.0) + 184.0 + 40.0 + 100.0,
-                6 => (100.0 - t).max(0.0),
-                _ => (184.0 - t).max(0.0) + 40.0 + 100.0,
-            };
+            // Its inside, bare all through each of its two shots a landing
+            k.stand = 7.0;
+            k.every = 386.0;
+            (k.opens, k.lasts) = crate::bosslaw::Drizzler::of_row(beh, t).opens();
         }
         KIND_FLIPPER => {
             // Its ring painted, then down for 155: a round. Once its throw is under way the ring's place is fixed, and its eggs come down there
@@ -681,8 +894,8 @@ fn kill_of(s: &Foe) -> Option<Kill> {
             if matches!(beh, 4..=7) && finite(s.raw.aim) {
                 k.place = s.raw.aim;
             }
-            // Its throws keep time, wherever the feet are, and each ring is put down where they are then (F: RL's teacher jobs on its seed, 22, each
-            // to the frame: 151 frames from setting off, which follows its strike at once, 422 from a fall it lives through, 59 from first showing)
+            // Its throws keep time, wherever the feet are, and each ring is put down where they are
+            // then
             k.ring_in = match beh {
                 0 | 8 => Some((FLIPPER_SETS_OFF - t).max(0.0)),
                 9 => Some((FLIPPER_GETS_UP - t).max(0.0)),
@@ -702,8 +915,8 @@ fn kill_of(s: &Foe) -> Option<Kill> {
             k.stand = 8.0;
             k.needs = 3.0 * gun::shot_frames() + SHOT_SETTLE;
             k.ink = 3.0 * gun::shot_ink();
-            // The egg it takes, which falls where it dies
-            k.eggs = 1.0;
+            // The eggs it took, which fall where it dies, and the one it is after while it has none
+            k.eggs = f32::from(s.carries.max(1));
         }
         _ => return None,
     }
@@ -772,9 +985,10 @@ struct Scene {
     time: f32,
     kills: Vec<Kill>,
     /// Route estimates from `me`, indexed by kill, empty without navigation.
-    approaches: Vec<Option<f32>>,
     eggs: Vec<[f32; 3]>,
     comers: Vec<[f32; 3]>,
+    /// Fish Sticks' axes on the ground, which are no part of the map: what lies on one's top is got by its climb
+    columns: Vec<[f32; 3]>,
     /// How much the first way costs on top, by where it goes
     me: [f32; 3],
     /// Frames a job lives at this level, for how much later counts for less
@@ -784,6 +998,31 @@ struct Scene {
 }
 
 impl Scene {
+    /// The Fish Stick whose top a place is on, if any
+    fn top_of(&self, q: [f32; 3]) -> Option<[f32; 3]> {
+        self.columns.iter().copied().find(|a| {
+            flat(*a, q) < crate::tactics::PILLAR_ON_TOP
+                && q[1] >= a[1] + crate::tactics::PILLAR_TOP - COLUMN_UNDER
+        })
+    }
+
+    /// What getting an egg at a place takes over the way there, for feet at another: up a Fish
+    /// Stick's top it is its climb, the paint's ink waited for at its foot, unless they are up
+    /// there already. A frames and the tank after; the plan had the way to under it, and three eggs
+    /// on a top were a walk away
+    fn climb_to(&self, from: [f32; 3], e: [f32; 3], ink: f32) -> (f32, f32) {
+        match self.top_of(e) {
+            Some(axis) if self.top_of(from) != Some(axis) => {
+                let wait = (crate::tactics::CLIMB_INK - ink).max(0.0) / INK_SWIM;
+                (
+                    wait + PILLAR_CLIMB,
+                    (ink + wait * INK_SWIM - PILLAR_CLIMB_INK).max(0.0),
+                )
+            }
+            _ => (0.0, ink),
+        }
+    }
+
     /// The crowd on the way from the feet to a place, in frames
     fn crowd_on(&self, to: [f32; 3]) -> f32 {
         let (a, along) = (self.me, flat(self.me, to));
@@ -794,7 +1033,7 @@ impl Scene {
                 let (dx, dz) = (c[0] - a[0], c[2] - a[2]);
                 let on = (dx * dir[0] + dz * dir[1]).clamp(0.0, along);
                 let (ax, az) = (dx - dir[0] * on, dz - dir[1] * on);
-                ax.hypot(az) < CROWD_NEAR
+                ax.hyp(az) < CROWD_NEAR
             })
             .count() as f32
             * CROWD_FRAMES
@@ -802,7 +1041,7 @@ impl Scene {
 
     /// An order with one task more. Replaying a proposed order must also reach
     /// targets that the ordinary beam drops by distance.
-    fn go_on<const ALL: bool>(&self, o: &Order, out: &mut Vec<Order>) {
+    fn go_on(&self, o: &Order, out: &mut Vec<Order>) {
         if o.holding {
             let mut n = o.clone();
             let off = flat(n.at, self.basket);
@@ -815,7 +1054,7 @@ impl Scene {
             };
             if throws && THROW_TAKES < by_foot {
                 n.ink -= THROW_INK;
-            } else if by_foot > 0.0 || self.approaches.is_empty() {
+            } else {
                 // An in-range deposit leaves the route origin unchanged, even
                 // when the basket's placement is above the player's feet.
                 let to = toward(n.at, self.basket);
@@ -830,15 +1069,13 @@ impl Scene {
             if n.t <= self.time {
                 n.holding = false;
                 n.banked += n.odds * (-n.t / self.life).exp();
-                n.ink = (n.ink + takes * INK_ABOUT).min(1.0);
+                n.ink = (n.ink + takes * INK_SWIM).min(1.0);
                 n.tasks.push(Task::Bank);
                 out.push(n);
             }
             // A proposed kill can precede the bank. The egg stays on the
             // player's back throughout it and prevents another pickup.
-            if !ALL {
-                return;
-            }
+            return;
         }
         // The nearest eggs, those there are and those a kill of this order has brought down
         let mut eggs: Vec<(f32, usize, [f32; 3], bool)> = self
@@ -855,13 +1092,7 @@ impl Scene {
             )
             .collect();
         eggs.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let egg_limit = if o.holding {
-            0
-        } else if ALL {
-            eggs.len()
-        } else {
-            EGGS_TRIED
-        };
+        let egg_limit = if o.holding { 0 } else { EGGS_TRIED };
         for (takes, i, e, down) in eggs.into_iter().take(egg_limit) {
             let mut n = o.clone();
             n.t += takes
@@ -870,7 +1101,10 @@ impl Scene {
                 } else {
                     0.0
                 };
-            n.ink = (n.ink + takes * INK_ABOUT).min(1.0);
+            n.ink = (n.ink + takes * INK_SWIM).min(1.0);
+            let (climb, ink) = self.climb_to(o.at, e, n.ink);
+            n.t += climb;
+            n.ink = ink;
             n.at = e;
             n.holding = true;
             if down {
@@ -894,7 +1128,7 @@ impl Scene {
             .map(|(i, k)| (way(o.at, k.place), i))
             .collect();
         kills.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let kill_limit = if ALL { kills.len() } else { KILLS_TRIED };
+        let kill_limit = KILLS_TRIED;
         for (_, i) in kills.into_iter().take(kill_limit) {
             let k = &self.kills[i];
             // What throws its ring where the feet are: killed where they are when it throws, or at the basket's edge if they are there by
@@ -926,17 +1160,7 @@ impl Scene {
             // Go to its place, or to it: it meets the feet part of the way if it comes
             let speed = SPEED / DETOUR;
             let (walk, to) = match k.at {
-                Some(q) => {
-                    let mut walk = flat(o.at, q) / speed;
-                    // Both beams must charge the same route from these feet,
-                    // including after a task that did not move the player.
-                    if o.at == self.me
-                        && let Some(&Some(t)) = self.approaches.get(i)
-                    {
-                        walk = walk.max(t);
-                    }
-                    (walk, q)
-                }
+                Some(q) => (flat(o.at, q) / speed, q),
                 None => (
                     (flat(o.at, k.place) - k.stand).max(0.0) / (speed + k.comes),
                     k.place,
@@ -947,7 +1171,8 @@ impl Scene {
             } else {
                 0.0
             };
-            let there = o.t + walk + crowd;
+            // Not before it is there to be met: what the feet do till then costs its kill nothing
+            let there = (o.t + walk + crowd).max(k.arrives);
             self.killing(o, k, i, there, Task::Kill(k.key), k.place, o.at, out, walk);
             // Or wait for it by the basket, for what comes
             if k.follows && flat(k.place, self.home) > k.stand {
@@ -957,8 +1182,13 @@ impl Scene {
                 } else {
                     0.0
                 };
-                let its = (flat(k.place, self.home) - k.stand).max(0.0) / k.comes;
-                let there = o.t + (walk + crowd).max(its);
+                let its = k.waits + (flat(k.place, self.home) - k.stand).max(0.0) / k.comes;
+                // What waits on a coming of its own, an Eel's driver, comes meanwhile, from now, whatever the order has first
+                let there = if k.arrives > 0.0 {
+                    (o.t + walk + crowd).max(its).max(k.arrives)
+                } else {
+                    o.t + (walk + crowd).max(its)
+                };
                 let to = toward(self.home, k.place);
                 let place = [
                     self.home[0] + to[0] * k.stand,
@@ -1011,15 +1241,14 @@ impl Scene {
         out: &mut Vec<Order>,
         walked: f32,
     ) {
-        let mut ink = (o.ink + walked * INK_ABOUT).min(1.0);
-        // A wait for what the tank lacks, sitting in the ink
-        let wait = ((k.ink - ink).max(0.0)) / INK_SITTING;
+        let mut ink = (o.ink + walked * INK_SWIM).min(1.0);
+        // What the tank lacks still, made up in our ink at the same rate whether the feet go on or sit
+        let wait = ((k.ink - ink).max(0.0)) / INK_SWIM;
         let done = done_at(k, there + wait);
         if done > self.time {
             return;
         }
-        ink = (ink + wait * INK_SITTING + (done - there - wait) * INK_ABOUT * 0.0 - k.ink)
-            .clamp(0.0, 1.0);
+        ink = (ink + wait * INK_SWIM - k.ink).clamp(0.0, 1.0);
         let mut n = o.clone();
         n.t = done;
         n.ink = ink;
@@ -1038,162 +1267,41 @@ impl Scene {
             ]
         };
         let eggs = k.eggs.round() as usize;
+        // A Fish Stick's come down on its top, up off the ground, which the next fetch climbs to
+        let down_at = if k.eggs_on_top {
+            [
+                down_at[0],
+                down_at[1] + crate::tactics::PILLAR_TOP + crate::tactics::EGG_OVER_TOP,
+                down_at[2],
+            ]
+        } else {
+            down_at
+        };
         n.down.extend(core::iter::repeat_n(down_at, eggs));
         if k.eggs < 1.0 {
             n.banked += k.eggs * n.odds;
         }
-        n.banked += k.threat * (self.time - done).max(0.0) * n.odds;
+        // What it costs while it lives, from when it would be at the feet anyway: met sooner, out
+        // where it is, it is had no sooner for that, its bites only beginning there
+        let sooner = (k.harmless.min(self.time) - there).max(0.0);
+        n.banked += k.threat * ((self.time - done).max(0.0) - sooner).max(0.0) * n.odds;
         n.tasks.push(task);
         out.push(n);
     }
 
-    /// Sketch opportunities before enumerating actions. A stand is an estimate
-    /// from the current feet. The ordinary scheduler checks it again at each leg.
-    fn agenda_orders(&self, start: &Order) -> [Vec<Order>; DEPTH] {
-        use crate::agenda::{Effect, Start, Window, propose};
-
-        let mut windows = Vec::new();
-        let mut tasks = Vec::new();
-        let mut add = |task, window| {
-            tasks.push(task);
-            windows.push(window);
-        };
-        for (subject, k) in self.kills.iter().enumerate() {
-            let stand = k.at.unwrap_or_else(|| {
-                let d = toward(k.place, start.at);
-                let off = flat(start.at, k.place).min(k.stand);
-                [k.place[0] + off * d[0], k.place[1], k.place[2] + off * d[1]]
-            });
-            // A fixed opening can close. A window triggered by arrival starts
-            // its clock at the stand, so the wind-up is part of the work.
-            let closes = if k.every > 0.0 && k.after_arrival == 0.0 {
-                self.time.min(k.opens + k.lasts)
-            } else {
-                self.time
-            };
-            let kill = |at, opens| Window {
-                subject,
-                at,
-                opens,
-                closes,
-                work: k.needs + k.after_arrival,
-                ink: k.ink,
-                // The kill removes a threat. Its future drops are neither
-                // pickups nor deposits in the proposal.
-                value: self.kill_odds * k.threat * self.time,
-                effect: Effect::Kill,
-            };
-            add(Task::Kill(k.key), kill(stand, k.ring_in.unwrap_or(k.opens)));
-            // A walking pursuer can approach while the player does other work.
-            // The separate flight and ring rules remain in the ordinary beam.
-            let distance = flat(k.place, self.home) - k.stand;
-            if k.follows
-                && k.flies.is_none()
-                && k.ring_in.is_none()
-                && k.comes > 0.0
-                && distance > 0.0
-            {
-                add(
-                    Task::Lure(k.key),
-                    kill(self.home, k.opens.max(distance / k.comes)),
-                );
-            }
-        }
-        for (i, &at) in self.eggs.iter().enumerate() {
-            add(
-                Task::Fetch(at),
-                Window {
-                    subject: self.kills.len() + i,
-                    at,
-                    opens: 0.0,
-                    closes: self.time,
-                    work: 0.0,
-                    ink: 0.0,
-                    value: 0.0,
-                    effect: Effect::Pickup,
-                },
-            );
-        }
-        add(
-            Task::Bank,
-            Window {
-                subject: self.kills.len() + self.eggs.len(),
-                at: self.basket,
-                opens: 0.0,
-                closes: self.time,
-                work: 0.0,
-                ink: 0.0,
-                value: 1.0,
-                effect: Effect::Deposit,
-            },
-        );
-        let initial = Start {
-            at: start.at,
-            ink: start.ink,
-            held: start.holding,
-            horizon: self.time,
-            moving_refill: INK_ABOUT,
-            waiting_refill: INK_SITTING,
-        };
-        let mut extra: [Vec<Order>; DEPTH] = core::array::from_fn(|_| Vec::new());
-        let mut choices = Vec::new();
-        let proposals = if self.approaches.is_empty() {
-            propose(initial, &windows, way)
-        } else {
-            let first: Vec<_> = tasks
-                .iter()
-                .zip(&windows)
-                .map(|(task, w)| match task {
-                    Task::Kill(_) => self.approaches[w.subject],
-                    _ => None,
-                })
-                .collect();
-            crate::agenda::propose_with_approaches(initial, &windows, way, &first)
-        };
-        for plan in proposals {
-            let mut order = start;
-            for (step, layer) in plan.steps.iter().zip(&mut extra) {
-                debug_assert!(step.start >= windows[step.window].opens);
-                choices.clear();
-                self.go_on::<true>(order, &mut choices);
-                let Some(next) = choices.drain(..).find(|n| {
-                    n.tasks.last() == Some(&tasks[step.window])
-                        && n.t <= windows[step.window].closes
-                }) else {
-                    break;
-                };
-                layer.push(next);
-                order = layer.last().unwrap();
-            }
-        }
-        extra
-    }
-
     /// The best order of tasks there is, and the best with each first task
     fn best(&self, start: Order) -> (Order, Vec<(Task, f32)>) {
-        self.best_with(start, crate::agenda::enabled())
-    }
-
-    fn best_with(&self, start: Order, agenda: bool) -> (Order, Vec<(Task, f32)>) {
-        let mut extra = agenda.then(|| self.agenda_orders(&start));
         let mut beam = vec![start.clone()];
         let mut best = start;
         let mut firsts: Vec<(Task, f32)> = Vec::new();
         let basket = self.basket;
-        for depth in 0..DEPTH {
+        for _ in 0..DEPTH {
             let mut next = Vec::with_capacity(BEAM * 8);
             for o in &beam {
-                self.go_on::<false>(o, &mut next);
+                self.go_on(o, &mut next);
             }
             // Score all prefixes by the same worth, including the value of
             // eggs actually dropped on a kill and any continuation to the bank.
-            if let Some(layers) = &mut extra {
-                for order in layers[depth].drain(..) {
-                    if !next.iter().any(|n| n.tasks == order.tasks) {
-                        next.push(order);
-                    }
-                }
-            }
             if next.is_empty() {
                 break;
             }
@@ -1236,6 +1344,64 @@ impl crate::brain::Brain {
     pub(crate) fn plan_schedule(&mut self, w: &World) {
         self.plan_tasks(w);
         self.plan_paint(w);
+        self.plan_ground(w);
+    }
+
+    /// The ground's frames to the plan's first task's place, made again when the place moves or the ground's ink has had time to
+    fn plan_ground(&mut self, w: &World) {
+        let Some(place) = self.plan_first(w).map(|p| p.place) else {
+            self.plan_ground = None;
+            return;
+        };
+        if self.plan_ground.as_ref().is_some_and(|(_, q, f)| {
+            flat(*q, place) < PLAN_GROUND_SAME && w.f < f + PLAN_GROUND_EVERY
+        }) {
+            return;
+        }
+        let f = w.f;
+        let paint = &self.paint;
+        let Some(nav) = self.nav.as_mut() else {
+            return;
+        };
+        let (ox, oz, cell, nx, nz) = (
+            nav.grid.ox,
+            nav.grid.oz,
+            nav.grid.cell,
+            nav.grid.nx,
+            nav.grid.nz,
+        );
+        let mut times = vec![f32::INFINITY; nx * nz];
+        let speed = |q: [f32; 3]| match paint.owner(q[0], q[2], f).0 {
+            crate::paint::Owner::Ours => crate::brain::SWIM,
+            crate::paint::Owner::Enemy => crate::brain::WADE_TAPPED,
+            crate::paint::Owner::Neither => crate::brain::WALK,
+        };
+        nav.spread(
+            place,
+            PLAN_GROUND_LOOK,
+            true,
+            &speed,
+            &|_, _| true,
+            &mut |q, t| {
+                let (ix, iz) = (((q[0] - ox) / cell) as usize, ((q[2] - oz) / cell) as usize);
+                if ix < nx && iz < nz {
+                    let i = iz * nx + ix;
+                    times[i] = times[i].min(t);
+                }
+            },
+        );
+        self.plan_ground = Some((alloc::sync::Arc::new(times), place, f));
+    }
+
+    /// Frames from a place to the plan's first task's, by [`Self::plan_ground`]: none where it was not reached
+    pub(crate) fn to_plan(&self, q: [f32; 3]) -> Option<f32> {
+        let (times, _, _) = self.plan_ground.as_ref()?;
+        let nav = self.nav.as_ref()?;
+        let (ix, iz) = nav.grid.cell_of(q[0], q[2])?;
+        times
+            .get(iz * nav.grid.nx + ix)
+            .copied()
+            .filter(|t| t.is_finite())
     }
 
     /// The next boss, in frames, as far as anything says: before GO, GO
@@ -1255,14 +1421,25 @@ impl crate::brain::Brain {
             .map_or(w.timer.max(0) as f32, |a| (*a - gone) as f32)
     }
 
-    /// A boss as this player has it to do, by the gun in hand and who is nearer. A Fish Stick no shot gets to from off it is climbed, which is what that used to take
-    /// (F: a median of 230 frames to its top and a shot or two a fish), and left when it cannot be climbed either: a brush stood 970 frames under one's rain (F: b165,
-    /// job 17). What a teammate is nearer counts for less: two guns on one boss is one player not on the next, and it is still there to go to when nothing else is
+    /// A boss as this player has it to do, by the gun in hand and who is nearer. A Fish Stick no
+    /// shot gets to from off it is climbed, and left when it
+    /// cannot be climbed either: a brush stood 970 frames under one's rain. What a teammate is
+    /// nearer counts for less: two guns on one boss is one player not on the next, and it is still
+    /// there to go to when nothing else is
     fn kill_from_here(&self, w: &World, s: &Foe) -> Option<Kill> {
         let mut k = kill_of(s)?;
         k.at = self.place_of(s);
-        // What it costs while it lives, by its kind and the tide, in the set order: the plan's kills go in that order of their own
+        self.kept_down(w, s, &mut k);
+        // The plan's kills go in that order of their own
         k.threat = live_cost(s.raw.kind, w.tide) / 60.0;
+        // An Eel is had as its driver comes by the place it is shot from, its stand or the feet where it has none, and no sooner: then its
+        // shots, the way round its body to its driver being that driver's coming
+        if s.raw.kind == KIND_EEL {
+            k.arrives = Self::eel_arrives(s, k.at.unwrap_or(w.pos()), k.stand);
+            k.harmless = harmless(s, w.pos());
+            k.needs =
+                s.hp_all().max(0) as f32 / gun::shot_damage() * gun::shot_frames() + SHOT_SETTLE;
+        }
         if s.raw.kind == KIND_PILLAR
             && !self
                 .fish_stand
@@ -1291,6 +1468,60 @@ impl crate::brain::Brain {
         Some(k)
     }
 
+    /// A boss's kill in plain numbers ([`KillFacts`]): as this player has it to do ([`Brain::kill_from_here`]), or as it stands where the
+    /// plan has no way to it, its window and eggs the same
+    ///
+    /// [`Brain::kill_from_here`]: crate::brain::Brain
+    pub(crate) fn kill_facts(&self, w: &World, s: &Foe) -> Option<KillFacts> {
+        let k = self.kill_from_here(w, s).or_else(|| kill_of(s))?;
+        Some(KillFacts {
+            place: k.place,
+            opens: k.opens,
+            lasts: k.lasts,
+            arrives: k.arrives,
+            eggs: k.eggs,
+        })
+    }
+
+    /// A downed Scrapper's window runs 240 frames from its last hit, and the feet there keep it
+    /// down with a tap as long as the kill takes (`tactics::scrapper_down_left`,
+    /// `SCRAPPER_TAP_AT`): got to before it runs out, the kill is done in it
+    fn kept_down(&self, w: &World, s: &Foe, k: &mut Kill) {
+        // A Snatcher off with eggs is cut as it passes the basket: shot from a stand by it in the frames it is in reach from there, once, its
+        // eggs (as many as it took) coming down by the basket
+        if let Some(cut) = w.basket.and_then(|b| snatcher_cut(s, b)) {
+            k.place = cut.at;
+            k.at = Some(cut.stand);
+            k.comes = 0.0;
+            k.stand = 1.0;
+            k.arrives = cut.from;
+            k.opens = cut.from;
+            k.lasts = (cut.to - cut.from).max(1.0);
+            k.every = 1.0e6;
+            k.eggs = f32::from(s.carries.max(1));
+        }
+        if s.raw.kind == KIND_SCRAPPER && s.raw.behaviour_state == crate::tactics::SCRAPPER_DOWNED {
+            let left = self.scrapper_down_left(w, s);
+            k.lasts = left + k.needs;
+            k.every = k.lasts + 120.0 + crate::tactics::SCRAPPER_DOWN_FRAMES;
+            k.waits = left;
+        }
+    }
+
+    /// Frames from now before an Eel's driver can be within so far of the place its kill is had
+    /// from, whatever the feet do: its head's way there and the driver's way behind the head, as
+    /// the crow flies, at the head's speed along its track, after its tail has stayed where it rose
+    /// while its body comes out ([`crate::danger::eel_tail_still`])
+    pub(crate) fn eel_arrives(s: &Foe, at: [f32; 3], within: f32) -> f32 {
+        let behind = if finite(s.raw.aim) {
+            flat(s.pos, s.raw.aim)
+        } else {
+            0.0
+        };
+        crate::danger::eel_tail_still(s)
+            + ((flat(s.pos, at) - within).max(0.0) + behind) / crate::danger::EEL_SPEED
+    }
+
     /// The place a boss is done from, where the place comes before the going: for a plan and a task to agree
     fn place_of(&self, s: &Foe) -> Option<[f32; 3]> {
         match s.raw.kind {
@@ -1310,6 +1541,11 @@ impl crate::brain::Brain {
                         .filter(|c| flat(c.axis, s.pos) < 1.0)
                         .map(|c| c.stand)
                 }),
+            KIND_EEL => self
+                .eel_climb
+                .as_ref()
+                .map(|c| c.top)
+                .or_else(|| self.eel_stand.map(|p| p.goal)),
             _ => None,
         }
     }
@@ -1361,7 +1597,7 @@ impl crate::brain::Brain {
     /// Whether to paint, and where: see [`PaintTask`]
     fn plan_paint(&mut self, w: &World) {
         let spare = self.time_to_spare(w);
-        if spare < PAINT_SPARE_LEAST || w.held > 0 {
+        if spare < PAINT_SPARE_LEAST || w.held > 0 || self.last_fill(w) {
             self.schedule.paint = None;
             return;
         }
@@ -1403,8 +1639,8 @@ impl crate::brain::Brain {
     ) -> Option<([f32; 3], f32)> {
         let basket = w.basket?;
         let (p, f) = (w.pos(), w.f);
-        // A Lid on its way home by itself stops 14 from the feet, wherever they are: paint keeps off its way (F: of 13 the bot's stopped a median of 20 from the basket with the feet at
-        // 13.9, the player's at 4)
+        // A Lid on its way home by itself stops 14 from the feet, wherever they are: paint keeps
+        // off its way
         let flying = self.schedule.tasks.iter().find_map(|t| match t {
             Task::Lure(key) => w
                 .foes
@@ -1497,15 +1733,24 @@ impl crate::brain::Brain {
             };
             return;
         }
-        let wait = EGG_WAIT;
-        let lying = w.eggs.iter().filter(|e| e.state == wait).count();
+        let lying = w
+            .eggs
+            .iter()
+            .filter(|e| crate::world::egg_to_get(e))
+            .count();
         // More eggs than the plan was made with: they were not in it, and what was first may be no match for them
         let new_eggs = lying > self.schedule.lying;
         let gone = new_eggs
             || self.schedule.tasks.first().is_some_and(|t| match t {
-                Task::Kill(key) | Task::Lure(key) => {
-                    !w.foes.iter().any(|s| s.alive() && s.key() == *key)
-                }
+                // Or down since the plan was made: it follows no more, and what was weighed against
+                // luring it home is not what is there now
+                Task::Kill(key) | Task::Lure(key) => !w.foes.iter().any(|s| {
+                    s.alive()
+                        && s.key() == *key
+                        && !(s.raw.kind == KIND_SCRAPPER
+                            && s.raw.behaviour_state == crate::tactics::SCRAPPER_DOWNED
+                            && w.f.saturating_sub(time_in(s) as u64) > self.schedule.made_f)
+                }),
                 Task::Fetch(e) => !w.eggs.iter().any(|q| flat(q.position, *e) < 1.0) || w.held > 0,
                 Task::Bank => w.held <= 0,
             });
@@ -1515,9 +1760,8 @@ impl crate::brain::Brain {
         }
         let Some(basket) = w.basket else { return };
         let p = w.pos();
-        let high = w.quota >= HIGH_QUOTA + w.wave;
-        let mut scene = Scene {
-            approaches: Vec::new(),
+        let high = high_hazard(w);
+        let scene = Scene {
             basket,
             home: if self.home[0].is_finite() {
                 self.home
@@ -1536,12 +1780,12 @@ impl crate::brain::Brain {
             eggs: w
                 .eggs
                 .iter()
-                .filter(|e| crate::geom::finite(e.position) && e.state == wait)
-                .map(|e| e.position)
+                .filter(|e| crate::geom::finite(e.position) && crate::world::egg_to_get(e))
+                .map(|e| self.egg_at(e))
                 .take(16)
                 .collect(),
-            // What is on the feet's level: a crowd under a Fish Stick's top is not on the way to an egg on it (seen, job 521:
-            // eggs 1.4 off on the top, ten under it, and 3 s of waiting for a Steelhead that was to be brought home)
+            // What is on the feet's level: a crowd under a Fish Stick's top is not on the way to an
+            // egg on it
             comers: w
                 .foes
                 .iter()
@@ -1552,6 +1796,7 @@ impl crate::brain::Brain {
                 })
                 .map(|s| s.pos)
                 .collect(),
+            columns: self.pillars.clone(),
             me: p,
             life: if high { LIFE_HIGH } else { LIFE_LOW },
             kill_odds: if high { KILL_ODDS_HIGH } else { KILL_ODDS_LOW },
@@ -1568,14 +1813,13 @@ impl crate::brain::Brain {
             down: Vec::new(),
             tasks: Vec::new(),
         };
-        if crate::agenda::enabled()
-            && let Some(nav) = self.nav.as_mut()
-        {
-            let stands: Vec<_> = scene.kills.iter().map(|k| k.at).collect();
-            scene.approaches =
-                nav.stand_times(p, w.f, &stands, scene.time.min(APPROACH_FRAMES), SPEED);
-        }
-        let (best, firsts) = scene.best(start);
+        let (best, firsts) = scene.best(start.clone());
+        let late = scene.best(Order {
+            t: DELAY_PROBE,
+            ..start
+        });
+        self.schedule.delay_price =
+            ((best.worth(basket) - late.0.worth(basket)) / DELAY_PROBE).max(0.0);
         // Stays with what it is at unless another is plainly better
         let worth = best.worth(basket);
         if !gone
@@ -1595,6 +1839,7 @@ impl crate::brain::Brain {
             lying,
             paint: self.schedule.paint,
             paint_left: core::mem::take(&mut self.schedule.paint_left),
+            delay_price: self.schedule.delay_price,
         };
     }
 
@@ -1652,16 +1897,15 @@ impl crate::brain::Brain {
                 p.layer = Layer::Prepare;
             }
         }
-        // Nothing of the task's own yet: toward it, for it is out of what its tactic looks at
-        // What puts its ring down where the feet are is not gone to
+        // Nothing of the task's own yet: toward it, for it is out of what its tactic looks at. What
+        // puts its ring down where the feet are is not gone to
         if !found
             && let Task::Kill(key) = task
             && let Some(s) = w.foes.iter().find(|s| s.key() == key)
             && kill_of(s).is_none_or(|k| k.ring_in.is_none())
         {
             let stand = kill_of(s).map_or(9.0, |k| k.stand);
-            // There already, it has nothing for the feet to do: what else there is has them (F: b214 and b215, this machine's jobs 76 and 82, an
-            // Eel not out yet under the feet, 4 below them, stood over with the gun silent for 687 and 1536 frames)
+            // There already, it has nothing for the feet to do: what else there is has them
             if self
                 .place_of(s)
                 .map_or(flat(s.pos, w.pos()) <= stand, |q| flat(q, w.pos()) <= 1.0)
@@ -1723,14 +1967,15 @@ impl crate::brain::Brain {
         match self.schedule.tasks.first()? {
             Task::Kill(key) | Task::Lure(key) => {
                 let s = w.foes.iter().find(|s| s.key() == *key)?;
-                let k = kill_of(s)?;
+                let mut k = kill_of(s)?;
+                self.kept_down(w, s, &mut k);
                 Some(PlanFirst {
                     place: if matches!(self.schedule.tasks.first(), Some(Task::Lure(_)))
                         && k.follows
                     {
                         self.lure_place(w, s)
                     } else {
-                        self.place_of(s).unwrap_or(k.place)
+                        self.place_of(s).or(k.at).unwrap_or(k.place)
                     },
                     near: if k.ring_in.is_some()
                         && matches!(self.schedule.tasks.first(), Some(Task::Lure(_)))
@@ -1740,6 +1985,7 @@ impl crate::brain::Brain {
                         k.stand
                     },
                     worth: k.eggs * KILL_EGG_SHARE,
+                    delay_price: self.schedule.delay_price,
                     not_before: match (self.schedule.tasks.first(), k.flies, w.basket) {
                         (Some(Task::Lure(_)), Some(leaves), Some(b)) => {
                             leaves + (flat(k.place, b) - LID_ENDS_OFF).max(0.0) / k.comes
@@ -1747,15 +1993,41 @@ impl crate::brain::Brain {
                         _ => 0.0,
                     },
                     kill: Some(k),
+                    top: None,
+                    climb: 0.0,
+                    climb_ink: None,
                 })
             }
-            Task::Fetch(place) => Some(PlanFirst {
-                place: *place,
-                near: FETCHED_FROM,
-                worth: KILL_EGG_SHARE,
-                not_before: 0.0,
-                kill: None,
-            }),
+            Task::Fetch(place) => {
+                // Up on a Fish Stick's top: its climb, and the paint's ink by when the feet are at its foot, but for feet up there
+                let p = w.pos();
+                let top = self.pillars.iter().copied().find(|a| {
+                    flat(*a, *place) < crate::tactics::PILLAR_ON_TOP
+                        && place[1] >= a[1] + crate::tactics::PILLAR_TOP - COLUMN_UNDER
+                });
+                let up_there = top.is_some_and(|a| self.column_under(w) == Some(a));
+                let foot = top.map(|a| {
+                    self.column_plan
+                        .filter(|c| flat(c.axis, a) < 1.0)
+                        .map_or(a, |c| c.stand)
+                });
+                Some(PlanFirst {
+                    place: *place,
+                    near: FETCHED_FROM,
+                    worth: KILL_EGG_SHARE,
+                    delay_price: self.schedule.delay_price,
+                    not_before: 0.0,
+                    kill: None,
+                    top,
+                    climb: if up_there { 0.0 } else { PILLAR_CLIMB },
+                    climb_ink: foot.filter(|_| !up_there).map(|q| {
+                        (
+                            crate::tactics::CLIMB_INK,
+                            flat(p, q) * DETOUR / crate::brain::SWIM,
+                        )
+                    }),
+                })
+            }
             Task::Bank => None,
         }
     }
@@ -1774,14 +2046,22 @@ impl crate::brain::Brain {
             "home with it after the feet",
         );
         let at = self.lure_place(w, s);
-        i.feet = Feet::To(at, if at == self.home { HOME_OFF - 2.0 } else { 1.5 });
-        // Facing it, backing away, as one who sees only the picture does: what the feet answer to is in view (never waiting with a Steelhead behind)
+        i.feet = Feet::To(
+            at,
+            if at == self.home {
+                crate::brain::HOME_ARRIVE
+            } else {
+                1.5
+            },
+        );
+        // Facing it, backing away, as one who sees only the picture does: what the feet answer to
+        // is in view
         i.look = Some([s.pos[0], s.pos[1] + IN_VIEW_UP, s.pos[2]]);
         all.push(i);
     }
 
-    /// What the plan has next, for a camera with nothing else to look at: it is what the feet are answering to, and one with only the picture to go by would have it in view (F:
-    /// the player's within 45 degrees 82% of a Steelhead's time, 59 to 71% of a Flyfish's, the bot's 50% and 30%, behind it 35% and 47%)
+    /// What the plan has next, for a camera with nothing else to look at: it is what the feet are
+    /// answering to, and one with only the picture to go by would have it in view
     pub(crate) fn plan_in_view(&self, w: &World) -> Option<[f32; 3]> {
         let key = match self.schedule.tasks.first()? {
             Task::Kill(key) | Task::Lure(key) => *key,
@@ -1797,7 +2077,7 @@ impl crate::brain::Brain {
 
     /// Where what is brought home is waited for. For what goes by itself, a place clear of its way: the nearest round the basket that is
     /// further than feet stop it from any of its way there
-    fn lure_place(&self, w: &World, s: &Foe) -> [f32; 3] {
+    pub(crate) fn lure_place(&self, w: &World, s: &Foe) -> [f32; 3] {
         if kill_of(s).is_some_and(|k| k.ring_in.is_some()) {
             return self.ring_lure_place(w).unwrap_or(self.home);
         }
@@ -1807,8 +2087,8 @@ impl crate::brain::Brain {
         };
         let p = w.pos();
         let mut best: Option<([f32; 3], f32)> = None;
-        // What walks after the feet comes as far as it can with the feet further off than it turns to throw from: past the basket from it
-        // that takes it to the basket (S: throws from 25 once it has been in that range, F: from 22.6 and nearer; a lure that stands too near sets off the throw)
+        // What walks after the feet comes as far as it can with the feet further off than it turns
+        // to throw from: past the basket from it that takes it to the basket
         let off = if flying { LURE_OFF } else { LURE_OFF_WALKING };
         for k in 0..LURE_WAYS {
             let a = k as f32 * core::f32::consts::TAU / LURE_WAYS as f32;
@@ -1955,7 +2235,7 @@ fn kind_name(kind: u8) -> &'static str {
 pub(crate) const PLAN_VALUE: f32 = 10.0;
 
 /// The proposals of a kind of boss
-fn names_of(kind: u8) -> &'static [Name] {
+pub(crate) fn names_of(kind: u8) -> &'static [Name] {
     match kind {
         KIND_STEELHEAD => &["steelhead", "steelhead_bomb"],
         KIND_FLYFISH => &["flyfish", "flyfish_wait"],
@@ -1975,7 +2255,7 @@ fn names_of(kind: u8) -> &'static [Name] {
         KIND_MAWS => &["maws_bomb", "maws_shot", "bomb"],
         KIND_DRIZZLER => &["drizzler_away", "rain_bomb"],
         KIND_FLIPPER => &["flipper_down", "paint_ring", "ring_done", "hunt"],
-        KIND_EEL => &["eel", "eel_lead"],
+        KIND_EEL => &["eel", "eel_lead", "eel_climb"],
         KIND_SNATCHER => &["snatcher"],
         _ => &[],
     }
@@ -2000,6 +2280,10 @@ mod tests {
             follows: false,
             flies: None,
             ring_in: None,
+            waits: 0.0,
+            arrives: 0.0,
+            harmless: 0.0,
+            eggs_on_top: false,
             ink: 0.14,
             eggs: EGGS,
             threat: 0.0,
@@ -2023,7 +2307,6 @@ mod tests {
 
     fn scene(me: [f32; 3], kills: Vec<Kill>, eggs: Vec<[f32; 3]>) -> Scene {
         Scene {
-            approaches: Vec::new(),
             basket: [0.0, 15.5, 0.0],
             home: [5.0, 15.5, 0.0],
             ring_lure: [3.5, 15.5, 0.0],
@@ -2031,6 +2314,7 @@ mod tests {
             kills,
             eggs,
             comers: Vec::new(),
+            columns: Vec::new(),
             me,
             life: LIFE_LOW,
             kill_odds: KILL_ODDS_LOW,
@@ -2039,7 +2323,7 @@ mod tests {
 
     #[test]
     fn boss_opportunities_are_the_ones_the_seed_gives() {
-        // Job 447's seed, at the lowest level: the anchors alone
+        // At the lowest level: the anchors alone
         let seed = [0x2edc_b93a, 0x2a92_4177, 0xe4da_62d2, 0xf742_b1ef];
         assert_eq!(boss_schedule(seed, 3, 3), vec![0, 2160, 4320]);
         // With extras: one in each stretch, and the same each time
@@ -2057,6 +2341,7 @@ mod tests {
         let spawns = Spawns {
             seed: Some(seed),
             waves: vec![(6, 11), (6, 13)],
+            ..Spawns::default()
         };
         assert_eq!(spawns.frames(1), vec![0, 864, 1728, 2592, 3456, 4320]);
         assert!(spawns.frames(2).is_empty());
@@ -2149,87 +2434,6 @@ mod tests {
     }
 
     #[test]
-    fn a_short_window_outside_the_nearest_kills_can_win_but_still_needs_a_clear_way() {
-        let me = [0.0, 15.5, 0.0];
-        let nearby = (0..KILLS_TRIED).map(|i| Kill {
-            key: (i as u16, 1),
-            eggs: 1.0,
-            ..lid_kill([-(i as f32 + 1.0), 15.5, 0.0])
-        });
-        let urgent = Kill {
-            key: (100, 1),
-            at: Some([12.0, 15.5, 0.0]),
-            opens: 100.0,
-            lasts: 50.0,
-            needs: 20.0,
-            after_arrival: 0.0,
-            ..lid_kill([16.0, 15.5, 0.0])
-        };
-        let task = Task::Kill(urgent.key);
-        let mut s = scene(me, nearby.chain([urgent]).collect(), vec![]);
-        s.time = 190.0;
-        let (_, original) = s.best_with(start(me), false);
-        assert!(!original.iter().any(|(first, _)| *first == task));
-        let (chosen, firsts) = s.best_with(start(me), true);
-        assert_eq!(chosen.tasks.first(), Some(&task));
-        assert!(firsts.iter().any(|(first, _)| *first == task));
-
-        s.approaches = vec![None; s.kills.len()];
-        s.approaches[KILLS_TRIED] = Some(160.0);
-        let (_, late) = s.best_with(start(me), true);
-        assert!(!late.iter().any(|(first, _)| *first == task));
-        s.approaches.clear();
-
-        // The stand looks reachable in the proposal. The crowd on the
-        // actual first leg makes the next opening too late for this wave.
-        s.comers.push([8.0, 15.5, 0.0]);
-        let (_, blocked) = s.best_with(start(me), true);
-        assert!(!blocked.iter().any(|(first, _)| *first == task));
-    }
-
-    #[test]
-    fn a_shared_first_task_cannot_bypass_the_approach_in_the_ordinary_beam() {
-        let me = [0.0, 15.5, 0.0];
-        let target = Kill {
-            at: Some(me),
-            needs: 20.0,
-            every: 0.0,
-            after_arrival: 0.0,
-            ..lid_kill([2.0, 15.5, 0.0])
-        };
-        let mut s = scene(me, vec![target], vec![]);
-        s.time = 100.0;
-        assert!(!s.best_with(start(me), false).1.is_empty());
-        s.approaches = vec![Some(90.0)];
-        assert!(s.best_with(start(me), true).1.is_empty());
-    }
-
-    #[test]
-    fn banking_without_moving_preserves_the_route_from_the_feet() {
-        let me = [1.0, 14.5, 0.0];
-        let target = Kill {
-            at: Some([2.0, 17.0, 0.0]),
-            every: 0.0,
-            after_arrival: 0.0,
-            needs: 20.0,
-            ..lid_kill([3.0, 17.0, 0.0])
-        };
-        let task = Task::Kill(target.key);
-        let mut s = scene(me, vec![target], vec![]);
-        let mut holding = start(me);
-        holding.holding = true;
-        s.time = 100.0;
-        assert!(s.best_with(holding.clone(), false).0.tasks.contains(&task));
-
-        s.approaches = vec![Some(90.0)];
-        assert_eq!(s.best_with(holding.clone(), true).0.tasks, [Task::Bank]);
-        s.time = 110.0;
-        let best = s.best_with(holding, true).0;
-        assert_eq!(best.tasks, [Task::Bank, task]);
-        assert_eq!(best.t, 110.0);
-    }
-
-    #[test]
     fn an_egg_on_the_back_goes_home_first() {
         let s = scene([20.0, 15.5, 0.0], vec![lid_kill([25.0, 15.5, 0.0])], vec![]);
         let mut o = start(s.me);
@@ -2316,6 +2520,45 @@ mod tests {
     }
 
     #[test]
+    fn a_tank_short_of_a_bombs_ink_fills_on_the_way_and_waits_no_longer_than_the_swim_refills() {
+        let bomb = Kill {
+            ink: BOMB_INK,
+            every: 0.0,
+            after_arrival: 0.0,
+            // Its throw's frames
+            needs: 45.0,
+            ..lid_kill([30.0, 15.5, 0.0])
+        };
+        let s = scene([0.0, 15.5, 0.0], vec![bomb], vec![]);
+        let done = |ink: f32| {
+            let mut out = Vec::new();
+            s.go_on(&Order { ink, ..start(s.me) }, &mut out);
+            out.iter()
+                .find(|o| o.tasks == [Task::Kill((1, 1))])
+                .map(|o| o.t)
+                .expect("the kill")
+        };
+        assert!(
+            (done(0.1) - done(1.0)).abs() < 0.5,
+            "{} {}",
+            done(0.1),
+            done(1.0)
+        );
+        // At its place with nothing in the tank: what it lacks at the swim's rate, the feet going on or sitting alike
+        let s = scene([26.0, 15.5, 0.0], vec![bomb], vec![]);
+        let done = |ink: f32| {
+            let mut out = Vec::new();
+            s.go_on(&Order { ink, ..start(s.me) }, &mut out);
+            out.iter()
+                .find(|o| o.tasks == [Task::Kill((1, 1))])
+                .map(|o| o.t)
+                .expect("the kill")
+        };
+        let waited = done(0.0) - done(1.0);
+        assert!((waited - BOMB_INK * 180.0).abs() < 1.0, "{waited}");
+    }
+
+    #[test]
     fn what_comes_after_the_feet_from_far_is_brought_home_and_what_waits_is_not() {
         let comes = Kill {
             comes: 0.15,
@@ -2339,6 +2582,217 @@ mod tests {
         let s = scene([8.0, 15.5, 0.0], vec![waits], vec![]);
         let (best, _) = s.best(start(s.me));
         assert!(matches!(best.tasks[0], Task::Kill(_)), "{:?}", best.tasks);
+    }
+
+    /// A Snatcher off with two eggs past the basket is a kill by the basket worth both of them,
+    /// from the cut's stand once it is in reach of it, and no sooner
+    #[test]
+    fn a_snatcher_off_with_two_eggs_is_a_kill_by_the_basket_worth_both() {
+        if !crate::world::testing::tables_here() {
+            return;
+        }
+        use crate::world::testing::*;
+        let mut grid = crate::terrain::Grid::flat(240, 240, 15.5);
+        grid.ox = -120.0;
+        grid.oz = -120.0;
+        let b = crate::brain::Brain::new(Some(crate::nav::Nav::new(grid, 15.0)));
+        let mut tracker = crate::world::Tracker::default();
+        let mut w = None;
+        for f in 10..=30u64 {
+            let mut s = salmonid(
+                KIND_SNATCHER,
+                [-31.0, 24.5, -20.0 + 0.09 * (f - 10) as f32],
+                1000,
+            );
+            s.behaviour_state = SNATCHER_FLIES_OFF;
+            w = tracker.see(&row(f, player([-20.0, 15.5, -5.0]), vec![s]));
+        }
+        let mut w = w.unwrap();
+        w.foes[0].carries = 2;
+        let basket = w.basket.unwrap();
+        let k = b.kill_from_here(&w, &w.foes[0]).expect("its kill");
+        assert!(flat(k.place, basket) < 6.0, "{:?}", k.place);
+        assert!(k.at.is_some_and(|q| flat(q, basket) < 3.0), "{:?}", k.at);
+        assert_eq!(k.eggs, 2.0);
+        assert!(
+            k.arrives > 100.0 && k.comes == 0.0,
+            "{} {}",
+            k.arrives,
+            k.comes
+        );
+    }
+
+    /// The Flyfish just killed, its three eggs 17 off, a new Eel's head 24 off
+    /// running on along its track and its driver 23 behind it
+    #[test]
+    fn eggs_lying_come_before_an_eel_whose_driver_is_far_behind_its_head() {
+        if !crate::world::testing::tables_here() {
+            return;
+        }
+        use crate::world::testing::*;
+        let mut grid = crate::terrain::Grid::flat(240, 240, 15.5);
+        grid.ox = -120.0;
+        grid.oz = -120.0;
+        let mut b = crate::brain::Brain::new(Some(crate::nav::Nav::new(grid, 15.0)));
+        let me = player([-14.0, 15.5, -3.5]);
+        let mut eel = salmonid(KIND_EEL, [-37.3, 15.5, -12.2], 5000);
+        // Grown: its tail follows its head (`danger::EEL_TAIL_STILL`)
+        eel.state_time = 600.0;
+        eel.aim = [-59.8, 17.0, -9.8];
+        eel.forward = [1.0, 0.0, 0.0];
+        eel.record = 125;
+        let wait = gameplay_data::state::EGG_WAIT;
+        let eggs = [[2.6, 15.5, -10.1], [3.2, 15.5, -9.0], [2.6, 15.5, -11.5]]
+            .iter()
+            .enumerate()
+            .map(|(k, q)| {
+                let mut e = salmonid(0, *q, 0);
+                e.record = 60 + k as u16;
+                e.state = wait;
+                e
+            })
+            .collect();
+        let mut r = row(90584, me, vec![eel]);
+        r.wave = 1;
+        r.timer_frames = 1279;
+        r.eggs = Some(eggs);
+        let w = crate::world::Tracker::default().see(&r).unwrap();
+        b.plan_tasks(&w);
+        assert!(
+            matches!(b.schedule.tasks.first(), Some(Task::Fetch(_))),
+            "{:?}",
+            b.schedule.tasks
+        );
+        // With its driver come by the feet, its kill is what comes first
+        let mut close = eel;
+        close.position = [-17.0, 15.5, -6.0];
+        close.aim = [-20.0, 17.0, -9.0];
+        let mut r = r.clone();
+        r.salmonids = Some(vec![close]);
+        let w = crate::world::Tracker::default().see(&r).unwrap();
+        let mut b = crate::brain::Brain::new(None);
+        b.plan_tasks(&w);
+        assert!(
+            matches!(
+                b.schedule.tasks.first(),
+                Some(Task::Kill(_) | Task::Lure(_))
+            ),
+            "{:?}",
+            b.schedule.tasks
+        );
+    }
+
+    /// The Flyfish just killed, two of its eggs 8 off the feet and 37 off the
+    /// basket, a new Eel's head 55 off the feet on the stage's far side and its kill had from a
+    /// step's top 33 off them, which its driver comes by in 278 frames
+    #[test]
+    fn an_eel_coming_from_far_off_is_killed_when_it_gets_home_and_the_eggs_lying_are_banked_meanwhile()
+     {
+        let me = [30.0, 15.5, -3.0];
+        let head = [-29.0, 15.5, -10.0];
+        let eel = |head: [f32; 3], arrives: f32| Kill {
+            key: (125, 1),
+            place: head,
+            comes: 0.05,
+            stand: 10.0,
+            opens: 0.0,
+            every: 0.0,
+            lasts: 0.0,
+            needs: 93.0,
+            after_arrival: 0.0,
+            at: Some([-2.0, 15.5, -18.0]),
+            follows: true,
+            flies: None,
+            ring_in: None,
+            waits: 0.0,
+            arrives,
+            harmless: (flat(head, me) - crate::danger::EEL_HEAD_RADIUS) / crate::danger::EEL_SPEED,
+            eggs_on_top: false,
+            ink: 0.5,
+            eggs: EGGS,
+            threat: live_cost(KIND_EEL, 2) / 60.0,
+        };
+        let eggs = vec![[37.0, 15.5, -8.0], [37.0, 15.5, -5.0]];
+        let mut far = scene(me, vec![eel(head, 278.0)], eggs.clone());
+        far.time = 1532.0;
+        let (best, firsts) = far.best(start(me));
+        assert!(
+            matches!(best.tasks.first(), Some(Task::Fetch(_))),
+            "{:?} {firsts:?}",
+            best.tasks
+        );
+        // Come to the feet, it is killed first
+        let near = [18.0, 15.5, -3.0];
+        let mut close = scene(me, vec![eel(near, 60.0)], eggs);
+        close.time = 1532.0;
+        let (best, firsts) = close.best(start(me));
+        assert!(
+            matches!(best.tasks.first(), Some(Task::Kill(_) | Task::Lure(_))),
+            "{:?} {firsts:?}",
+            best.tasks
+        );
+    }
+
+    /// An egg on a Fish Stick's top is had by its climb, the paint's ink waited for at its foot,
+    /// and the next on the same top with no climb again: the plan had the way to under it
+    #[test]
+    fn an_egg_on_a_fish_sticks_top_is_had_by_its_climb_and_the_ink_its_paint_takes() {
+        let axis = [20.0, 15.5, 0.0];
+        let top = 15.5 + crate::tactics::PILLAR_TOP + crate::tactics::EGG_OVER_TOP;
+        let (first, second) = ([20.5, top, 0.0], [19.5, top, 0.5]);
+        let mut s = scene([15.0, 15.5, 0.0], vec![], vec![first, second]);
+        s.columns = vec![axis];
+        let mut out = Vec::new();
+        s.go_on(
+            &Order {
+                ink: 0.0,
+                ..start(s.me)
+            },
+            &mut out,
+        );
+        let o = out
+            .iter()
+            .find(|o| o.tasks == [Task::Fetch(first)])
+            .expect("the fetch");
+        let walk = way(s.me, first);
+        let wait = (crate::tactics::CLIMB_INK - walk * INK_SWIM) / INK_SWIM;
+        assert!(wait > 5.0, "{wait}");
+        assert!(
+            (o.t - (walk + wait + PILLAR_CLIMB)).abs() < 1.0,
+            "{} against {}",
+            o.t,
+            walk + wait + PILLAR_CLIMB
+        );
+        // From its top, after a throw, the other one up there is a step away
+        let mut from_top = o.clone();
+        from_top.holding = false;
+        let mut out = Vec::new();
+        s.go_on(&from_top, &mut out);
+        let next = out
+            .iter()
+            .find(|n| n.tasks.last() == Some(&Task::Fetch(second)))
+            .expect("the next fetch");
+        assert!(next.t - from_top.t < 20.0, "{}", next.t - from_top.t);
+        // A Fish Stick's own kill brings its eggs down on its top
+        let pillar = Kill {
+            eggs_on_top: true,
+            every: 0.0,
+            after_arrival: 0.0,
+            ..lid_kill(axis)
+        };
+        let mut s = scene([15.0, 15.5, 0.0], vec![pillar], vec![]);
+        s.columns = vec![axis];
+        let mut out = Vec::new();
+        s.go_on(&start(s.me), &mut out);
+        let killed = out
+            .iter()
+            .find(|o| matches!(o.tasks.as_slice(), [Task::Kill(_)]))
+            .expect("the kill");
+        assert!(
+            killed.down.iter().all(|q| s.top_of(*q) == Some(axis)),
+            "{:?}",
+            killed.down
+        );
     }
 
     #[test]
