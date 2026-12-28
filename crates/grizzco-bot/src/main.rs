@@ -14,6 +14,7 @@ use anyhow::{Context, Result, bail};
 use gameplay_data::state::read_rows;
 use grizzco_bot::brain::Brain;
 use grizzco_bot::job::{self, Setup};
+use grizzco_bot::schedule::Spawns;
 use grizzco_bot::serve;
 use grizzco_bot::world::{Tracker, is_down};
 use std::collections::HashMap;
@@ -188,21 +189,34 @@ fn main() -> Result<()> {
             serve::run(&grid, &sources)?
         }
         Some("check") => check(plain.get(1).context("check <file>")?, &grid)?,
-        Some("pursuit" | "threat") => ways_table(
+        Some("gym-cut") => grizzco_bot::judge::gym::cut(
+            plain.get(1).context("gym-cut <file> <folder>")?,
+            Path::new(plain.get(2).context("gym-cut <file> <folder>")?),
+        )?,
+        Some("gym") => grizzco_bot::judge::gym::run(
+            plain
+                .get(1)
+                .context("gym <file> stop=<frames> [NAME=VALUE ...]")?,
+            &plain[2..],
+            Path::new(&grid),
+            |p| kept_spawns(p, named.get("spawn-table")),
+        )?,
+        Some("pursuit" | "threat" | "rooms") => ways_table(
             plain[0].as_str(),
-            Path::new(plain.get(1).context("pursuit|threat <out> [tide]")?),
+            Path::new(plain.get(1).context("pursuit|threat|rooms <out> [tide]")?),
             plain.get(2).map_or(Ok(2), |x| x.parse())?,
             Path::new(&grid),
         )?,
         _ => {
-            bail!("usage: grizzco-bot play|replay|serve|check|pursuit|threat ...")
+            bail!("usage: grizzco-bot play|replay|serve|check|gym|gym-cut|pursuit|threat|rooms ...")
         }
     }
     Ok(())
 }
 
 /// Work out a table of ways between the places of a stage once and keep it in a file: how long the feet can
-/// keep away from a Steel Eel's head (`pursuit`), or how far lessers and an Eel's head have to go (`threat`)
+/// keep away from a Steel Eel's head (`pursuit`), how far lessers and an Eel's head have to go (`threat`), or
+/// both walkers' and the feet's ways between places (`rooms`)
 fn ways_table(what: &str, out: &Path, tide: u8, grid: &Path) -> Result<()> {
     let mut nav =
         job::navigator(Some(grid), job::water_line(tide))?.context("no map of the stage")?;
@@ -212,16 +226,33 @@ fn ways_table(what: &str, out: &Path, tide: u8, grid: &Path) -> Result<()> {
             table.write(out)?;
             table.places()
         }
-        _ => {
+        "threat" => {
             let mesh = grizzco_bot::navtable::loaded_any_stage()
                 .context("no mesh of the stage, --navtable")?;
             let table = grizzco_bot::threat::Ways::make(&mut nav, mesh, tide);
             table.write(out)?;
             table.places()
         }
+        _ => {
+            let table = grizzco_bot::room::Rooms::make(&mut nav);
+            table.write(out)?;
+            table.places()
+        }
     };
     println!("{places} places");
     Ok(())
+}
+
+/// When a kept job's bosses were due: its seed from the `job.json` beside its rows, each wave's
+/// numbers from the local table (`--spawn-table`), as the job had them; with neither, nothing is
+/// known
+fn kept_spawns(state: &Path, table: Option<&String>) -> Spawns {
+    let seed = state
+        .parent()
+        .and_then(|folder| std::fs::read_to_string(folder.join("job.json")).ok())
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|job| job["seed"].as_str().map(str::to_string));
+    job::read_spawns(table.map(Path::new), seed.as_deref())
 }
 
 /// Saved situations: each line of a file is `<state.bin> <frame> <what wins the feet> [what wins the gun]`.

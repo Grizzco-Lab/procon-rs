@@ -527,6 +527,10 @@ pub(crate) fn program(
     ask: Ask,
 ) -> Option<Program> {
     steady(ask.size.quick);
+    if let Some(net) = crate::judge::gym::live() {
+        let judge = Judge::new(brain, w, fc, all, goals, horizon(w).max(net.horizon()));
+        return Some(net.look(brain, &judge, w, rest, ask));
+    }
     let judge = Judge::new(brain, w, fc, all, goals, horizon(w));
     let mut root = judge.begin();
     let (mut parts, mut after) = carried_out(&judge, &mut root, rest, ask.late);

@@ -9,7 +9,7 @@
 //!   lessers to come out, as the game's spawner lets them.
 //! - [`tactics`]: what each thing asks for, as pure [`brain::Proposal`]s, the same whatever else is on.
 //! - [`brain`]: the arbitration, by layers, of the feet, the gun and the hands apart; the winners' effects.
-//! - [`decide`]: the program ahead: a tree of moves, each weighed by a run of it; [`judge`]: such
+//! - [`decide`]: the program ahead: a tree of moves, or a net's ([`judge::gym`]), each weighed by a run of it; [`judge`]: such
 //!   a run, over [`rollout`]'s models of the player, the Salmonids and the ink; [`executor`] and [`hands`]: the program played.
 //! - [`gun`]: where a shot and a bomb go, measured, and whether a target's HP fell;
 //!   [`control`]: the camera law and the stick, into a [`control::Action`] line.
@@ -20,8 +20,6 @@
 //!   [`serve`]: the same decisions for a program with a loop of its own.
 
 #![recursion_limit = "256"]
-// The gym, which comes next, is what uses the rest
-#![allow(dead_code)]
 
 extern crate alloc;
 
@@ -54,6 +52,7 @@ mod rescue;
 mod rhythm;
 mod ring;
 mod rollout;
+pub mod room;
 pub mod schedule;
 mod sequences;
 pub mod serve;

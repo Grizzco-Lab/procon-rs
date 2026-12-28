@@ -4,6 +4,8 @@
 //! A run is alive when no hit of any kind comes to all the HP and at its end the feet have a way
 //! on.
 
+pub mod gym;
+
 use crate::brain::{Brain, Proposal};
 use crate::danger::Forecast;
 use crate::goals::{Goal, Key};
