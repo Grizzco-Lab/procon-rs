@@ -48,6 +48,14 @@ use std::time::Instant;
 /// A wired Pro Controller reports every 8 ms
 const REPORT_EVERY: Duration = Duration::from_millis(8);
 
+/// How many times in a report's time the virtual controller takes what is
+/// played. At once a report, a line waited up to 8 ms for its turn, and which
+/// of the game's frames it reached, the second after it or the third, went by
+/// chance: a client that counts on the one swings past its aim at the other.
+/// An emulator also turns its pad by each motion reading for all the time
+/// since the last one, so a line of a 60th of a second counted 16 ms or 24
+const READINGS: u32 = 8;
+
 /// Raw z of the accelerometer of a controller lying still: 1 g
 const ACCEL_REST: i16 = 4096;
 
@@ -126,8 +134,11 @@ fn main() -> anyhow::Result<()> {
         None
     };
 
+    // A person's stream has its own pace
+    let readings = if person_from.is_none() { READINGS } else { 1 };
     let mut next = Instant::now();
-    for tick in 0u64.. {
+    for reading in 0u64.. {
+        let tick = reading / u64::from(readings);
         let read = Instant::now();
         let mut report = rest_report(tick, gyro_rest.rest());
         if let Some(stream) = &person_from
@@ -153,9 +164,12 @@ fn main() -> anyhow::Result<()> {
         // The time to hand the report to the virtual devices, as the Pi's
         // counts until the Switch takes it; never 0, which means no reading
         frame.forward_us = read.elapsed().as_micros().clamp(1, u128::from(u16::MAX)) as u16;
-        streamer.dump(&frame)?;
+        // Frames keep the report's pace
+        if reading.is_multiple_of(u64::from(readings)) {
+            streamer.dump(&frame)?;
+        }
 
-        next += REPORT_EVERY;
+        next += REPORT_EVERY / readings;
         let now = Instant::now();
         if next <= now {
             next = now;
