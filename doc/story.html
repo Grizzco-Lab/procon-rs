@@ -504,6 +504,9 @@
       .note.measured {
         --tag: var(--muted);
       }
+      .prose .note {
+        margin: 1.1em 0;
+      }
       @media (min-width: 1180px) {
         .prose .note {
           float: right;
@@ -739,6 +742,12 @@
       .chart .t-label {
         font: 600 13.5px var(--body);
         fill: var(--ink-2);
+      }
+      .chart .t-label.over {
+        paint-order: stroke;
+        stroke: var(--bg);
+        stroke-width: 6px;
+        stroke-linejoin: round;
       }
       .chart .t-value {
         font: 600 12.5px var(--mono);
@@ -14226,9 +14235,9 @@ LEAD_FRAMES = lead_frames()
             <span class="ch-no">26</span>
             <span>2026-12-27 → 12-29</span>
             <span
-              ><span data-lang="en">391 rounds · 92 real games</span
+              ><span data-lang="en">391 rounds · 108 real games</span
               ><span data-lang="zh" lang="zh-Hans"
-                >391 轮练习 · 92 局真游戏</span
+                >391 轮练习 · 108 局真游戏</span
               ></span
             >
             <span class="pill"
@@ -14900,17 +14909,23 @@ LEAD_FRAMES = lead_frames()
             33%，不过那是在危险度 100% 下，所以从 33%
             涨上来的这一截，有一部分只是因为游戏容易了。
           </p>
-          <!-- k3 -->
           <p data-lang="en">
-            So the real game is still harder than the head believes, by some
-            twenty points, and nobody knows yet where those twenty points are.
-            That is the next thing to look for. Sixteen more games, on the same
-            seeds and with the newest mends, were being played while this was
-            written.
+            That left some twenty points between the head and the game. Then the
+            network of round 1,340 played the same seeds again, with the new aim
+            and with cancelled turns that let go of R. This time 56 of 87 bosses
+            died in one round, 64% with a standard error of 5. All twelve
+            Steelheads that came were killed, eight of them the first time they
+            raised their bomb; in the two rounds of games before it had been 3
+            of 17. Some ten to fourteen points are still missing, and nobody
+            knows yet where they are. That is the next thing to look for.
           </p>
-          <!-- k3 -->
           <p data-lang="zh" lang="zh-Hans">
-            也就是说，真游戏还是比脑子里以为的难，差了二十个百分点上下，而这二十个点差在哪里，现在还不知道。接下来要找的就是它。写到这里的时候，换上最新修补的又十六局正在打，还是那些种子。
+            这时候，脑子里和真游戏还差二十个百分点上下。接着，第 1,340
+            轮的网络带着新的瞄法和修好的惯性取消，在同样的种子上又打了十六局。这一次，87
+            只里有 56 只一轮打死，64%，标准误 5
+            个百分点。来了十二只炸弹鱼，全部打死，其中八只在第一次举炸弹时就死了；前两批加起来，17
+            只里只有 3
+            只。还差十到十四个百分点，差在哪里，现在还不知道，接下来要找的就是它。
           </p>
         </div>
       </section>
@@ -14956,10 +14971,10 @@ LEAD_FRAMES = lead_frames()
               <a href="notes.html#idm">field notes</a> say how well it reads.
             </li>
             <li>
-              <b>The missing twenty points.</b> In like crowds the network kills
-              74 to 78% of the bosses it hits in one round in its head, and 57%
-              in the real game. Either the head still has holes or the hands
-              still have faults, and the loop goes on until the two agree.
+              <b>The missing points.</b> In like crowds the network kills 74 to
+              78% of the bosses it hits in one round in its head, and 64% in the
+              real game. Either the head still has holes or the hands still have
+              faults, and the loop goes on until the two agree.
             </li>
             <li>
               <b>The Flyfish and the crowd.</b> Alone, nine kinds of ten die in
@@ -14999,10 +15014,10 @@ LEAD_FRAMES = lead_frames()
               >里写着。
             </li>
             <li>
-              <b>差的那二十个点。</b
+              <b>还差的那十几个点。</b
               >同样的场面，打中过的巨大鲑鱼里一轮打死的，脑子里是 74% 到
               78%，真游戏里是
-              57%。不是世界还有洞，就是手还有毛病；这个圈会一直转下去，直到两边对上。
+              64%。不是世界还有洞，就是手还有毛病；这个圈会一直转下去，直到两边对上。
             </li>
             <li>
               <b>垫肩飞鱼和大场面。</b
@@ -15877,7 +15892,7 @@ LEAD_FRAMES = lead_frames()
             </li>
             <li>
               For chapter 26: the learner's log of 29 December, the counts of
-              every boss kept beside it, the records of 92 real games of 28 and
+              every boss kept beside it, the records of 108 real games of 28 and
               29 December, 17 games of the player's own, and the working notes
               of those days.
             </li>
@@ -15927,7 +15942,7 @@ LEAD_FRAMES = lead_frames()
             </li>
             <li>
               第 26 章：12 月 29 日的训练日志，和它放在一起的逐只统计，12 月
-              28、29 日 92 局真游戏的记录，玩家自己的 17
+              28、29 日 108 局真游戏的记录，玩家自己的 17
               局，以及那几天的工作笔记。
             </li>
           </ul>
@@ -18021,7 +18036,7 @@ LEAD_FRAMES = lead_frames()
       /** A row's name: left of the row, or above it on a phone */
       function rowName(left, cy, words, narrow) {
         return narrow
-          ? label(0, cy - 15, words, "t-label")
+          ? label(0, cy - 15, words, "t-label over")
           : label(left - 12, cy + 4, words, "t-label", {
               "text-anchor": "end",
             });
