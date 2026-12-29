@@ -107,12 +107,15 @@ mod tests {
         let [left, right] = STICK_REST;
         let action = Action {
             buttons: Some(vec!["zr".into(), "home".into()]),
-            left_stick: Some([left[0] + uinput::STICK_FULL as u16, left[1] + 750]),
+            left_stick: Some([
+                left[0] - uinput::STICK_FULL as u16,
+                left[1] + uinput::STICK_FULL as u16,
+            ]),
             right_stick: Some(right),
             ..Default::default()
         };
         let line = line(&action, Motion::default(), 7);
-        assert!(line.starts_with(r#"{"buttons":["zr"],"left":[1,0.5],"right":[0,0],"#));
+        assert!(line.starts_with(r#"{"buttons":["zr"],"left":[-1,1],"right":[0,0],"#));
         assert!(line.ends_with("\"t_us\":7,\"ttl_ms\":200}\n"));
     }
 }
