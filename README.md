@@ -12,6 +12,12 @@
 </p>
 
 <p align="center">
+  <b><a href="https://agentzero.ink/">Watch it play, live: agentzero.ink</a></b><br>
+  AgentZero, the policy learning Salmon Run in this lab, with its map, its
+  controller, its score and its last ten games.
+</p>
+
+<p align="center">
   <a href="https://article.cjr.host/grizzco-lab/">Homepage</a> ·
   <a href="https://article.cjr.host/grizzco-lab/notes.html">Field notes</a> ·
   <a href="https://article.cjr.host/grizzco-lab/story.html">Story</a> ·
@@ -97,10 +103,14 @@ through two months of approaches and what we measured in each:
   the camera's turn at r 0.84 and swimming at frame F1 0.92. It learned from
   1.49 hours of our own recordings, and it is
   [free to download](https://apps.cjr.host/grizzco-lab/download/idm/).
-- No policy we trained has learned to play. Imitation of top players' video
-  copied the picture's motion instead of deciding, and policies trained by
-  reinforcement learning on the real game banked no egg of their own in 2,165
-  jobs.
+- No policy we trained by November had learned to play. Imitation of top
+  players' video copied the picture's motion instead of deciding, and policies
+  trained by reinforcement learning on the real game banked no egg of their own
+  in 2,165 jobs.
+- In December AgentZero began to learn in an offline model of the job, from the
+  game's state instead of the picture. It has since cleared wave 1 in nine jobs
+  of ten at the lowest hazard, and once at hazard 100%. It practises in public
+  at [agentzero.ink](https://agentzero.ink/).
 - A hand-written bot clears wave 1 in about nine jobs of ten at the lowest
   hazard, and in none of 6,661 at hazard 100%.
 

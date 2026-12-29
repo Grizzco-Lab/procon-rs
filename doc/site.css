@@ -1379,6 +1379,9 @@ h3,
   padding: 0;
   list-style: none;
 }
+.points.by-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .points li {
   padding-top: 14px;
   border-top: 2px solid var(--rule-strong);
@@ -1397,7 +1400,8 @@ h3,
   line-height: 1.55;
 }
 @media (max-width: 860px) {
-  .points {
+  .points,
+  .points.by-two {
     grid-template-columns: 1fr;
   }
 }
