@@ -14,7 +14,7 @@
     <meta property="og:title" content="Shift Log" />
     <meta
       property="og:description"
-      content="The story of Grizzco Lab and AgentZero, from a controller on a desk to a bot written by hand, with the numbers and the roads that led nowhere."
+      content="The story of Grizzco Lab and AgentZero, from a controller on a desk to a bot that practises in its head, with the numbers and the roads that led nowhere."
     />
     <meta
       property="og:url"
@@ -258,7 +258,7 @@
         margin: 0;
         padding: 0;
         display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
+        grid-template-columns: repeat(6, minmax(0, 1fr));
         gap: 26px 22px;
       }
       .road li {
@@ -941,6 +941,9 @@
       .legend .key.ring.old {
         border-color: var(--ink-3);
       }
+      .legend .key.ring.c-policy-stroke {
+        border-color: var(--c-policy);
+      }
       .legend .key.ring.c-you-stroke {
         border-color: var(--c-you);
       }
@@ -1527,16 +1530,18 @@
             first played the Switch. Then a month against the copycat, the real
             game running offline, reinforcement learning that banked no egg, and
             Coach Grizz, a bot written by hand that clears wave 1 nine times in
-            ten at the lowest hazard. It is told in the order things happened,
-            with the numbers, the ideas and where they came from, and the roads
-            that led nowhere.
+            ten at the lowest hazard. And at the end of the year, a small
+            network that practises in a hand-written copy of the game and plays
+            the real one to find out where the copy is wrong. It is told in the
+            order things happened, with the numbers, the ideas and where they
+            came from, and the roads that led nowhere.
           </p>
           <p class="lede" data-lang="zh" lang="zh-Hans">
             一位鲑鱼跑玩家想要一个像自己一样打工的 bot。这里记下的是：一只 Pro
             手柄、一块树莓派和一张采集卡怎样变成录制工作室（如今的熊商会实验室），一个模型怎样学会从画面上读出玩家的手在做什么，最初的几个策略怎样训练出来、接上了手柄，以及它们第一次真的玩上
             Switch
             时做了什么。接着是和复读机较劲的一个月，在模拟器里离线跑起来的真游戏，一个蛋也没交过的强化学习，还有熊教练：一个手写的
-            bot，在最低危险度下十局能过九局第一波。按事情发生的顺序来讲，带着数字，带着每个想法的来历，也带着那些走不通的路。
+            bot，在最低危险度下十局能过九局第一波。到了年底，是一个小网络：在一份手写的游戏里练习，再去打真游戏，看那一份哪里写错了。按事情发生的顺序来讲，带着数字，带着每个想法的来历，也带着那些走不通的路。
           </p>
         </div>
 
@@ -1546,11 +1551,11 @@
             ><span data-lang="zh" lang="zh-Hans">里程碑</span>
           </p>
           <p class="road-intro" data-lang="en">
-            The road so far, from a controller on a desk to a bot written by
-            hand. Each stop opens its chapter.
+            The road so far, from a controller on a desk to a bot that practises
+            in its head. Each stop opens its chapter.
           </p>
           <p class="road-intro" data-lang="zh" lang="zh-Hans">
-            一路走来的几站：从桌上的一只手柄，到一个手写的
+            一路走来的几站：从桌上的一只手柄，到一个在脑子里练习的
             bot。点一站，就跳到那一章。
           </p>
           <ol>
@@ -1805,7 +1810,7 @@
                 ></a
               >
             </li>
-            <li class="last">
+            <li>
               <a href="#ch-bot"
                 ><span class="when"
                   ><span data-lang="en">4–27 Nov</span
@@ -1834,6 +1839,34 @@
                       >clear wave 1 at the lowest hazard</span
                     ><span data-lang="zh" lang="zh-Hans"
                       >最低危险度下过第一波</span
+                    ></small
+                  ></span
+                ></a
+              >
+            </li>
+            <li class="last">
+              <a href="#ch-offline"
+                ><span class="when"
+                  ><span data-lang="en">27–29 Dec</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >12 月 27–29 日</span
+                  ></span
+                ><span class="what"
+                  ><span data-lang="en">Practice in its head</span
+                  ><span data-lang="zh" lang="zh-Hans">在脑子里练习</span></span
+                ><span class="say"
+                  ><span data-lang="en"
+                    >A network practises in a copy of the game, then real games
+                    show where the copy is wrong.</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >网络在一份手写的游戏里练，再用真游戏找出它哪里写错了。</span
+                  ></span
+                ><span class="num"
+                  >61 h<small
+                    ><span data-lang="en"
+                      >of play in a round of practice, in 20 s</span
+                    ><span data-lang="zh" lang="zh-Hans"
+                      >的打工，一轮练习 20 秒打完</span
                     ></small
                   ></span
                 ></a
@@ -2632,15 +2665,27 @@
             >
           </li>
           <li>
-            <a href="#ch-next"
+            <a href="#ch-offline"
               ><span class="n">26</span
+              ><span class="t"
+                ><span data-lang="en"
+                  >It practises in its head, and the head gets mended too</span
+                ><span data-lang="zh" lang="zh-Hans"
+                  >在脑子里练本事，也修脑子里的世界</span
+                ></span
+              ><span class="d">12-27 → 12-29</span></a
+            >
+          </li>
+          <li>
+            <a href="#ch-next"
+              ><span class="n">27</span
               ><span class="t"
                 ><span data-lang="en"
                   >Where it stands, and what is still open</span
                 ><span data-lang="zh" lang="zh-Hans"
                   >走到了哪里，还有哪些没解决</span
                 ></span
-              ><span class="d">12-08 →</span></a
+              ><span class="d">12-29 →</span></a
             >
           </li>
         </ol>
@@ -14175,14 +14220,710 @@ LEAD_FRAMES = lead_frames()
       </section>
 
       <!-- ============================================================ 26 -->
-      <section class="chapter" id="ch-next" aria-labelledby="h-next">
+      <section class="chapter" id="ch-offline" aria-labelledby="h-offline">
         <header class="ch-head">
           <p class="ch-meta">
             <span class="ch-no">26</span>
-            <span>
-              <span data-lang="en">from 2026-12-08 on</span
-              ><span data-lang="zh" lang="zh-Hans">2026-12-08 以后</span>
-            </span>
+            <span>2026-12-27 → 12-29</span>
+            <span
+              ><span data-lang="en">391 rounds · 92 real games</span
+              ><span data-lang="zh" lang="zh-Hans"
+                >391 轮练习 · 92 局真游戏</span
+              ></span
+            >
+            <span class="pill"
+              ><span data-lang="en">AgentZero is private</span
+              ><span data-lang="zh" lang="zh-Hans">AgentZero 未公开</span></span
+            >
+          </p>
+          <h2 id="h-offline">
+            <span data-lang="en"
+              >It practises in its head, and the head gets mended too</span
+            ><span data-lang="zh" lang="zh-Hans"
+              >在脑子里练本事，也修脑子里的世界</span
+            >
+          </h2>
+          <p class="lede" data-lang="en">
+            In the last days of December a small network learned Salmon Run in a
+            hand-written copy of it, a world that exists only in memory. Then it
+            played the real game, and wherever the two came out differently,
+            either the copy was wrong or the hands were. We mended whichever it
+            was and sent it back to practise, so the player and its world got
+            better together.
+          </p>
+          <p class="lede" data-lang="zh" lang="zh-Hans">
+            十二月的最后几天，一个小小的网络在一份手写的鲑鱼跑里练习，那个世界只存在于内存里。练完就去打真游戏；两边对不上的地方，要么是世界写错了，要么是手没做到。哪边有毛病就修哪边，修好再回去练。于是玩家在长本事，它的世界也越来越真。
+          </p>
+        </header>
+        <div class="prose">
+          <p data-lang="en">
+            November had ended with a bot whose picture of the game was close to
+            exact and who still died at hazard 100% every time. What outlived it
+            was the picture. To choose a move, Coach Grizz played every
+            candidate out in its head for five seconds, so most of a job was
+            already written down there: how one walks, swims and runs out of
+            ink, how a shot and a bomb fly, each boss with its clock, its weak
+            place and what it does to you, the lesser Salmonids' chase, and the
+            golden eggs from the kill to the basket. On 27 December that world
+            stopped being only a place to plan in and became a place to practise
+            in.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            十一月收尾时，那个 bot 脑子里的游戏已经接近精确，到了危险度 100%
+            还是局局都死。bot
+            停了，它脑子里的那份游戏却留了下来。为了选一个动作，熊教练要把每个候选都在脑子里推演
+            5
+            秒，所以打一局工要用到的东西，那里面大半都写好了：人怎么走、怎么潜游、墨怎么用完，子弹和炸弹怎么飞，每种巨大鲑鱼的节奏、弱点和它能对你做什么，小怪怎么追人，金鲑鱼卵怎么从击杀的地方一路回到蛋筐。12
+            月 27 日起，这个世界不再只用来推演，也用来练习。
+          </p>
+          <p data-lang="en">
+            The one that practises there is a small network of AgentZero's. It
+            doesn't look at the picture yet. It is given the state of the job as
+            a page of 1,300 numbers, and every 12 to 48 frames it says where the
+            feet go (one of 28 choices), what the gun is for (one of 8) and for
+            how long. Coach Grizz's hands do the rest, the aiming, swimming,
+            jumping and throwing, and the same hands do it in the head and in
+            the real game.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            在里面练习的，是 AgentZero
+            的一个小网络。它现在还不看画面，拿到的是写成 1,300
+            个数的场上状态；每隔 12 到 48 帧，它说一次脚往哪走（28 选
+            1）、枪用来做什么（8 选
+            1）、持续多久。剩下的瞄准、潜游、跳跃、扔炸弹，都交给熊教练的那双手；在脑子里和在真游戏里，用的是同一双手。
+          </p>
+          <p data-lang="en">
+            The reason to bother is time. In the real game a wave takes as long
+            as a wave takes, one console plays one job at a time, and sixteen
+            games need some 40 minutes. In the head a round of practice is about
+            a million moves in 3,300 waves, some 61 hours of play. Thirteen
+            processor threads get through it in about 20 seconds, and one
+            desktop graphics card learns from it in about 28 more. The 391
+            rounds up to the early afternoon of 29 December came to roughly
+            26,000 hours of play, three years without a break, in four and a
+            half hours of computing.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            费这个劲，是因为时间。真游戏里一波就是一波的时间，一台模拟器一次只能打一局，十六局要四十来分钟。在脑子里，一轮练习大约是
+            3,300 波、一百万次决定，合起来相当于打了 61 个小时；十三个 CPU
+            线程约 20 秒就打完，一块家用显卡再花约 28 秒从中学习。到 12 月 29
+            日刚过中午，391 轮加起来大约是 26,000
+            小时的打工，相当于三年不停手，实际只算了四个半小时。
+          </p>
+          <aside class="note deadend">
+            <p class="tag">
+              <span data-lang="en">Withdrawn · equal survival</span
+              ><span data-lang="zh" lang="zh-Hans">撤回 · 活得一样久</span>
+            </p>
+            <p data-lang="en">
+              After 5 to 20 seconds as many players were still alive in the head
+              as in the real game, and that had been called proof that the head
+              was right.
+            </p>
+            <p data-lang="zh" lang="zh-Hans">
+              过了 5 到 20
+              秒，脑子里和真游戏里活着的人一样多。这一度被当成脑子里没写错的证明。
+            </p>
+          </aside>
+          <p data-lang="en">
+            But is the head right? The first answer was that players lived about
+            as long in it as in the real game. The player didn't accept that.
+            Within twenty seconds a real job brings in many new Salmonids, the
+            smallest difference grows, and by then the two are different worlds.
+            How could a head have foreseen all that? Living equally long doesn't
+            show that nothing has drifted.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            可是，脑子里的世界写对了吗？最初的回答是：在那里面，人能活的时间和真游戏里差不多。玩家不认这个回答。真游戏里二十秒会来许多新的鲑鱼，再小的差别也会越滚越大，到那时两边早就是两个世界了，脑子里怎么可能预见得到？活得一样久，并不说明没有走样。
+          </p>
+          <p data-lang="en">
+            The player was right, and the claim was taken back. Looked at
+            attacker by attacker, the bosses came at the wrong rate, and a
+            Steelhead in the head threw one bomb and then never another. The
+            errors had cancelled out in the one number we had compared. Since
+            then the rules are checked in short windows: a recorded game's own
+            rows are the start, the moves really made in it are played in the
+            head for 2.2 seconds, and the HP lost, the heavy blows and the
+            deaths are set side by side. Over 914 windows from three rounds of
+            games they now agree. Whole games are only compared when they are
+            counted alike, by one script, on the same stage, tide and hazard.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            玩家说得对，那个说法收了回来。按“是谁打的”一项一项去对，巨大鲑鱼来的快慢就不对，脑子里的炸弹鱼扔完一颗炸弹就再也不扔了；这些错在我们比的那一个数字里恰好互相抵消。从那以后，规则都放在很短的窗口里核对：从录下来的某一刻开始，把那一局真正做过的动作在脑子里照做
+            2.2 秒，再比掉了多少血、挨了几下重的、死没死。取自三批游戏的 914
+            个窗口，现在都对得上。整局之间也只在数法相同的时候才比：同一个脚本，同一个场地、潮位和危险度。
+          </p>
+
+          <aside class="note decision">
+            <p class="tag">
+              <span data-lang="en">A round, by kind</span
+              ><span data-lang="zh" lang="zh-Hans">怎样算一轮</span>
+            </p>
+            <p data-lang="en">
+              One attack of the boss: one raise of a Steelhead's bomb, one salvo
+              of a Flyfish, one slam of a Slammin' Lid. For a Scrapper, a Steel
+              Eel, a Stinger or a Fish Stick, one stretch of fire without a gap
+              of more than five seconds.
+            </p>
+            <p data-lang="zh" lang="zh-Hans">
+              巨大鲑鱼的一次攻击：炸弹鱼举一次炸弹，垫肩飞鱼一次齐射，锅盖鱼砸一次。铁板鱼、蛇鱼、高塔鱼和柱鱼，算一段连续的射击，中间停顿不超过
+              5 秒。
+            </p>
+          </aside>
+          <p data-lang="en">
+            What is counted changed too, on the morning of the 29th. Until then
+            a version was judged by the seconds it lived and the waves it
+            cleared, and a wave can be cleared by hiding. The player replaced
+            both: every kind of boss is to die in one round, before it gets to
+            attack again, nine times out of ten and over a thousand kills of
+            each kind. Dying doesn't matter for now.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            要数的东西也换了，那是 29
+            日上午。在这之前，一个版本的好坏看它活了几秒、过了几波，可是躲着也能过一波。玩家把这两样都换掉了：每一种巨大鲑鱼都要一轮打死，不给它第二次攻击的机会，十次里要做到九次，每种数满一千次击杀。死几次，暂时不算。
+          </p>
+          <h3>
+            <span data-lang="en">The loop</span
+            ><span data-lang="zh" lang="zh-Hans">一圈怎么走</span>
+          </h3>
+          <ol data-lang="en">
+            <li>
+              The network practises in the head, about a million moves a round.
+            </li>
+            <li>
+              The newest version plays sixteen real games, always on the same
+              sixteen seeds, eight at hazard 20% and eight at 40%.
+            </li>
+            <li>
+              One script counts both worlds, boss by boss: whether it died in
+              one round, where, from how far, and in which frames the hits fell.
+            </li>
+            <li>
+              Where the two differ, a single boss is followed frame by frame
+              until it is clear whether the world is wrong or the hands are.
+            </li>
+            <li>
+              That is mended and tried on some hundreds of bosses of that one
+              kind, which takes 5 to 45 seconds, and the practice goes on.
+            </li>
+          </ol>
+          <ol data-lang="zh" lang="zh-Hans">
+            <li>网络在脑子里练，每轮大约一百万次决定。</li>
+            <li>
+              最新的一版去打十六局真游戏，永远是同样的十六个种子，危险度 20% 和
+              40% 各八局。
+            </li>
+            <li>
+              同一个脚本去数两个世界，一只一只地数巨大鲑鱼：是不是一轮就打死了，死在哪里，隔着多远，每一发打中在第几帧。
+            </li>
+            <li>
+              对不上的地方，挑一只出来一帧一帧地跟，直到看清是世界错了还是手错了。
+            </li>
+            <li>
+              把它修好，用几百只同一种巨大鲑鱼试一遍，5 到 45
+              秒就有结果，然后接着练。
+            </li>
+          </ol>
+        </div>
+
+        <figure class="scene wide" data-scene="worlds">
+          <div class="screen">
+            <video
+              src="story/worlds-en.mp4"
+              muted
+              loop
+              playsinline
+              controls
+              preload="none"
+            ></video>
+            <canvas width="1280" height="720" hidden></canvas>
+          </div>
+          <div class="scene-bar">
+            <div class="seg" role="group" aria-label="View">
+              <button type="button" data-view="video" aria-pressed="true">
+                <span data-lang="en">Video</span
+                ><span data-lang="zh" lang="zh-Hans">视频</span>
+              </button>
+              <button type="button" data-view="live" aria-pressed="false">
+                <span data-lang="en">Live, drawn by this page</span
+                ><span data-lang="zh" lang="zh-Hans">实时，由本页绘制</span>
+              </button>
+            </div>
+            <div class="live-controls" hidden>
+              <button type="button" class="play" aria-pressed="true">
+                <span class="when-playing"
+                  ><span data-lang="en">Pause</span
+                  ><span data-lang="zh" lang="zh-Hans">暂停</span></span
+                ><span class="when-paused"
+                  ><span data-lang="en">Play</span
+                  ><span data-lang="zh" lang="zh-Hans">播放</span></span
+                >
+              </button>
+              <input
+                type="range"
+                min="0"
+                max="1000"
+                value="0"
+                aria-label="Time"
+              />
+              <span class="clock">0.0 s</span>
+            </div>
+          </div>
+          <figcaption>
+            <span data-lang="en"
+              ><b>One turn of the loop: the Scrapper with no body.</b> The two
+              stages are drawn, not recorded. The bars are counted: the time the
+              feet spent within eight units of a Scrapper, by distance from its
+              middle, 1,175 seconds in the head and 339 in real games. The line
+              at the end is the chart below.</span
+            ><span data-lang="zh" lang="zh-Hans"
+              ><b>走一圈：没有身体的铁板鱼。</b
+              >两个场地是画出来的，不是录像。柱子是数出来的：脚离铁板鱼中心八个单位以内的时间，按距离分开，脑子里
+              1,175 秒，真游戏里 339 秒。最后那条线，就是下面那张图。</span
+            >
+          </figcaption>
+        </figure>
+
+        <div class="prose">
+          <h3>
+            <span data-lang="en">Where the world was wrong</span
+            ><span data-lang="zh" lang="zh-Hans">世界写错的地方</span>
+          </h3>
+          <p data-lang="en">
+            By noon on the 29th the network killed a lone Scrapper in one round
+            92% of the time in its head. The real Scrappers of the last twenty
+            games had gone down that way 5 times in 16. What gave the reason
+            away was a plain count of how near the feet come to each boss. In
+            the head, 14% of the time spent near a Scrapper was spent within two
+            units of its middle; in the real game, under 1%. The Scrapper in the
+            head had a front that hurts and plates that stop shots, and between
+            them nothing at all. The network had found that one can walk in
+            there, stand inside the Scrapper and shoot in peace.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            到 29 日中午，单独一只铁板鱼，网络在脑子里有 92%
+            能一轮打死；而最近二十局真游戏里，16 只只有 5
+            只是这么死的。露出马脚的是一次很朴素的统计：脚离每一种巨大鲑鱼有多近。在脑子里，靠近铁板鱼的时间有
+            14% 是在离它中心两个单位以内度过的，真游戏里不到
+            1%。脑子里的铁板鱼，正面会伤人，铁板会挡子弹，中间却什么都没有。网络发现，可以走进去，站在铁板鱼身体里，安安稳稳地开枪。
+          </p>
+          <aside class="note deadend">
+            <p class="tag">
+              <span data-lang="en">Withdrawn · the Scrapper is solved</span
+              ><span data-lang="zh" lang="zh-Hans"
+                >撤回 · 铁板鱼已经练会了</span
+              >
+            </p>
+            <p data-lang="en">
+              The 92% had already been told to the player as a result. It was
+              taken back the same day, because it had measured the hole and not
+              the skill.
+            </p>
+            <p data-lang="zh" lang="zh-Hans">
+              92%
+              这个数已经当作成绩报给了玩家，当天就收了回来：它量的是那个洞有多大，不是本事有多大。
+            </p>
+          </aside>
+          <p data-lang="en">
+            So the Scrapper was given a body, one that hurts to touch. With
+            nothing else changed, the same network now killed about 60% of them
+            in one round. After some 120 rounds of practice it was back at 90%,
+            and this time there was no inside to stand in.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            于是铁板鱼有了身体，碰上去会疼。别的什么都没改，同样的网络一轮打死的比例就掉到了
+            60% 左右。又练了大约 120 轮，它回到了
+            90%，而这一次，里面已经没有地方可站了。
+          </p>
+        </div>
+
+        <figure class="wide">
+          <div class="chart-legend"></div>
+          <div class="chart" data-chart="mends"></div>
+          <figcaption>
+            <span data-lang="en"
+              ><b>Two kinds of boss through a day of practice and mending.</b>
+              The share killed in one round in the head, one boss of the kind at
+              a time with at most three lesser Salmonids around, among the
+              bosses that were hit at all; each dot counts 192 waves. The dashed
+              drop is the Scrapper getting its body: the network of that hour
+              counted again in the mended world. Source: the counts kept beside
+              the learner's log, 29 December.</span
+            ><span data-lang="zh" lang="zh-Hans"
+              ><b>一天的练习和修补里，两种巨大鲑鱼的变化。</b
+              >在脑子里一轮打死的比例：场上每次只有一只这种巨大鲑鱼，小怪最多三只，只算被打中过的；每个点数了
+              192
+              波。虚线往下掉的那一段，是铁板鱼有了身体：当时的网络放进修好的世界里重数了一遍。来源：12
+              月 29 日，和训练日志放在一起的统计。</span
+            >
+          </figcaption>
+          <details class="numbers">
+            <summary>
+              <span data-lang="en">The numbers</span
+              ><span data-lang="zh" lang="zh-Hans">数据</span>
+            </summary>
+            <div class="scroll"><table></table></div>
+          </details>
+        </figure>
+
+        <div class="prose">
+          <p data-lang="en">
+            The other holes were found in the same way, or by the player.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            别的洞也是这么找出来的，还有几个是玩家指出来的。
+          </p>
+          <ul data-lang="en">
+            <li>
+              <b>The far west paid too well</b> (28 December). While living long
+              still counted, the network spent 38% of its time on the western
+              grates of Spawning Grounds. A minute there cost it a quarter less
+              HP than a minute at home. It also brought half the kills and
+              hardly an egg. The player saw at once that it was hiding, and why
+              that is a trap: on a grate one can't swim away or refill, one is
+              soon pushed into the sea, and every egg is far off. Azu is out
+              there 3% of the time. Staying out there now costs the network
+              points.
+            </li>
+            <li>
+              <b>Bombs flew through the crowd.</b> In 32 real games, 16 of 60
+              bombs met a body they weren't meant for, 10 of them a Chum's, and
+              sprang back. In the head there had been nothing to meet.
+            </li>
+            <li>
+              <b>Stingers stood in the wrong places.</b> The AI agents had
+              concluded that none ever stands by those grates. The player said
+              they do, and a count of 190 real ones at high tide found 18 there.
+            </li>
+            <li>
+              <b>Every second shot was lost.</b> Close to a Drizzler, on its
+              right and level with it, every second shot takes nothing in the
+              real game. The head had counted them all.
+            </li>
+            <li>
+              <b>What a dying Steelhead takes with it.</b> Its blast clears
+              everything round it and a Slammin' Lid's slam crushes what is
+              under it, and the player said the bot was wasting both. The reach
+              was measured on 153 real explosions and written into the head, so
+              that the network can learn to use them.
+            </li>
+          </ul>
+          <ul data-lang="zh" lang="zh-Hans">
+            <li>
+              <b>西边的铁网太划算</b>（12 月 28 日）。那时还按活多久算分，网络有
+              38%
+              的时间待在鲑坝最西边的铁网上。待一分钟，掉的血比在家少四分之一，击杀也只有一半，蛋几乎没有。玩家一眼看出它是在躲，也说清了为什么那是个坑：铁网上不能潜游逃走，不能补墨，很容易被挤下海，离每个蛋都远。Azu
+              只有 3% 的时间在那里。现在，待在那边要扣分。
+            </li>
+            <li>
+              <b>炸弹能穿过鱼群。</b>32 局真游戏里扔出去 60 颗炸弹，有 16
+              颗半路撞上了本来没想打的东西，弹了回来，其中 10
+              颗撞的是最普通的鲑鱼。脑子里的炸弹一路上什么都撞不到。
+            </li>
+            <li>
+              <b>高塔鱼站错了地方。</b>AI
+              代理下过结论，说西边铁网那里从来不站高塔鱼。玩家说会站。数了满潮时的
+              190 只真的，有 18 只就在那边。
+            </li>
+            <li>
+              <b>每两发就有一发白打。</b
+              >贴近蝙蝠鱼，在它右侧、和它一样高的时候，真游戏里每两发就有一发不掉血，脑子里却发发都算。
+            </li>
+            <li>
+              <b>炸弹鱼临死带走的东西。</b
+              >它一炸，周围清空；锅盖鱼一砸，底下的全被压扁。玩家说 bot
+              把这两样都浪费了。炸的范围按 153
+              次真爆炸量了出来，写进了脑子里的世界，好让网络学着去用。
+            </li>
+          </ul>
+
+          <h3>
+            <span data-lang="en">Where the hands were wrong</span
+            ><span data-lang="zh" lang="zh-Hans">手没做到的地方</span>
+          </h3>
+          <p data-lang="en">
+            Sometimes the world was right and the hands were not, the same hands
+            in both places. A Steelhead dies when nine shots land in its bomb
+            while the bomb is up, and in the real games it kept getting away
+            with eight. Frame by frame the reason was small. As it opens, the
+            bomb swings up to two units aside within about six frames, which is
+            as long as a shot takes to get there. The gun aimed at the place
+            where the bomb was, so the shot would pass behind it. The gun's own
+            rule then judged that the boss couldn't be hit and let go of it for
+            four to six frames, and by the time it was back the first hit came
+            some 30 frames late. It happened in 27 of 35 real raises.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            也有世界没错、是手没做到的时候，两边用的可是同一双手。炸弹鱼举着炸弹时，往炸弹上打中九发它就死；真游戏里却老是只中八发，让它逃掉。一帧一帧看下来，原因很小：炸弹露出来的时候，会在大约六帧里往旁边摆出最多两个单位，而子弹飞过去也正好要这么久。枪瞄的是炸弹现在的位置，子弹到了，炸弹已经过去了。枪自己的规则于是判定“这只打不着”，把它放开四到六帧，等再转回来，第一发打中已经晚了
+            30 帧左右。35 次真实的举弹里，有 27 次是这样。
+          </p>
+          <p data-lang="en">
+            Aimed at where the bomb will be five frames on, the same network,
+            with no practice in between, killed 95% of lone Steelheads in one
+            round instead of 88%, over more than 5,000 of them each way.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            改成瞄准炸弹五帧以后的位置，还是同一个网络，中间一轮都没练，单独一只炸弹鱼一轮打死的比例就从
+            88% 升到了 95%，两边各数了五千多只。
+          </p>
+        </div>
+
+        <figure class="scene wide" data-scene="swing">
+          <div class="screen">
+            <video
+              src="story/swing-en.mp4"
+              muted
+              loop
+              playsinline
+              controls
+              preload="none"
+            ></video>
+            <canvas width="1280" height="720" hidden></canvas>
+          </div>
+          <div class="scene-bar">
+            <div class="seg" role="group" aria-label="View">
+              <button type="button" data-view="video" aria-pressed="true">
+                <span data-lang="en">Video</span
+                ><span data-lang="zh" lang="zh-Hans">视频</span>
+              </button>
+              <button type="button" data-view="live" aria-pressed="false">
+                <span data-lang="en">Live, drawn by this page</span
+                ><span data-lang="zh" lang="zh-Hans">实时，由本页绘制</span>
+              </button>
+            </div>
+            <div class="live-controls" hidden>
+              <button type="button" class="play" aria-pressed="true">
+                <span class="when-playing"
+                  ><span data-lang="en">Pause</span
+                  ><span data-lang="zh" lang="zh-Hans">暂停</span></span
+                ><span class="when-paused"
+                  ><span data-lang="en">Play</span
+                  ><span data-lang="zh" lang="zh-Hans">播放</span></span
+                >
+              </button>
+              <input
+                type="range"
+                min="0"
+                max="1000"
+                value="0"
+                aria-label="Time"
+              />
+              <span class="clock">0.0 s</span>
+            </div>
+          </div>
+          <figcaption>
+            <span data-lang="en"
+              ><b>The bomb that swings.</b> Drawn from the measured frames of a
+              throw and slowed down; the gun fires every six frames. The results
+              are counted in the head: 5,332 Steelheads with the old aim and
+              5,487 with the new, played by the same network.</span
+            ><span data-lang="zh" lang="zh-Hans"
+              ><b>会摆的炸弹。</b
+              >按实测的帧数画出来，放慢了；枪每六帧打一发。结果是在脑子里数的：同一个网络，旧的瞄法
+              5,332 只炸弹鱼，新的 5,487 只。</span
+            >
+          </figcaption>
+        </figure>
+
+        <div class="prose">
+          <p data-lang="en">
+            The same gun also had a habit of leaving an open bomb for any lesser
+            Salmonid within reach. Told to stay on a boss whose weak place is
+            open, it took one-round kills in a crowd at hazard 40% from 69% to
+            73%, again without practice. Judged by the curve above, these two
+            mends were worth 6 and 8 points for the Steelhead, while the hundred
+            rounds of practice around them brought about 5.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            这把枪还有个毛病：炸弹露着，旁边来了只小怪，它就丢下炸弹去打小怪。规定它在弱点露出来的时候盯住不放，危险度
+            40% 的一大群里，一轮击杀就从 69% 升到
+            73%，同样没有多练一轮。从上面那条线估算，这两处修补让炸弹鱼分别涨了
+            6 个和 8 个百分点，而前后那一百来轮练习，一共才涨了 5 个左右。
+          </p>
+          <aside class="note measured">
+            <p class="tag">
+              <span data-lang="en">The learner is part of the experiment</span
+              ><span data-lang="zh" lang="zh-Hans">训练本身也会干扰实验</span>
+            </p>
+            <p data-lang="en">
+              Once the practice went on beside the console during a round of
+              real games, and the game ran at half its speed. That game was
+              thrown out, and the learner now pauses whenever real games are
+              played.
+            </p>
+            <p data-lang="zh" lang="zh-Hans">
+              有一次打真游戏的时候，练习还在旁边跑，游戏慢到只剩一半速度。那一局作废；从此一打真游戏，练习就停下来让路。
+            </p>
+          </aside>
+          <p data-lang="en">
+            One fault the head could not have shown at all. The turn that
+            cancels a squid's inertia needs ZL let go for a moment, and the part
+            of the program that steers the walk kept pressing it again. In 32
+            real games, 46 of 130 such turns held R for a whole second with the
+            gun silent, and 37 ended in a bomb nobody had asked for, seven
+            tenths of the ink tank. In the head the turn had always worked,
+            because there nobody put the button back.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            还有一个毛病，脑子里根本看不出来。惯性取消那一下要把 ZL
+            松开片刻，可是程序里管走路的那一段又把它按了回去。32 局真游戏里做了
+            130 次，有 46 次 R 整整按住了一秒，枪一声不响；有 37
+            次最后莫名其妙扔出一颗炸弹，墨槽一下少了七成。在脑子里这个动作次次都成，因为那里没有谁会把键按回去。
+          </p>
+
+          <p data-lang="en">
+            Two rules came out of all this. A network finds every hole of the
+            world it practises in, so what it likes best in the head is where
+            the head is most likely wrong. And before the network gets the
+            blame, the real hands are followed frame by frame.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            这些事留下了两条规矩。练习用的世界有什么洞，网络都会找到，所以它在脑子里最爱用的那一招，多半就是世界最可能写错的地方。还有，先别急着怪网络，把真游戏里的手一帧一帧看一遍再说。
+          </p>
+          <h3>
+            <span data-lang="en">How far it has come</span
+            ><span data-lang="zh" lang="zh-Hans">现在到了哪里</span>
+          </h3>
+          <p data-lang="en">
+            Hazard 100% is where Coach Grizz never got through a first wave in
+            6,661 jobs. From the early hours of 28 December to the next morning
+            six versions in turn played the same ten seeds there. The first
+            lived 22 seconds and killed no boss. The last two lived about 80 and
+            killed four bosses a game, and four of the last forty games cleared
+            their first wave. All of it changed along the way, the network, its
+            hands, what it is told and its world, so this is the whole
+            workshop's progress and not the worth of any one step. Ten games are
+            also few: the last four versions can't be told apart.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            危险度 100%，就是熊教练打了 6,661 局也没过第一波的地方。从 12 月 28
+            日凌晨到第二天早上，先后六个版本在这里打了同样的十个种子。第一版活了
+            22 秒，一只巨大鲑鱼也没打死；最后两版活了 80
+            秒左右，每局打死四只，最近四十局里有四局过了第一波。这中间网络、手、告诉它的东西和它的世界全都在变，所以这是整个工坊的进步，算不到哪一步头上。十局也太少：最后四版之间，分不出高下。
+          </p>
+        </div>
+
+        <figure class="wide">
+          <div class="chart-legend"></div>
+          <div class="chart" data-chart="tens"></div>
+          <figcaption>
+            <span data-lang="en"
+              ><b>Sixty real games at hazard 100%.</b> Six versions on the same
+              ten seeds, Spawning Grounds at high tide by day: seconds alive in
+              each game, with each version's mean and one standard error. The
+              first wave lasts 100 seconds. The later versions also played a few
+              futures out in the head before a move, four seconds ahead. Source:
+              the games' own records, 28 and 29 December.</span
+            ><span data-lang="zh" lang="zh-Hans"
+              ><b>危险度 100% 的六十局真游戏。</b
+              >六个版本，同样的十个种子，鲑坝，满潮，白天：每一局活了多少秒，以及每个版本的平均值和一个标准误。第一波是
+              100
+              秒。后面几版做决定之前，还会在脑子里往后推演四秒。来源：每一局自己的记录，12
+              月 28、29 日。</span
+            >
+          </figcaption>
+          <details class="numbers">
+            <summary>
+              <span data-lang="en">The numbers</span
+              ><span data-lang="zh" lang="zh-Hans">数据</span>
+            </summary>
+            <div class="scroll"><table></table></div>
+          </details>
+        </figure>
+
+        <div class="prose">
+          <p data-lang="en">
+            By the new yardstick, the head's own lessons look nearly done. One
+            boss at a time, the average over the ten kinds went from 82% to 95%
+            in one round between the morning and the afternoon of 29 December,
+            and nine of the ten kinds are at the 90% the player asked for. The
+            Flyfish isn't: it stands at 79%, and a third of them are never hit
+            at all. With three bosses and six lesser Salmonids on the stage at
+            once it is 74%, against 66% for the network of round 1,160 in the
+            same world, and it has hardly moved in the last hundred rounds.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            换成新的尺子，脑子里的功课看上去快做完了。一次只来一只时，十种巨大鲑鱼一轮打死的平均比例，从
+            29 日早上的 82% 到了下午的 95%；玩家要的
+            90%，十种里到了九种，差的是垫肩飞鱼，只有
+            79%，还有三分之一根本没被打中过。三只巨大鲑鱼加六只小怪一起上，是
+            74%；第 1,160 轮的网络放在同一个世界里是
+            66%。最近一百轮，这个数几乎没动。
+          </p>
+        </div>
+
+        <figure class="wide">
+          <div class="chart-legend"></div>
+          <div class="chart" data-chart="kinds"></div>
+          <figcaption>
+            <span data-lang="en"
+              ><b>Killed in one round, kind by kind.</b> In the head: one boss
+              of the kind at a time, 192 waves a kind, at round 961 and at round
+              1,340; the Scrapper's start is counted with its body. In the real
+              game: the 32 games of 29 December at hazard 20% and 40%,
+              everything on the stage at once, before the aim at the Steelhead's
+              bomb was mended. The real counts are small, from 8 to 22 bosses a
+              kind. The share is among the bosses that were hit at all.</span
+            ><span data-lang="zh" lang="zh-Hans"
+              ><b>一轮打死的比例，一种一种看。</b>脑子里：每次只来一只，每种 192
+              波，分别是第 961 轮和第 1,340
+              轮；铁板鱼的起点按有身体的世界算。真游戏：12 月 29 日的 32
+              局，危险度 20% 和
+              40%，场上什么都有，那时打炸弹鱼的瞄准还没修好。真游戏的数目很小，每种
+              8 到 22 只。比例只算被打中过的。</span
+            >
+          </figcaption>
+          <details class="numbers">
+            <summary>
+              <span data-lang="en">The numbers</span
+              ><span data-lang="zh" lang="zh-Hans">数据</span>
+            </summary>
+            <div class="scroll"><table></table></div>
+          </details>
+        </figure>
+
+        <div class="prose">
+          <p data-lang="en">
+            The real game says how much of this carries over. In the first
+            sixteen games of that day 31 of 56 bosses died in one round, 55%; in
+            the next sixteen, 42 of 74, 57% with a standard error of 6. In
+            crowds like those the same network makes 74 to 78% in the head, and
+            in the player's own games it is 107 of 131, 82%. The version before
+            that day's practice had made 33%, but at hazard 100%, so part of the
+            step from there is only that the games were easier.
+          </p>
+          <p data-lang="zh" lang="zh-Hans">
+            这些本事有多少带得过去，要看真游戏。那天的头十六局，56 只里有 31
+            只一轮打死，55%；后十六局，74 只里 42 只，57%，标准误 6
+            个百分点。同样的场面在脑子里，同一个网络有 74% 到
+            78%；玩家自己打的是 131 只里 107 只，82%。那天开练之前的版本是
+            33%，不过那是在危险度 100% 下，所以从 33%
+            涨上来的这一截，有一部分只是因为游戏容易了。
+          </p>
+          <!-- k3 -->
+          <p data-lang="en">
+            So the real game is still harder than the head believes, by some
+            twenty points, and nobody knows yet where those twenty points are.
+            That is the next thing to look for. Sixteen more games, on the same
+            seeds and with the newest mends, were being played while this was
+            written.
+          </p>
+          <!-- k3 -->
+          <p data-lang="zh" lang="zh-Hans">
+            也就是说，真游戏还是比脑子里以为的难，差了二十个百分点上下，而这二十个点差在哪里，现在还不知道。接下来要找的就是它。写到这里的时候，换上最新修补的又十六局正在打，还是那些种子。
+          </p>
+        </div>
+      </section>
+
+      <!-- ============================================================ 27 -->
+      <section class="chapter" id="ch-next" aria-labelledby="h-next">
+        <header class="ch-head">
+          <p class="ch-meta">
+            <span class="ch-no">27</span>
+            <span
+              ><span data-lang="en">from 2026-12-29 on</span
+              ><span data-lang="zh" lang="zh-Hans">2026-12-29 以后</span></span
+            >
           </p>
           <h2 id="h-next">
             <span data-lang="en">Where it stands, and what is still open</span
@@ -14191,47 +14932,52 @@ LEAD_FRAMES = lead_frames()
             >
           </h2>
           <p class="lede" data-lang="en">
-            The work is out in the open now, and the record leaves a few
-            questions where it stopped.
+            There is a learned player now that kills bosses and brings eggs
+            home, and anyone can watch it work. It plays best in its own head.
           </p>
           <p class="lede" data-lang="zh" lang="zh-Hans">
-            这些工作现在都公开了；记录停下的地方，还留着几个问题。
+            现在有了一个学出来的玩家，会打巨大鲑鱼，也会把蛋送回家，谁都可以来看它打工。只是它在自己脑子里打得最好。
           </p>
         </header>
         <div class="prose">
           <ul data-lang="en">
             <li>
-              <b>In the open.</b> Grizzco Lab's code is public on
-              <a href="https://github.com/Grizzco-Lab/procon-rs">GitHub</a>, and
-              IDM v4, taught by 1.49 hours of the player's own play, can be
+              <b>In the open.</b> Since 29 December AgentZero's real games are
+              shown live at <a href="https://agentzero.ink/">agentzero.ink</a>,
+              with its map, its controller and its last ten games. Grizzco Lab's
+              code is on
+              <a href="https://github.com/Grizzco-Lab/procon-rs">GitHub</a>, an
+              earlier state of the offline world with it, in
+              <code>crates/grizzco-bot</code>. IDM v4 can still be
               <a href="https://apps.cjr.host/grizzco-lab/download/idm/"
                 >downloaded</a
               >
               and run on anyone's footage; the
-              <a href="notes.html#idm">field notes</a> say how well it reads,
-              and where it does not.
+              <a href="notes.html#idm">field notes</a> say how well it reads.
             </li>
             <li>
-              <b>Hazard 100%, wave 1.</b> Still never cleared. The record points
-              at the Steel Eel and at speed: Coach Grizz is slowest where it
-              dies most.
+              <b>The missing twenty points.</b> In like crowds the network kills
+              74 to 78% of the bosses it hits in one round in its head, and 57%
+              in the real game. Either the head still has holes or the hands
+              still have faults, and the loop goes on until the two agree.
             </li>
             <li>
-              <b>Plans that hold.</b> The planner's open-loop gains have not
-              shown as survival, and the two-level planner survives no better so
-              far. Whether the limit is the candidates it weighs, the models, or
-              the hands that carry a plan out is open.
+              <b>The Flyfish and the crowd.</b> Alone, nine kinds of ten die in
+              one round nine times out of ten; the Flyfish does not. With three
+              bosses on the stage at once, only the Steel Eel, the Stinger and
+              the Fish Stick do, and the Flyfish falls to 32%.
             </li>
             <li>
-              <b>The opening's paint.</b> At GO the bench had painted 23,535 on
-              the game's counter where the player paints 29,027 to 37,653, and
-              no build met all three of the player's asks for the opening; that
-              question is with the player.
+              <b>Hazard 100%, wave 1.</b> It has been cleared now, in four of
+              the last forty games there. That is far from steadily, and the
+              player wants nearly all of its eggs and not only the quota. It
+              waits until every kind of boss dies in one round.
             </li>
             <li>
-              <b>A learned player</b> is still AgentZero's aim. The record
-              leaves it with the copycat unsolved and the IDM's button labels
-              too noisy to learn from until the IDM itself is better.
+              <b>A player that sees.</b> The network is told the state of the
+              job. Playing from the picture, as a person does and as AgentZero
+              is meant to, needs an eye that is not good enough yet. And so far
+              it knows one stage and one weapon.
             </li>
             <li>
               This page gets a chapter after every milestone; the next one will
@@ -14240,33 +14986,38 @@ LEAD_FRAMES = lead_frames()
           </ul>
           <ul data-lang="zh" lang="zh-Hans">
             <li>
-              <b>公开出来。</b>熊商会实验室的代码已经在
+              <b>公开出来。</b>12 月 29 日起，AgentZero 打的真游戏在
+              <a href="https://agentzero.ink/">agentzero.ink</a>
+              直播，带地图、手柄和最近十局。熊商会实验室的代码在
               <a href="https://github.com/Grizzco-Lab/procon-rs">GitHub</a>
-              上公开；IDM v4（用玩家自己 1.49 小时的录像教出来）可以<a
+              上，离线世界较早的一版也在里面（<code>crates/grizzco-bot</code>）。IDM
+              v4 仍然可以<a
                 href="https://apps.cjr.host/grizzco-lab/download/idm/"
                 >下载</a
-              >，拿谁的录像都能跑；它读得多准、哪里读不准，<a
-                href="notes.html#idm"
+              >，拿谁的录像都能跑；它读得多准，<a href="notes.html#idm"
                 >实验手记</a
-              >里都写着。
+              >里写着。
+            </li>
+            <li>
+              <b>差的那二十个点。</b
+              >同样的场面，打中过的巨大鲑鱼里一轮打死的，脑子里是 74% 到
+              78%，真游戏里是
+              57%。不是世界还有洞，就是手还有毛病；这个圈会一直转下去，直到两边对上。
+            </li>
+            <li>
+              <b>垫肩飞鱼和大场面。</b
+              >单独来的时候，十种里有九种十次能有九次一轮打死，垫肩飞鱼还不行。三只一起上的时候，做得到的只有蛇鱼、高塔鱼和柱鱼，垫肩飞鱼掉到
+              32%。
             </li>
             <li>
               <b>危险度 100% 的第一波。</b
-              >还是没过。记录指向蛇鱼，也指向速度：熊教练偏偏在最容易死的地方最慢。
+              >终于有过了的：最近在那里打的四十局里，过了四局。离稳定还远，而且玩家要的是把蛋几乎都收回来，光交够指标不算。这件事要等每种巨大鲑鱼都能一轮打死再说。
             </li>
             <li>
-              <b>让计划站得住。</b
-              >规划器在开环里的进步，还没变成活得更久；两层规划器目前也没活得更久。瓶颈是它掂量的候选、是模型，还是执行计划的那双“手”，还没有定论。
-            </li>
-            <li>
-              <b>开局涂地。</b>开工时，测试台在游戏的涂墨计数上涂到
-              23,535，玩家自己是 29,027 到
-              37,653；没有一个版本同时满足玩家对开局的三个要求，这个问题现在在玩家手里。
-            </li>
-            <li>
-              <b>一个学出来的玩家</b>，仍然是 AgentZero
-              的目标。记录停在这里：复读机没有解决；在 IDM
-              变好之前，它打出来的按键标签噪声太大，学不了。
+              <b>一个看得见的玩家。</b
+              >现在场上的状态是直接告诉网络的。要像人一样看着画面打，也就是
+              AgentZero
+              本来要做的事，还缺一双够好的眼睛。另外，它到现在只会一个场地、一把武器。
             </li>
             <li>
               这一页每过一个里程碑就加一章；下一章会写这些问题后来怎么样了。
@@ -14789,6 +15540,74 @@ LEAD_FRAMES = lead_frames()
                   ><span data-lang="zh" lang="zh-Hans">未公开</span>
                 </td>
               </tr>
+              <tr>
+                <td>
+                  <span data-lang="en">A second of practice, in play</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >练习一秒，相当于打多久</span
+                  >
+                </td>
+                <td class="num">
+                  <span data-lang="en">1 s → about 3 h</span
+                  ><span data-lang="zh" lang="zh-Hans">1 秒 → 约 3 小时</span>
+                </td>
+                <td>
+                  <span data-lang="en"
+                    >a hand-written offline world, on 13 processor threads</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >手写的离线世界，跑在 13 个 CPU 线程上</span
+                  >
+                </td>
+                <td class="src">
+                  <span data-lang="en">not published</span
+                  ><span data-lang="zh" lang="zh-Hans">未公开</span>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <span data-lang="en"
+                    >A lone Steelhead dead in one round, offline</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >单独一只炸弹鱼一轮打死，离线</span
+                  >
+                </td>
+                <td class="num">88% → 95%</td>
+                <td>
+                  <span data-lang="en"
+                    >the aim leads the bomb by five frames, no practice</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >瞄准提前五帧，没有多练</span
+                  >
+                </td>
+                <td class="src">
+                  <span data-lang="en">not published</span
+                  ><span data-lang="zh" lang="zh-Hans">未公开</span>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <span data-lang="en"
+                    >Seconds alive at hazard 100%, real games</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >危险度 100% 的存活时间，真游戏</span
+                  >
+                </td>
+                <td class="num">
+                  <span data-lang="en">22.4 → 80.6 s</span
+                  ><span data-lang="zh" lang="zh-Hans">22.4 → 80.6 秒</span>
+                </td>
+                <td>
+                  <span data-lang="en"
+                    >six versions of the loop, ten games each</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >在这个圈里转出来的六个版本，各打十局</span
+                  >
+                </td>
+                <td class="src">
+                  <span data-lang="en">not published</span
+                  ><span data-lang="zh" lang="zh-Hans">未公开</span>
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -14979,6 +15798,25 @@ LEAD_FRAMES = lead_frames()
                   >
                 </td>
               </tr>
+              <tr>
+                <td class="num">2026-12-29</td>
+                <td class="num">26–27</td>
+                <td>
+                  <span data-lang="en"
+                    >One chapter on the offline world AgentZero practises in and
+                    how real games mend it (26); “What comes next” moved to the
+                    end as 27 and brought up to date. A stop on the road at the
+                    top, two scenes rendered in English and Chinese (the two
+                    worlds, the bomb that swings), three charts, and three rows
+                    in the ledger.</span
+                  ><span data-lang="zh" lang="zh-Hans"
+                    >新增一章（26），讲 AgentZero
+                    练习用的离线世界，和怎样拿真游戏去修它；“接下来”挪到最后，成为第
+                    27
+                    章，并按现状更新。开头的里程碑多了一站，新增两个场景（两个世界、会摆的炸弹，英文和中文各渲染一段视频）、三张图表，优化清单多了三行。</span
+                  >
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -15037,6 +15875,12 @@ LEAD_FRAMES = lead_frames()
               player's decisions were kept between sessions. They were gathered
               for the <a href="notes.html">field notes</a> on 7 December.
             </li>
+            <li>
+              For chapter 26: the learner's log of 29 December, the counts of
+              every boss kept beside it, the records of 92 real games of 28 and
+              29 December, 17 games of the player's own, and the working notes
+              of those days.
+            </li>
           </ul>
           <ul data-lang="zh" lang="zh-Hans">
             <li>
@@ -15080,6 +15924,11 @@ LEAD_FRAMES = lead_frames()
               局的日志，以及每一局的状态行、决策和小结；还有 bot
               的工作记录，代理们的报告和玩家的决定都在每次工作之间记在里面。这些资料是
               12 月 7 日为<a href="notes.html">实验手记</a>整理的。
+            </li>
+            <li>
+              第 26 章：12 月 29 日的训练日志，和它放在一起的逐只统计，12 月
+              28、29 日 92 局真游戏的记录，玩家自己的 17
+              局，以及那几天的工作笔记。
             </li>
           </ul>
         </div>
@@ -15309,9 +16158,89 @@ LEAD_FRAMES = lead_frames()
               "before": "f12-yes",
               "after": "present dropout 25%",
               "zero": "A pure copy of the present scores 0 on the first two."
+            },
+            "worlds": {
+              "eyebrow": "The offline world",
+              "title": "Practise in the head, play for real, mend what differs",
+              "c1": "A round of practice is 3,300 waves in the head: 61 hours of play in about 20 seconds.",
+              "c2": "Then the newest network plays sixteen real games, and one script counts both worlds alike.",
+              "c3": "In its head it stands inside the Scrapper, where nothing hurts. In the real game nobody can.",
+              "c4": "The Scrapper in the head gets a body. The rate falls from 92% to 60%, and practice brings it back.",
+              "head": "In its head",
+              "headMany": "3,300 waves a round",
+              "headBig": "61 hours",
+              "headSmall": "of play, in about 20 seconds",
+              "realBig": "one wave",
+              "realSmall": "at a time, as long as a wave takes",
+              "headOne": "one of them, up close",
+              "real": "The real game",
+              "realMany": "sixteen games, 40 minutes",
+              "realOne": "counted the same way",
+              "plays": "plays for real",
+              "playsSub": "the same sixteen seeds",
+              "mend": "mended",
+              "mendSub": "the world, or the hands",
+              "scrapper": "Scrapper",
+              "near1": "how near the feet come",
+              "near2": "units from its middle",
+              "near3": "time spent within two",
+              "rate1": "Dead in one round",
+              "rate2": "a lone Scrapper, in the head",
+              "goal": "the goal, 90%"
+            },
+            "swing": {
+              "eyebrow": "The hands",
+              "title": "A bomb that swings while the shot is on its way",
+              "c1": "A Steelhead raises its bomb. Nine shots kill it, if they all land while the bomb is open.",
+              "c2": "As it opens, the bomb swings two units aside in about six frames, as long as a shot takes to get there.",
+              "c3": "Left: the shots pass behind, the gun lets go, and the first hit is 30 frames late. Right: the ninth lands in time.",
+              "c4": "The same network, without a round of practice in between. Only the aim had changed.",
+              "isTitle": "Aimed at where the bomb is",
+              "willTitle": "Aimed at where it will be, five frames on",
+              "frame": "frame {n}",
+              "open": "the bomb is open",
+              "alive": "eight hits: it throws",
+              "dead": "nine hits: dead in one round",
+              "resTitle": "Lone Steelheads killed in one round, in the head",
+              "resSub": "5,332 with the old aim, 5,487 with the new"
             }
           },
           "charts": {
+            "mn_aria": "One-round kills in the offline world by round of practice, 961 to 1,340. Steelhead: 59% to 96%, with steps where the gun was told to stay on an open boss and where the aim began to lead the bomb. Scrapper: 92% until it got a body, then 60%, and back to 90%.",
+            "mn_steel": "Steelhead",
+            "mn_scrap": "Scrapper",
+            "mn_gapTip": "the Scrapper counted again, with a body",
+            "mn_body": "the Scrapper gets a body",
+            "mn_gun": "the gun stays on an open boss",
+            "mn_aim": "the aim leads the bomb",
+            "mn_round": "round of practice",
+            "mn_at": "round",
+            "tn_aria": "Seconds alive in ten real games by each of six versions at hazard 100%. The means rise from 22.4 to 38.1, 65.9, 67.2, 78.3 and 80.6 seconds, with wide spreads.",
+            "tn_wave": "the first wave ends",
+            "tn_seconds": "seconds alive",
+            "tn_game": "one game",
+            "tn_meanKey": "mean ± one standard error",
+            "tn_mean": "seconds alive",
+            "tn_bosses": "bosses a game",
+            "tn_eggs": "golden eggs a game",
+            "tn_cleared": "first waves cleared",
+            "tn_version": "the version playing from",
+            "kd_aria": "One-round kills by kind of boss. In the offline world nine of ten kinds rose to 90% or more between round 961 and round 1,340, the Flyfish to 79%. In 32 real games the shares run from none of 8 Flyfish to all of 12 Steel Eels.",
+            "kd_goal": "the goal",
+            "kd_start": "in the head, round 961",
+            "kd_now": "in the head, round 1,340",
+            "kd_real": "32 real games",
+            "kd_kind": "boss",
+            "kd_steelhead": "Steelhead",
+            "kd_flyfish": "Flyfish",
+            "kd_scrapper": "Scrapper",
+            "kd_eel": "Steel Eel",
+            "kd_stinger": "Stinger",
+            "kd_maws": "Maws",
+            "kd_drizzler": "Drizzler",
+            "kd_fishstick": "Fish Stick",
+            "kd_flipper": "Flipper-Flopper",
+            "kd_lid": "Slammin' Lid",
             "metric": "measure",
             "cl_aria": "Coach Grizz at the lowest hazard, 7 to 21 November: the share of each day's jobs that cleared wave 1, two waves or more, and the whole job.",
             "cl_w1": "Wave 1 cleared",
@@ -15758,9 +16687,89 @@ LEAD_FRAMES = lead_frames()
               "before": "f12-yes",
               "after": "遮住现在 25%",
               "zero": "纯粹照抄现在，前两项都是 0。"
+            },
+            "worlds": {
+              "eyebrow": "离线的世界",
+              "title": "在脑子里练，去真游戏里打，对不上就修",
+              "c1": "一轮练习，是在脑子里打 3,300 波：61 个小时的打工，约 20 秒打完。",
+              "c2": "然后最新的网络去打十六局真游戏，两个世界由同一个脚本、用同样的办法来数。",
+              "c3": "在脑子里，它站进了铁板鱼的身体里，那里什么都伤不到它。真游戏里谁也进不去。",
+              "c4": "脑子里的铁板鱼有了身体。比例从 92% 掉到 60%，再靠练习涨回来。",
+              "head": "脑子里",
+              "headMany": "一轮 3,300 波",
+              "headBig": "61 小时",
+              "headSmall": "的打工，约 20 秒打完",
+              "realBig": "一波",
+              "realSmall": "一次只能打一波，该多久就多久",
+              "headOne": "凑近看其中一波",
+              "real": "真游戏",
+              "realMany": "十六局，40 分钟",
+              "realOne": "用同样的办法数",
+              "plays": "去打真游戏",
+              "playsSub": "还是那十六个种子",
+              "mend": "修好",
+              "mendSub": "修世界，或者修手",
+              "scrapper": "铁板鱼",
+              "near1": "脚离它有多近",
+              "near2": "到中心的距离（单位）",
+              "near3": "两个单位以内的时间",
+              "rate1": "一轮就打死",
+              "rate2": "单独一只铁板鱼，脑子里",
+              "goal": "目标 90%"
+            },
+            "swing": {
+              "eyebrow": "那双手",
+              "title": "子弹还在路上，炸弹已经摆开了",
+              "c1": "炸弹鱼举起炸弹。趁炸弹露着打中九发，它就死。",
+              "c2": "炸弹一露出来，就在大约六帧里往旁边摆出两个单位，而子弹飞过去也正好要这么久。",
+              "c3": "左：子弹落在炸弹后面，枪放开了它，第一发打中晚了 30 帧。右：第九发赶上了。",
+              "c4": "同一个网络，中间一轮都没练，改的只是瞄准。",
+              "isTitle": "瞄炸弹现在的位置",
+              "willTitle": "瞄炸弹五帧以后的位置",
+              "frame": "第 {n} 帧",
+              "open": "炸弹露着",
+              "alive": "中了八发：炸弹扔出来了",
+              "dead": "中了九发：一轮打死",
+              "resTitle": "单独一只炸弹鱼，一轮就打死的比例，脑子里",
+              "resSub": "旧的瞄法 5,332 只，新的 5,487 只"
             }
           },
           "charts": {
+            "mn_aria": "离线世界里一轮打死的比例，按练习的轮数，第 961 轮到第 1,340 轮。炸弹鱼从 59% 升到 96%，在枪盯住露弱点的巨大鲑鱼、瞄准带上提前量的地方各跳了一级。铁板鱼原本是 92%，有了身体之后掉到 60%，又回到 90%。",
+            "mn_steel": "炸弹鱼",
+            "mn_scrap": "铁板鱼",
+            "mn_gapTip": "铁板鱼有了身体，重数一遍",
+            "mn_body": "铁板鱼有了身体",
+            "mn_gun": "弱点露着，枪就不离开",
+            "mn_aim": "瞄准带上提前量",
+            "mn_round": "练习轮数",
+            "mn_at": "第几轮：",
+            "tn_aria": "危险度 100% 下，六个版本各打十局真游戏的存活秒数。平均值从 22.4 秒升到 38.1、65.9、67.2、78.3 和 80.6 秒，每个版本内部的差别都很大。",
+            "tn_wave": "第一波结束",
+            "tn_seconds": "存活秒数",
+            "tn_game": "一局",
+            "tn_meanKey": "平均 ± 一个标准误",
+            "tn_mean": "存活",
+            "tn_bosses": "每局打死的巨大鲑鱼",
+            "tn_eggs": "每局交的蛋",
+            "tn_cleared": "过了第一波",
+            "tn_version": "开打的时间",
+            "kd_aria": "每种巨大鲑鱼一轮打死的比例。离线世界里，从第 961 轮到第 1,340 轮，十种里有九种到了 90% 以上，垫肩飞鱼是 79%。32 局真游戏里，从垫肩飞鱼的 8 只一只没有，到蛇鱼的 12 只全部。",
+            "kd_goal": "目标",
+            "kd_start": "脑子里，第 961 轮",
+            "kd_now": "脑子里，第 1,340 轮",
+            "kd_real": "32 局真游戏",
+            "kd_kind": "巨大鲑鱼",
+            "kd_steelhead": "炸弹鱼",
+            "kd_flyfish": "垫肩飞鱼",
+            "kd_scrapper": "铁板鱼",
+            "kd_eel": "蛇鱼",
+            "kd_stinger": "高塔鱼",
+            "kd_maws": "鼹鼠鱼",
+            "kd_drizzler": "蝙蝠鱼",
+            "kd_fishstick": "柱鱼",
+            "kd_flipper": "潜水鱼",
+            "kd_lid": "锅盖鱼",
             "metric": "指标",
             "cl_aria": "最低危险度下的熊教练，11 月 7 日到 21 日：每天的局里，过了第一波、过了两波以上、打完整局的比例。",
             "cl_w1": "过了第一波",
@@ -16898,6 +17907,111 @@ LEAD_FRAMES = lead_frames()
           p90: [29.4, 31.1, 33.1, 30.7, 32.2, 34.0, 33.0],
           eel: [4.9, 6.1, 8.3, 7.3, 7.2, 5.4, 2.9],
         },
+        /* 29 December, AgentZero's practice in the offline world: the share of
+     Steelheads and of Scrappers killed in one round among those hit, one
+     boss of the kind at a time with at most three lesser Salmonids, 192
+     waves a point, by the round of practice. `gap`: the Scrapper counted
+     again with its body; `marks`: the rounds from which the gun stays on an
+     open boss, and from which the aim leads the bomb. From the counts kept
+     beside the learner's log */
+        mends: {
+          rounds: [
+            961, 1020, 1040, 1060, 1080, 1100, 1120, 1140, 1160, 1180, 1200,
+            1220, 1227, 1240, 1260, 1280, 1284, 1293, 1300, 1320, 1340,
+          ],
+          steel: [
+            59, 61, 67, 67, 71, 69, 71, 72, 75, 76, 79, 79, 85, 87, 87, 88, 87,
+            95, 96, 96, 96,
+          ],
+          scrap: [
+            87, 90, 91, 90, 90, 91, 92, 92, 92, 72, 80, 85, 88, 89, 87, 89, 90,
+            91, 89, 90, 90,
+          ],
+          gap: [1166, 60],
+          marks: [
+            [1226, "mn_gun"],
+            [1290, "mn_aim"],
+          ],
+        },
+        /* Ten real games a version at hazard 100% (the same ten seeds,
+     Spawning Grounds, high tide, by day), 28 December 02:31 to 29 December
+     09:20: when its games began, the seconds alive in each, the mean and
+     its standard error, the bosses killed and golden eggs banked a game,
+     and the first waves cleared. From the games' own records */
+        tens: [
+          {
+            at: [28, "02:31"],
+            alive: [21.8, 36.7, 23.2, 17.2, 34.1, 17.9, 26.3, 12.2, 13.2, 21.2],
+            mean: [22.4, 2.6],
+            bosses: 0,
+            eggs: 0,
+            cleared: 0,
+          },
+          {
+            at: [28, "05:30"],
+            alive: [24.7, 29.8, 61.7, 40.1, 31.1, 45.7, 38.5, 51.5, 42.5, 15.5],
+            mean: [38.1, 4.2],
+            bosses: 0.1,
+            eggs: 0.1,
+            cleared: 0,
+          },
+          {
+            at: [28, "16:29"],
+            alive: [
+              27.5, 82.9, 49.3, 63.8, 81.6, 18.1, 84.1, 134.4, 31.1, 86.8,
+            ],
+            mean: [65.9, 11.2],
+            bosses: 1.9,
+            eggs: 2.6,
+            cleared: 1,
+          },
+          {
+            at: [28, "23:39"],
+            alive: [
+              51.2, 48.0, 82.6, 98.5, 83.7, 91.1, 54.2, 100.0, 50.6, 12.0,
+            ],
+            mean: [67.2, 9.0],
+            bosses: 2.0,
+            eggs: 2.0,
+            cleared: 0,
+          },
+          {
+            at: [29, "06:17"],
+            alive: [
+              59.1, 78.7, 45.4, 38.3, 154.1, 81.9, 54.1, 155.1, 17.4, 98.8,
+            ],
+            mean: [78.3, 14.7],
+            bosses: 4.0,
+            eggs: 5.6,
+            cleared: 2,
+          },
+          {
+            at: [29, "09:01"],
+            alive: [
+              87.3, 27.7, 91.8, 64.1, 84.8, 149.9, 39.7, 94.1, 66.8, 100.0,
+            ],
+            mean: [80.6, 10.8],
+            bosses: 3.8,
+            eggs: 4.1,
+            cleared: 1,
+          },
+        ],
+        /* One-round kills by kind, percent of the bosses that were hit: in the
+     offline world one of the kind at a time at round 961 and round 1340
+     (192 waves a kind), and in the 32 real games of 29 December at hazard
+     20% and 40% (dead in one round, hit) */
+        kinds: [
+          ["kd_flyfish", 62, 79, 0, 8],
+          ["kd_scrapper", 60, 90, 7, 22],
+          ["kd_lid", 90, 95, 8, 11],
+          ["kd_drizzler", 90, 95, 7, 12],
+          ["kd_steelhead", 59, 96, 3, 17],
+          ["kd_flipper", 76, 96, 5, 8],
+          ["kd_maws", 94, 97, 4, 8],
+          ["kd_eel", 96, 99, 12, 12],
+          ["kd_fishstick", 94, 100, 18, 22],
+          ["kd_stinger", 98, 100, 9, 10],
+        ],
       };
 
       /* ------------------------------------------------------------- the charts */
@@ -19015,6 +20129,340 @@ LEAD_FRAMES = lead_frames()
             ],
           };
         },
+      };
+
+      /** Two kinds of boss through a day of practice and mending */
+      CHARTS.mends = {
+        draw(w, L) {
+          const d = DATA.mends;
+          const narrow = w < 560;
+          const left = 46;
+          const right = narrow ? 16 : 24;
+          const top = 58;
+          const bottom = 268;
+          const h = bottom + 42;
+          const x = scale(950, 1345, left, w - right);
+          const y = scale(50, 100, bottom, top);
+          const root = svg("svg", {
+            viewBox: `0 0 ${w} ${h}`,
+            width: w,
+            height: h,
+            role: "img",
+            "aria-label": L("mn_aria"),
+          });
+          for (const v of [50, 60, 70, 80, 90, 100])
+            root.append(
+              svg("line", {
+                x1: left,
+                x2: w - right,
+                y1: y(v),
+                y2: y(v),
+                class: v === 50 ? "baseline" : "grid",
+              }),
+              label(left - 8, y(v) + 4, `${v}%`, "t-axis", {
+                "text-anchor": "end",
+              }),
+            );
+          for (const v of narrow
+            ? [1000, 1150, 1300]
+            : [1000, 1100, 1200, 1300])
+            root.append(
+              label(x(v), bottom + 18, `${v}`, "t-axis", {
+                "text-anchor": "middle",
+              }),
+            );
+          root.append(
+            label(w - right, bottom + 36, L("mn_round"), "t-axis", {
+              "text-anchor": "end",
+            }),
+          );
+          // What was mended, and from which round
+          [[d.gap[0], "mn_body"], ...d.marks].forEach(([r, words], i) => {
+            const above = 44 - i * 15;
+            root.append(
+              svg("line", {
+                x1: x(r),
+                x2: x(r),
+                y1: above + 4,
+                y2: bottom,
+                class: "refline",
+              }),
+              label(x(r) - 6, above, L(words), "t-note", {
+                "text-anchor": "end",
+              }),
+            );
+          });
+          const cut = d.rounds.findIndex((r) => r > d.gap[0]);
+          const line = (key, cls, from, to) =>
+            root.append(
+              svg("polyline", {
+                points: d.rounds
+                  .slice(from, to)
+                  .map((r, i) => `${x(r)},${y(d[key][from + i])}`)
+                  .join(" "),
+                class: `line ${cls}-stroke`,
+              }),
+            );
+          line("steel", "c-policy", 0);
+          line("scrap", "c-idm", 0, cut);
+          root.append(
+            svg("polyline", {
+              points: [
+                [d.rounds[cut - 1], d.scrap[cut - 1]],
+                d.gap,
+                [d.rounds[cut], d.scrap[cut]],
+              ]
+                .map(([r, v]) => `${x(r)},${y(v)}`)
+                .join(" "),
+              class: "line c-idm-stroke dashed",
+            }),
+          );
+          line("scrap", "c-idm", cut);
+          for (const [key, cls] of [
+            ["scrap", "c-idm"],
+            ["steel", "c-policy"],
+          ])
+            d.rounds.forEach((r, i) =>
+              root.append(
+                svg("circle", {
+                  cx: x(r),
+                  cy: y(d[key][i]),
+                  r: narrow ? 3 : 4,
+                  class: `dot ${cls}`,
+                  "data-tip": `${L(`mn_${key}`)} · ${L("mn_at")} ${r} · ${d[key][i]}%`,
+                }),
+              ),
+            );
+          root.append(
+            svg("circle", {
+              cx: x(d.gap[0]),
+              cy: y(d.gap[1]),
+              r: narrow ? 4 : 5,
+              class: "hollow c-idm-stroke",
+              "data-tip": `${L("mn_gapTip")} · ${d.gap[1]}%`,
+            }),
+          );
+          return root;
+        },
+        legend: (L) =>
+          legend([
+            ["c-policy", L("mn_steel")],
+            ["c-idm", L("mn_scrap")],
+            ["ring", L("mn_gapTip")],
+          ]),
+        table(L) {
+          const d = DATA.mends;
+          const rows = d.rounds.map((r, i) => [
+            r,
+            `${d.steel[i]}%`,
+            `${d.scrap[i]}%`,
+          ]);
+          rows.splice(
+            d.rounds.findIndex((r) => r > d.gap[0]),
+            0,
+            [`${d.gap[0]} · ${L("mn_body")}`, "–", `${d.gap[1]}%`],
+          );
+          return { head: [L("mn_round"), L("mn_steel"), L("mn_scrap")], rows };
+        },
+      };
+
+      /** A December moment in the page's language */
+      const decAt = ([day, time]) =>
+        LANG === "zh" ? `12 月 ${day} 日 ${time}` : `${day} Dec ${time}`;
+
+      /** Ten real games a version at hazard 100% */
+      CHARTS.tens = {
+        draw(w, L) {
+          const d = DATA.tens;
+          const narrow = w < 560;
+          const left = narrow ? 6 : 116;
+          const right = narrow ? 16 : 24;
+          const rowH = narrow ? 50 : 36;
+          const top = narrow ? 40 : 30;
+          const end = top + d.length * rowH - 8;
+          const h = end + 44;
+          const x = scale(0, 160, left, w - right);
+          const root = svg("svg", {
+            viewBox: `0 0 ${w} ${h}`,
+            width: w,
+            height: h,
+            role: "img",
+            "aria-label": L("tn_aria"),
+          });
+          for (const v of [0, 25, 50, 75, 100, 125, 150]) {
+            root.append(
+              svg("line", {
+                x1: x(v),
+                x2: x(v),
+                y1: v === 100 ? 6 : top - 14,
+                y2: end,
+                class: v === 100 ? "refline" : v ? "grid" : "baseline",
+              }),
+            );
+            if (!narrow || v % 50 === 0)
+              root.append(
+                label(x(v), end + 18, `${v}`, "t-axis", {
+                  "text-anchor": v ? "middle" : "start",
+                }),
+              );
+          }
+          root.append(
+            label(x(100) - 6, 13, L("tn_wave"), "t-note", {
+              "text-anchor": "end",
+            }),
+            label(w - right, end + 36, L("tn_seconds"), "t-axis", {
+              "text-anchor": "end",
+            }),
+          );
+          d.forEach((v, i) => {
+            const cy = top + i * rowH + (narrow ? 14 : 8);
+            const [m, e] = v.mean;
+            root.append(rowName(left, cy, decAt(v.at), narrow));
+            for (const s of v.alive)
+              root.append(
+                svg("circle", {
+                  cx: x(s),
+                  cy,
+                  r: 4,
+                  class: "hollow c-base-stroke",
+                  "data-tip": `${decAt(v.at)} · ${fmt(s, 1)} s`,
+                }),
+              );
+            root.append(
+              svg("line", {
+                x1: x(m - e),
+                x2: x(m + e),
+                y1: cy,
+                y2: cy,
+                class: "whisker c-policy-stroke",
+              }),
+              svg("circle", {
+                cx: x(m),
+                cy,
+                r: 6,
+                class: "dot c-policy",
+                "data-tip": `${decAt(v.at)} · ${L("tn_mean")} ${fmt(m, 1)} ± ${fmt(e, 1)} s · ${L("tn_bosses")} ${fmt(v.bosses, 1)} · ${L("tn_eggs")} ${fmt(v.eggs, 1)}`,
+              }),
+            );
+          });
+          return root;
+        },
+        legend: (L) =>
+          legend([
+            ["ring old", L("tn_game")],
+            ["c-policy", L("tn_meanKey")],
+          ]),
+        table: (L) => ({
+          head: [
+            L("tn_version"),
+            L("tn_mean"),
+            L("tn_bosses"),
+            L("tn_eggs"),
+            L("tn_cleared"),
+          ],
+          rows: DATA.tens.map((v) => [
+            decAt(v.at),
+            `${fmt(v.mean[0], 1)} ± ${fmt(v.mean[1], 1)} s`,
+            fmt(v.bosses, 1),
+            fmt(v.eggs, 1),
+            `${v.cleared} / 10`,
+          ]),
+        }),
+      };
+
+      /** One-round kills by kind: the lessons' start and now, and the real game */
+      CHARTS.kinds = {
+        draw(w, L) {
+          const d = DATA.kinds;
+          const narrow = w < 560;
+          const left = narrow ? 8 : 150;
+          const right = narrow ? 14 : 24;
+          const rowH = narrow ? 44 : 32;
+          const top = narrow ? 44 : 32;
+          const end = top + d.length * rowH - 6;
+          const h = end + 24;
+          const x = scale(0, 100, left, w - right);
+          const root = svg("svg", {
+            viewBox: `0 0 ${w} ${h}`,
+            width: w,
+            height: h,
+            role: "img",
+            "aria-label": L("kd_aria"),
+          });
+          for (const v of [0, 25, 50, 75, 90, 100]) {
+            root.append(
+              svg("line", {
+                x1: x(v),
+                x2: x(v),
+                y1: v === 90 ? 6 : top - 14,
+                y2: end,
+                class: v === 90 ? "refline" : v ? "grid" : "baseline",
+              }),
+            );
+            if (v !== 90)
+              root.append(
+                label(x(v), end + 18, `${v}%`, "t-axis", {
+                  "text-anchor": v === 100 ? "end" : v ? "middle" : "start",
+                }),
+              );
+          }
+          root.append(
+            label(x(90) - 6, 13, L("kd_goal"), "t-note", {
+              "text-anchor": "end",
+            }),
+          );
+          d.forEach(([kind, start, now, won, hit], i) => {
+            const cy = top + i * rowH + (narrow ? 12 : 6);
+            const real = (100 * won) / hit;
+            root.append(
+              rowName(left, cy, L(kind), narrow),
+              svg("line", {
+                x1: x(start),
+                x2: x(now),
+                y1: cy,
+                y2: cy,
+                class: "dumbbell",
+              }),
+              svg("circle", {
+                cx: x(real),
+                cy,
+                r: 5.5,
+                class: "hollow c-policy-stroke",
+                "data-tip": `${L(kind)} · ${L("kd_real")} · ${won} / ${hit}`,
+              }),
+              svg("circle", {
+                cx: x(start),
+                cy,
+                r: 5,
+                class: "old",
+                "data-tip": `${L(kind)} · ${L("kd_start")} · ${start}%`,
+              }),
+              svg("circle", {
+                cx: x(now),
+                cy,
+                r: 6,
+                class: "dot c-idm",
+                "data-tip": `${L(kind)} · ${L("kd_now")} · ${now}%`,
+              }),
+            );
+          });
+          return root;
+        },
+        legend: (L) =>
+          legend([
+            ["ring old", L("kd_start")],
+            ["c-idm", L("kd_now")],
+            ["ring c-policy-stroke", L("kd_real")],
+          ]),
+        table: (L) => ({
+          head: [L("kd_kind"), L("kd_start"), L("kd_now"), L("kd_real")],
+          rows: DATA.kinds.map(([kind, start, now, won, hit]) => [
+            L(kind),
+            `${start}%`,
+            `${now}%`,
+            `${won} / ${hit}`,
+          ]),
+        }),
       };
 
       /* Scenes: canvas animations that explain a mechanism. Each is drawn from the
@@ -21527,6 +22975,766 @@ LEAD_FRAMES = lead_frames()
               size: 15,
               color: BOARD.ink3,
               alpha: span(t, 12.6, 13.1),
+            });
+          }
+          drawFoot(ctx, t, this, T);
+          drawFade(ctx, t, this);
+        },
+      };
+
+      /* The loop between the two worlds, with one find: a Scrapper without a
+   body. The network walks into it in the head, which the count of how near
+   the feet come shows beside the real game's; the head gets a body, and the
+   practice begins again. The counts are real (bodies by half units of
+   distance, 29 December); the stages are drawn. */
+      SCENES.worlds = {
+        duration: 17,
+        poster: 9.6,
+        captions: [
+          [0, 3.8, "c1"],
+          [3.8, 7.6, "c2"],
+          [7.6, 11.4, "c3"],
+          [11.4, 17, "c4"],
+        ],
+        /* Share of the time within 8 units of a Scrapper, by half unit */
+        near: {
+          head: [
+            1.1, 3.3, 4.2, 5.8, 5.6, 6.6, 7.1, 7.5, 7.4, 7.9, 7.7, 7.2, 7.6,
+            8.2, 7.0, 5.7,
+          ],
+          real: [
+            0.1, 0.0, 0.0, 0.7, 3.7, 6.3, 6.2, 5.9, 6.6, 7.9, 8.8, 10.0, 9.2,
+            11.1, 10.9, 12.5,
+          ],
+        },
+        draw(ctx, t, T) {
+          drawHead(ctx, T);
+          const W = 420;
+          const H = 250;
+          const Y = 168;
+          const XL = 56;
+          const XR = SCENE_W - 56 - W;
+          const many = 1 - span(t, 3.4, 4.0);
+          const one = span(t, 3.7, 4.3);
+          const found = span(t, 7.9, 8.5);
+          const mended = span(t, 11.7, 12.4);
+          const intro = span(t, 0.2, 0.8);
+
+          const stage = (x, title, sub, color) => {
+            put(ctx, title, x, Y - 22, {
+              face: "display",
+              size: 22,
+              weight: 700,
+              color,
+              alpha: intro,
+            });
+            put(ctx, sub, x + W, Y - 22, {
+              size: 15,
+              color: BOARD.ink3,
+              align: "right",
+              alpha: intro,
+            });
+            ctx.save();
+            ctx.globalAlpha = intro;
+            ctx.fillStyle = BOARD.panel;
+            rrect(ctx, x, Y, W, H, 10);
+            ctx.fill();
+            ctx.strokeStyle = BOARD.rule;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            ctx.restore();
+          };
+          stage(XL, T("head"), T(t < 3.7 ? "headMany" : "headOne"), BOARD.idm);
+          stage(
+            XR,
+            T("real"),
+            T(t < 3.7 ? "realMany" : "realOne"),
+            BOARD.policy,
+          );
+
+          // A round of practice: many small waves at once; the real game: one
+          if (many > 0) {
+            const rand = seeded(7);
+            const cols = 20;
+            const rows = 11;
+            const cw = (W - 24) / cols;
+            const ch = (H - 24) / rows;
+            for (let i = 0; i < cols * rows; i++) {
+              const cx = XL + 12 + (i % cols) * cw;
+              const cy = Y + 12 + Math.floor(i / cols) * ch;
+              const phase = rand() * 6.28;
+              const speed = 3 + rand() * 4;
+              const born = 0.5 + rand() * 1.4;
+              ctx.save();
+              ctx.globalAlpha = many * span(t, born, born + 0.3);
+              ctx.fillStyle = BOARD.raise;
+              rrect(ctx, cx + 1.5, cy + 1.5, cw - 3, ch - 3, 3);
+              ctx.fill();
+              ctx.fillStyle = BOARD.idm;
+              ctx.beginPath();
+              ctx.arc(
+                cx + cw / 2 + Math.cos(phase + t * speed) * cw * 0.24,
+                cy + ch / 2 + Math.sin(phase * 2 + t * speed * 0.8) * ch * 0.24,
+                2.4,
+                0,
+                Math.PI * 2,
+              );
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+
+          // Meanwhile one player in one real wave
+          if (many > 0) {
+            ctx.save();
+            ctx.globalAlpha = many * intro;
+            ctx.fillStyle = BOARD.policy;
+            ctx.beginPath();
+            ctx.arc(
+              XR + W / 2 + Math.cos(t * 0.9) * 90,
+              Y + H / 2 + Math.sin(t * 1.3) * 46,
+              11,
+              0,
+              Math.PI * 2,
+            );
+            ctx.fill();
+            ctx.restore();
+            for (const [x, big, small, color] of [
+              [XL, "headBig", "headSmall", BOARD.idm],
+              [XR, "realBig", "realSmall", BOARD.policy],
+            ]) {
+              const alpha = many * span(t, 1.0, 1.6);
+              put(ctx, T(big), x, 494, {
+                face: "display",
+                size: 46,
+                weight: 700,
+                color,
+                alpha,
+              });
+              put(ctx, T(small), x, 526, {
+                size: 17,
+                color: BOARD.ink3,
+                alpha,
+              });
+            }
+          }
+
+          // The Scrapper from above, and the way of the feet to it
+          const scrapper = (x, body, hurt) => {
+            ctx.save();
+            ctx.translate(x, Y + H / 2);
+            ctx.beginPath();
+            ctx.arc(0, 0, 54, 0, Math.PI * 2);
+            if (body > 0) {
+              ctx.save();
+              ctx.globalAlpha *= body;
+              ctx.fillStyle = "#3a4354";
+              ctx.fill();
+              ctx.restore();
+            }
+            ctx.setLineDash(body < 0.5 ? [5, 6] : []);
+            ctx.strokeStyle = body < 0.5 ? BOARD.ink3 : BOARD.ink2;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.setLineDash([]);
+            // Its plates: to the front, on the left of the picture
+            ctx.strokeStyle = BOARD.ink2;
+            ctx.lineWidth = 9;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.arc(0, 0, 66, Math.PI * 0.72, Math.PI * 1.28);
+            ctx.stroke();
+            if (hurt > 0) {
+              ctx.globalAlpha *= hurt;
+              ctx.strokeStyle = BOARD.bad;
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.arc(0, 0, 60, -0.5, 0.5);
+              ctx.stroke();
+            }
+            ctx.restore();
+          };
+          const feet = (x, y, color) => {
+            ctx.save();
+            ctx.fillStyle = color;
+            ctx.strokeStyle = BOARD.bg;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(x, y, 11, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          };
+          const shots = (x1, y1, x2, y2, u0) => {
+            for (let k = 0; k < 3; k++) {
+              const u = (u0 + k / 3) % 1;
+              ctx.save();
+              ctx.fillStyle = BOARD.egg;
+              ctx.globalAlpha *= 1 - u * 0.4;
+              ctx.beginPath();
+              ctx.arc(lerp(x1, x2, u), lerp(y1, y2, u), 4, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+          };
+          if (one > 0) {
+            ctx.save();
+            ctx.globalAlpha = one;
+            const cl = XL + W * 0.52;
+            const cr = XR + W * 0.52;
+            const mid = Y + H / 2;
+            // Round to its bare back, from below; the real one, and the
+            // mended one, keep the feet out
+            const round = (cx, u, bump) => {
+              const a = lerp(2.5, 0.12, ease(u));
+              const r = lerp(150, 92, ease(u)) + bump;
+              return [cx + Math.cos(a) * r, mid + Math.sin(a) * r * 0.86];
+            };
+            const bump = (s) => 14 * Math.max(0, Math.sin(s * 5)) ** 6;
+            // In the head: straight in, and shooting from inside
+            scrapper(cl, mended, mended * Math.max(0, Math.sin(t * 5)) ** 6);
+            const walk = ease(span(t, 4.4, 5.8));
+            const inside = [cl + 8, mid + 6];
+            const from = [XL + 210, Y + H - 18];
+            const out = ease(span(t, 11.7, 12.3));
+            const [ox, oy] = round(cl, span(t, 12.3, 13.4), bump(t));
+            const p = [
+              lerp(lerp(from[0], inside[0], walk), ox, out),
+              lerp(lerp(from[1], inside[1], walk), oy, out),
+            ];
+            if (t > 5.9 && t < 11.6)
+              shots(p[0], p[1], cl - 44, mid - 8, t * 2.2);
+            if (t > 13.5) shots(p[0], p[1], cl + 50, mid + 4, t * 2.2);
+            feet(p[0], p[1], BOARD.idm);
+            scrapperLabel(cl, T("scrapper"));
+            // In the real game: round it, and pushed off when it touches
+            scrapper(
+              cr,
+              1,
+              Math.max(0, Math.sin(t * 5)) ** 6 * span(t, 6, 6.2),
+            );
+            const q = round(cr, span(t, 4.4, 6.0), t > 6 ? bump(t) : 0);
+            if (t > 6.1) shots(q[0], q[1], cr + 50, mid + 4, t * 2.2);
+            feet(q[0], q[1], BOARD.policy);
+            scrapperLabel(cr, T("scrapper"));
+            // The find, ringed
+            if (found > 0 && mended < 1) {
+              ctx.globalAlpha = one * found * (1 - mended);
+              ctx.strokeStyle = BOARD.bad;
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.arc(cl, mid, 84 + 5 * Math.sin(t * 4), 0, Math.PI * 2);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+          function scrapperLabel(x, words) {
+            put(ctx, words, x + 6, Y + 26, {
+              size: 14,
+              color: BOARD.ink3,
+              align: "center",
+            });
+          }
+
+          // The loop between the worlds
+          const mx = SCENE_W / 2;
+          const go = span(t, 3.9, 4.5);
+          const back = span(t, 8.6, 9.2);
+          if (go > 0) {
+            ctx.save();
+            ctx.globalAlpha = go;
+            arrow(ctx, XL + W + 26, Y + 74, XR - 26, Y + 74, BOARD.ink2, 3, 14);
+            ctx.restore();
+            put(ctx, T("plays"), mx, Y + 56, {
+              size: 17,
+              weight: 600,
+              align: "center",
+              alpha: go,
+            });
+            put(ctx, T("playsSub"), mx, Y + 98, {
+              size: 14,
+              color: BOARD.ink3,
+              align: "center",
+              alpha: go,
+            });
+          }
+          if (back > 0) {
+            const warm = mix(BOARD.bad, BOARD.egg, mended);
+            ctx.save();
+            ctx.globalAlpha = back;
+            arrow(ctx, XR - 26, Y + 176, XL + W + 26, Y + 176, warm, 3, 14);
+            ctx.restore();
+            put(ctx, T("mend"), mx, Y + 158, {
+              size: 17,
+              weight: 600,
+              color: warm,
+              align: "center",
+              alpha: back,
+            });
+            put(ctx, T("mendSub"), mx, Y + 200, {
+              size: 14,
+              color: BOARD.ink3,
+              align: "center",
+              alpha: back,
+            });
+          }
+
+          // Counted alike: how near the feet come
+          const bars = span(t, 5.0, 5.6) * (1 - span(t, 11.4, 11.8));
+          if (bars > 0) {
+            const grow = easeOut(span(t, 5.2, 7.0));
+            const base = 556;
+            const bw = W / 16;
+            for (const [x, key, color] of [
+              [XL, "head", BOARD.idm],
+              [XR, "real", BOARD.policy],
+            ]) {
+              this.near[key].forEach((v, i) => {
+                const bh = v * 7.6 * grow;
+                ctx.save();
+                ctx.globalAlpha = bars * (i < 4 ? 1 : 1 - 0.6 * found);
+                ctx.fillStyle = i < 4 ? mix(color, BOARD.bad, found) : color;
+                ctx.fillRect(x + i * bw + 1.5, base - bh, bw - 3, bh);
+                ctx.restore();
+              });
+              ctx.save();
+              ctx.globalAlpha = bars;
+              ctx.fillStyle = BOARD.rule;
+              ctx.fillRect(x, base, W, 1.5);
+              ctx.restore();
+              for (const [u, words] of [
+                [0, "0"],
+                [4, "2"],
+                [16, "8"],
+              ])
+                put(ctx, words, x + u * bw, base + 18, {
+                  face: "mono",
+                  size: 13,
+                  color: BOARD.ink3,
+                  align: u === 16 ? "right" : u ? "center" : "left",
+                  alpha: bars,
+                });
+              put(ctx, key === "head" ? "14%" : "0.8%", x + 2 * bw, base - 62, {
+                face: "mono",
+                size: 22,
+                weight: 600,
+                color: BOARD.bad,
+                align: "center",
+                alpha: bars * found,
+              });
+            }
+            put(ctx, T("near1"), mx, base - 52, {
+              size: 16,
+              color: BOARD.ink2,
+              align: "center",
+              alpha: bars,
+            });
+            put(ctx, T("near2"), mx, base - 30, {
+              size: 14,
+              color: BOARD.ink3,
+              align: "center",
+              alpha: bars,
+            });
+            put(ctx, T("near3"), mx, base - 6, {
+              size: 14,
+              color: BOARD.bad,
+              align: "center",
+              alpha: bars * found,
+            });
+          }
+
+          // After the mend: the one-round rate through the drop and back
+          const after = span(t, 12.0, 12.5);
+          if (after > 0) {
+            const d = DATA.mends;
+            const x = scale(1015, 1345, 300, SCENE_W - 300);
+            const y = scale(55, 100, 566, 452);
+            put(ctx, T("rate1"), 56, 480, {
+              size: 17,
+              weight: 600,
+              alpha: after,
+            });
+            put(ctx, T("rate2"), 56, 504, {
+              size: 14,
+              color: BOARD.ink3,
+              alpha: after,
+            });
+            const points = d.rounds.flatMap((r, i) =>
+              r < 1015
+                ? []
+                : r > d.gap[0] && d.rounds[i - 1] < d.gap[0]
+                  ? [d.gap, [r, d.scrap[i]]]
+                  : [[r, d.scrap[i]]],
+            );
+            const till = lerp(1015, 1345, span(t, 12.3, 15.6));
+            ctx.save();
+            ctx.globalAlpha = after;
+            ctx.fillStyle = BOARD.grid;
+            ctx.fillRect(300, 566, SCENE_W - 600, 1.5);
+            ctx.setLineDash([4, 5]);
+            ctx.strokeStyle = BOARD.ink3;
+            ctx.beginPath();
+            ctx.moveTo(300, y(90));
+            ctx.lineTo(SCENE_W - 300, y(90));
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.strokeStyle = BOARD.idm;
+            ctx.lineWidth = 3.5;
+            ctx.lineJoin = "round";
+            ctx.beginPath();
+            points.forEach(([r, v], i) => {
+              if (!i) return ctx.moveTo(x(r), y(v));
+              const [r0, v0] = points[i - 1];
+              if (r0 > till) return;
+              const u = clamp((till - r0) / (r - r0));
+              ctx.lineTo(x(lerp(r0, r, u)), y(lerp(v0, v, u)));
+            });
+            ctx.stroke();
+            ctx.restore();
+            for (const [r, v, words, dx, dy, color] of [
+              [1090, 90, "92%", 0, -14, BOARD.ink2],
+              [d.gap[0], 60, "60%", 14, 6, BOARD.bad],
+              [1340, 90, "90%", 16, 7, BOARD.idm],
+            ])
+              put(ctx, words, x(r) + dx, y(v) + dy, {
+                face: "mono",
+                size: 20,
+                weight: 600,
+                color,
+                align: r === 1090 ? "center" : "left",
+                alpha: after * span(till, r - 6, r + 1),
+              });
+            put(ctx, T("goal"), SCENE_W - 286, y(90) - 18, {
+              size: 13,
+              color: BOARD.ink3,
+              alpha: after * (1 - span(till, 1330, 1338)),
+            });
+          }
+          drawFoot(ctx, t, this, T);
+          drawFade(ctx, t, this);
+        },
+      };
+
+      /* A Steelhead's bomb in the frames of its throw, slowed down: aimed at
+   where it is, the shots pass behind it as it swings and the gun lets go;
+   aimed at where it will be, nine land in time. The frames are measured, the
+   fish is drawn. */
+      SCENES.swing = {
+        duration: 16,
+        poster: 8.6,
+        captions: [
+          [0, 3.4, "c1"],
+          [3.4, 7.0, "c2"],
+          [7.0, 12.0, "c3"],
+          [12.0, 16, "c4"],
+        ],
+        draw(ctx, t, T) {
+          drawHead(ctx, T);
+          const W = 560;
+          const H = 330;
+          const Y = 158;
+          // The frame of the throw at this moment: slowest while it swings
+          const f =
+            t < 3.0
+              ? lerp(66, 80, span(t, 0.6, 3.0))
+              : t < 7.0
+                ? lerp(80, 98, span(t, 3.0, 7.0))
+                : lerp(98, 168, span(t, 7.0, 11.8));
+          const OPEN = 86;
+          const SHUT = 162;
+          const UNIT = 52;
+          const show = span(t, 0.2, 0.8) * (1 - span(t, 12.0, 12.5));
+
+          /** Where the bomb is at a frame: units aside, units up */
+          const bombAt = (k) => {
+            const up = easeOut(clamp((k - 66) / 18));
+            const u = clamp((k - OPEN) / 6);
+            const round = u * u * (3 - 2 * u);
+            return [2 * (1 - round), lerp(-0.4, 1.9, up) + 0.5 * round];
+          };
+          const FLIGHT = 6;
+          const old = [];
+          for (const k of [82, 88]) old.push([k, bombAt(k), false]);
+          for (let k = 116; k <= 158; k += 6)
+            old.push([k - FLIGHT, bombAt(k), true]);
+          const led = [];
+          for (let i = 0; i < 9; i++)
+            led.push([85 + 6 * i, bombAt(91 + 6 * i), true]);
+          const burst = led[8][0] + FLIGHT;
+
+          const side = (x, title, color, volley, lead) => {
+            const cx = x + W / 2;
+            const cy = Y + 236;
+            const at = ([a, b]) => [cx + a * UNIT, cy - 58 - b * UNIT];
+            const gone = lead && f >= burst;
+            ctx.save();
+            ctx.globalAlpha = show;
+            ctx.fillStyle = BOARD.panel;
+            rrect(ctx, x, Y, W, H, 10);
+            ctx.fill();
+            ctx.clip();
+            // The fish: a broad body, a helmet, two eyes
+            if (!gone) {
+              ctx.fillStyle = "#33413f";
+              rrect(ctx, cx - 82, cy - 40, 164, 180, 60);
+              ctx.fill();
+              ctx.fillStyle = "#4a5a57";
+              rrect(ctx, cx - 58, cy - 66, 116, 92, 44);
+              ctx.fill();
+              ctx.fillStyle = "#6d7785";
+              ctx.beginPath();
+              ctx.ellipse(cx, cy - 46, 62, 34, 0, Math.PI, 0);
+              ctx.fill();
+              ctx.fillStyle = BOARD.ink;
+              for (const e of [-22, 22]) {
+                ctx.beginPath();
+                ctx.arc(cx + e, cy - 18, 9, 0, Math.PI * 2);
+                ctx.fill();
+              }
+              ctx.fillStyle = BOARD.bg;
+              for (const e of [-22, 22]) {
+                ctx.beginPath();
+                ctx.arc(cx + e, cy - 16, 4, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+            // A Chum within reach
+            const chum = [x + 92, Y + H - 46];
+            ctx.fillStyle = "#4a5a57";
+            rrect(ctx, chum[0] - 26, chum[1] - 24, 52, 90, 24);
+            ctx.fill();
+            ctx.fillStyle = BOARD.ink;
+            for (const e of [-9, 9]) {
+              ctx.beginPath();
+              ctx.arc(chum[0] + e, chum[1] - 4, 4, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            // The bomb, open from OPEN to SHUT, then thrown
+            const here = at(bombAt(f));
+            const thrown = clamp((f - SHUT) / 6);
+            const landed = volley.filter(
+              ([k, , hit]) => hit && f >= k + FLIGHT,
+            ).length;
+            if (!gone) {
+              const [bx, by] = [here[0], here[1] + thrown * 150];
+              const r = 36 + thrown * 30;
+              const flash = volley.some(
+                ([k, , hit]) => hit && f >= k + FLIGHT && f < k + FLIGHT + 2,
+              );
+              ctx.fillStyle = flash
+                ? BOARD.ink
+                : mix(BOARD.policy, BOARD.bad, landed / 9);
+              ctx.beginPath();
+              ctx.arc(bx, by, r, 0, Math.PI * 2);
+              ctx.fill();
+              if (f >= OPEN && f < SHUT) {
+                ctx.strokeStyle = BOARD.egg;
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(bx, by, r + 7, 0, Math.PI * 2);
+                ctx.stroke();
+              }
+              // The way of its swing
+              const way = span(t, 3.4, 3.9) * (1 - span(t, 7.4, 7.9));
+              if (way > 0) {
+                ctx.save();
+                ctx.globalAlpha = show * way;
+                ctx.strokeStyle = BOARD.ink;
+                ctx.setLineDash([4, 5]);
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                for (let k = OPEN; k <= OPEN + 6; k += 0.25) {
+                  const [wx, wy] = at(bombAt(k));
+                  if (k === OPEN) ctx.moveTo(wx, wy);
+                  else ctx.lineTo(wx, wy);
+                }
+                ctx.stroke();
+                ctx.restore();
+              }
+            } else {
+              const u = clamp((f - burst) / 16);
+              const [bx, by] = at(bombAt(burst));
+              ctx.globalAlpha = show * (1 - u);
+              ctx.strokeStyle = BOARD.egg;
+              ctx.lineWidth = 10 * (1 - u) + 2;
+              ctx.beginPath();
+              ctx.arc(bx, by, 40 + 210 * easeOut(u), 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.globalAlpha = show;
+            }
+            // The aim: where the bomb is, or where it will be; the old one
+            // goes to the Chum and comes back
+            let aim = at(bombAt(lead ? Math.max(f + 5, 91) : f));
+            if (!lead) {
+              const off = ease(span(f, 93, 97)) * (1 - ease(span(f, 101, 109)));
+              aim = [lerp(aim[0], chum[0], off), lerp(aim[1], chum[1], off)];
+            }
+            const muzzle = [cx, Y + H + 10];
+            for (const [k, target, hit] of volley) {
+              const u = (f - k) / FLIGHT;
+              if (u < 0) continue;
+              // The old aim's first shots go to where the bomb was
+              const [tx, ty] = at(hit ? target : bombAt(k));
+              if (u > 1) {
+                if (!hit && f < k + 14) {
+                  ctx.save();
+                  ctx.globalAlpha = show * (1 - (f - k - 6) / 8);
+                  ctx.strokeStyle = BOARD.bad;
+                  ctx.lineWidth = 4;
+                  ctx.beginPath();
+                  ctx.moveTo(tx - 10, ty - 10);
+                  ctx.lineTo(tx + 10, ty + 10);
+                  ctx.moveTo(tx + 10, ty - 10);
+                  ctx.lineTo(tx - 10, ty + 10);
+                  ctx.stroke();
+                  ctx.restore();
+                }
+                continue;
+              }
+              ctx.fillStyle = BOARD.you;
+              ctx.beginPath();
+              ctx.arc(
+                lerp(muzzle[0], tx, u),
+                lerp(muzzle[1], ty, u),
+                lerp(11, 6, u),
+                0,
+                Math.PI * 2,
+              );
+              ctx.fill();
+            }
+            if (!gone && f < SHUT) {
+              ctx.strokeStyle = BOARD.ink;
+              ctx.lineWidth = 2.5;
+              ctx.beginPath();
+              ctx.arc(aim[0], aim[1], 17, 0, Math.PI * 2);
+              for (const [dx, dy] of [
+                [1, 0],
+                [-1, 0],
+                [0, 1],
+                [0, -1],
+              ]) {
+                ctx.moveTo(aim[0] + dx * 11, aim[1] + dy * 11);
+                ctx.lineTo(aim[0] + dx * 25, aim[1] + dy * 25);
+              }
+              ctx.stroke();
+            }
+            ctx.restore();
+
+            put(ctx, title, x, Y - 16, {
+              size: 19,
+              weight: 600,
+              color,
+              alpha: show,
+            });
+            put(
+              ctx,
+              T("frame").replace("{n}", Math.round(f)),
+              x + W - 14,
+              Y + 30,
+              {
+                face: "mono",
+                size: 16,
+                color: BOARD.ink3,
+                align: "right",
+                alpha: show,
+              },
+            );
+            put(ctx, `${landed} / 9`, x + 16, Y + 40, {
+              face: "mono",
+              size: 30,
+              weight: 600,
+              color: landed === 9 ? BOARD.egg : BOARD.ink,
+              alpha: show,
+            });
+            // The open window and the hits in it
+            const line = scale(76, 170, x, x + W);
+            const ly = Y + H + 40;
+            ctx.save();
+            ctx.globalAlpha = show;
+            ctx.fillStyle = BOARD.grid;
+            ctx.fillRect(x, ly, W, 2);
+            ctx.fillStyle = "rgba(242,182,50,0.22)";
+            ctx.fillRect(line(OPEN), ly - 12, line(SHUT) - line(OPEN), 24);
+            for (const [k, , hit] of volley) {
+              if (f < k + FLIGHT) continue;
+              ctx.fillStyle = hit ? BOARD.you : BOARD.bad;
+              ctx.fillRect(line(k + FLIGHT) - 2.5, ly - 12, 5, 24);
+            }
+            ctx.fillStyle = BOARD.ink;
+            ctx.fillRect(
+              line(Math.max(76, Math.min(f, 170))) - 1,
+              ly - 17,
+              2,
+              34,
+            );
+            ctx.restore();
+            put(ctx, T("open"), line(OPEN) + 2, ly + 30, {
+              size: 13,
+              color: BOARD.ink3,
+              alpha: show,
+            });
+            const verdict = lead
+              ? span(f, burst, burst + 3)
+              : span(f, SHUT - 2, SHUT + 1);
+            put(ctx, T(lead ? "dead" : "alive"), x + W, ly + 30, {
+              size: 15,
+              weight: 600,
+              color: lead ? BOARD.egg : BOARD.bad,
+              align: "right",
+              alpha: show * verdict,
+            });
+          };
+          side(56, T("isTitle"), BOARD.ink2, old, false);
+          side(SCENE_W - 56 - W, T("willTitle"), BOARD.idm, led, true);
+
+          // What it was worth
+          const res = span(t, 12.4, 13.0);
+          if (res > 0) {
+            put(ctx, T("resTitle"), 56, 196, {
+              size: 20,
+              weight: 600,
+              alpha: res,
+            });
+            put(ctx, T("resSub"), 56, 224, {
+              size: 16,
+              color: BOARD.ink3,
+              alpha: res,
+            });
+            [
+              [T("isTitle"), 88, BOARD.rule],
+              [T("willTitle"), 95, BOARD.idm],
+            ].forEach(([name, v, color], i) => {
+              const y = 286 + i * 110;
+              const grow = easeOut(span(t, 12.7 + i * 0.3, 13.7 + i * 0.3));
+              const full = 980;
+              put(ctx, name, 56, y, {
+                size: 19,
+                color: BOARD.ink2,
+                alpha: res,
+              });
+              ctx.save();
+              ctx.globalAlpha = res;
+              ctx.fillStyle = BOARD.panel;
+              rrect(ctx, 56, y + 16, full, 40, 5);
+              ctx.fill();
+              ctx.fillStyle = color;
+              rrect(
+                ctx,
+                56,
+                y + 16,
+                Math.max(6, (full * v * grow) / 100),
+                40,
+                5,
+              );
+              ctx.fill();
+              ctx.restore();
+              put(ctx, `${Math.round(v * grow)}%`, 56 + full + 20, y + 46, {
+                face: "mono",
+                size: 30,
+                weight: 600,
+                color: i ? BOARD.idm : BOARD.ink2,
+                alpha: res,
+              });
             });
           }
           drawFoot(ctx, t, this, T);
