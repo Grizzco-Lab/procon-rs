@@ -10,7 +10,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>ProCon Icons</title>
+    <title>Grizzco Lab: icons and art</title>
     <style>
       @font-face {
         font-family: "Lilita One";
@@ -140,6 +140,14 @@
         --icon-line: #f6f1e4;
         --icon-accent: #f6f1e4;
       }
+      .brands {
+        display: flex;
+        align-items: end;
+        gap: 14px;
+      }
+      .brands img:not(.small) {
+        border-radius: 22%;
+      }
       /* Palette */
       .swatches {
         display: grid;
@@ -216,6 +224,33 @@
       <code>--icon-halo</code> (a sticker edge around the whole icon, none by
       default).
     </p>
+
+    <h2>Brand</h2>
+    <p>
+      The camera salmon: a salmon with a camera's lens for an eye and the holes
+      of a film along its gill. <code>brand.svg</code> is square to its edges;
+      whoever shows it rounds the corners. <code>brand-small.svg</code>, with
+      fewer parts and round corners of its own, is for the browser's tab and the
+      page's top bar.
+    </p>
+    <div class="brands">
+      <img src="/icons/brand.svg" width="128" height="128" alt="brand.svg" />
+      <img src="/icons/brand.svg" width="64" height="64" alt="" />
+      <img
+        class="small"
+        src="/icons/brand-small.svg"
+        width="32"
+        height="32"
+        alt="brand-small.svg"
+      />
+      <img
+        class="small"
+        src="/icons/brand-small.svg"
+        width="16"
+        height="16"
+        alt=""
+      />
+    </div>
 
     <h2>Palette</h2>
     <p>

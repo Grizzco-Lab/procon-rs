@@ -50,7 +50,7 @@ flight. Each item says why it matters; tick it off (or delete it) once done.
   reject every other path first. Routes now check their path before their
   method, and the apps' method-first routes are gated by their prefix;
   `/favicon.ico` and the page's icon link are the brand's icon
-  (`web/icons/brand.svg`; the Studio's app icon until the rename).
+  (`web/icons/brand-small.svg`; the Studio's app icon until the rename).
 - [x] **Inkspector frames sometimes fail with 400** ("non monotonically
   increasing dts", 25 of 60 random windows, not only after a restart): the
   encoder's default 1/fps time base rounded neighbouring frames onto one

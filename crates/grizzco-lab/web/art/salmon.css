@@ -106,6 +106,7 @@
 [data-theme="salmon"] .brand-mark {
   border: 2px solid var(--sr-paper);
   border-radius: 10px;
+  background: #19c9a9;
   transform: rotate(-6deg);
 }
 

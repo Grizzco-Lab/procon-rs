@@ -1,7 +1,7 @@
 //! Grizzco Lab's dashboard server: the page with every app, the live
 //! controller view and video preview, and each app's routes
 //!
-//! - `GET /favicon.ico`: the brand's icon (`web/icons/brand.svg`); unknown
+//! - `GET /favicon.ico`: the brand's icon (`web/icons/brand-small.svg`); unknown
 //!   paths answer 404, known ones asked with another method 405
 //! - `GET /` and every app path (`/studio`, `/inspect/...`, `/cuttlefish/...`,
 //!   `/vision/...`, `/predictor/...`, `/pipeline`, see [`APPS`]): the page,
@@ -161,7 +161,7 @@ pub async fn serve(
     // The brand's icon, for browsers that ask without reading the page's link
     let favicon = warp::path!("favicon.ico").and(warp::get()).map(|| {
         let icon = ICONS
-            .get_file("brand.svg")
+            .get_file("brand-small.svg")
             .map_or(&[][..], |f| f.contents());
         warp::reply::with_header(icon, "content-type", "image/svg+xml")
     });

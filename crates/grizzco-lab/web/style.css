@@ -122,14 +122,6 @@ body[data-rec="recording"] .topbar {
 .brand-mark {
   width: 28px;
   height: 28px;
-  padding: 4px;
-  border-radius: 8px;
-  background: var(--accent);
-  fill: var(--accent-ink);
-}
-
-.brand-mark .brand-eye {
-  fill: var(--accent);
 }
 
 .chip {
@@ -1954,8 +1946,6 @@ input:focus-visible {
 [data-theme="joy"] .brand-mark {
   width: 36px;
   height: 36px;
-  padding: 6px;
-  border-radius: 12px;
 }
 
 [data-theme="joy"] .chip {
@@ -2150,8 +2140,6 @@ input:focus-visible {
 [data-theme="telemetry"] .brand-mark {
   width: 22px;
   height: 22px;
-  padding: 3px;
-  border-radius: 2px;
 }
 
 [data-theme="telemetry"] .chip {
