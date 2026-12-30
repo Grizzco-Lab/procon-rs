@@ -10,7 +10,8 @@
 //! - [`vision`]: Vision, detection and tracking on recorded sessions;
 //! - [`predictor`]: the Predictor, the IDM's predictions on any video and
 //!   AgentZero's policy online;
-//! - [`pipeline`]: the Pipeline, the GPU and the experiment queue.
+//! - [`pipeline`]: the Pipeline, the GPU and the experiment queue;
+//! - [`catalog`]: the Catalog, a folder of pages of one's own.
 //!
 //! [`web`] serves the page (embedded from `web/`) with every app's routes,
 //! [`config`] reads `config.toml`, and [`exit`] names what the lab still
@@ -21,6 +22,7 @@
 
 extern crate alloc;
 
+pub mod catalog;
 pub mod config;
 pub mod cuttlefish;
 pub mod exit;

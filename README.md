@@ -33,7 +33,7 @@
 A Raspberry Pi sits between the Pro Controller and the Switch, so the console
 sees an ordinary wired controller while every report is stamped and streamed
 to a Linux PC with a capture card. The PC runs Grizzco Lab: one page, open in
-any browser on your network, with six apps.
+any browser on your network, with seven apps.
 
 ## Studio
 
@@ -93,6 +93,12 @@ and loss curves, what waits in the order you drag it into, what came out, and
 how much disk is left.
 
 <img src="doc/images/pipeline.webp" width="100%" alt="The Pipeline on a demo queue: two machines side by side, each with a running experiment and its loss curve">
+
+## Catalog
+
+Pages of your own beside the other apps: put HTML files and a README in one
+folder, such as a searchable list of videos made by a script, and each is a
+tab here, in the lab's light or dark theme.
 
 ## What we learned
 

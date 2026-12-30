@@ -193,7 +193,7 @@ Two environment variables, which may also be set in the env file
 
 | Variable | Names |
 |---|---|
-| `GRIZZCO_DATA` | The local data folder (default `$XDG_DATA_HOME/grizzco-lab`, else `~/.local/share/grizzco-lab`): what is derived from the game and never in the repository, read at run time. It holds the game's tables that a state file's numbers index (`game-tables.json`), the bot's weapons (`weapons.json`), the stages' terrain grids and navigation tables. What reads the game's memory or plays the game needs them and says which file is missing; the Game map does without them, its names unknown |
+| `GRIZZCO_DATA` | The local data folder (default `$XDG_DATA_HOME/grizzco-lab`, else `~/.local/share/grizzco-lab`): what is derived from the game and never in the repository, read at run time. It holds the game's tables that a state file's numbers index (`game-tables.json`), the bot's weapons (`weapons.json`), the stages' terrain grids and navigation tables; and `catalog/`, the pages of your own the Catalog app shows. What reads the game's memory or plays the game needs them and says which file is missing; the Game map does without them, its names unknown |
 | `GRIZZCO_CONSOLE_DIR` | The folder of the software console's sockets (`mem.sock`, `frames-agent.sock`) for `grizzco-bot`, unless its `--mem` and `--frames` name them |
 
 ### Remote access
@@ -357,7 +357,8 @@ stays there), and `uv` rebuilds it when the Rust sources change.
 | `src/predictor.rs` | Predictor app backend: `agentzero-predict` runs as a child process, stored predictions, windows of predictions and truth, agreement numbers |
 | `src/predictor/online.rs` | The Predictor's online mode: `agentzero-play --json` on a paced video or the live capture's piped frames, the loop's latency, and the bot (`Bot`) that plays the Switch through the replay port with a person's input taking over |
 | `src/pipeline.rs` | Pipeline app backend: the experiment queue file (read, reordered under its lock, what each runner takes next), both machines (this host, and the Windows VM's GPU, CPU and memory from its runner's file) sampled on a thread, each entry's processes (with its main one), CPU, progress (ended, stalled) and what its log says it runs, the timeline |
-| `web/` | Dashboard page (`index.html`, `style.css`, `app.js`, `controller3d.js`, `player.js` the video player of the apps, `inspect.js`, `sketch.js` drawing layer, `label.js`, `cuttlefish.js`, `knowledge.js`, `translate.js`, `vision.js`, `predictor.js`, `pipeline.js`, `i18n.js` and `i18n-zh.js` for the language, `icons/` icon set and gallery), embedded into the binary |
+| `src/catalog.rs` | Catalog app backend: the user's own pages in the local data folder's `catalog/`, listed and served read-only and sandboxed |
+| `web/` | Dashboard page (`index.html`, `style.css`, `app.js`, `controller3d.js`, `player.js` the video player of the apps, `inspect.js`, `sketch.js` drawing layer, `label.js`, `cuttlefish.js`, `knowledge.js`, `translate.js`, `vision.js`, `predictor.js`, `pipeline.js`, `catalog.js`, `i18n.js` and `i18n-zh.js` for the language, `icons/` icon set and gallery), embedded into the binary |
 | **Libraries and CLIs** | |
 | `crates/frame-viewer` | The Studio's Open window: a software console's frame socket in a window on the desktop, the newest frame only, scaled by the GPU through SDL2 |
 | `crates/gameplay-data` | Recording format, alignment, labels, calibration, the camera turn from AgentZero's fits; Python bindings |
@@ -459,8 +460,9 @@ Paths in this and the following sections are in `crates/grizzco-lab/`.
 fragments as binary), `POST /api/command` (a `studio::Command` such as
 `{"action":"start"}`) and `/api/inspect/...` (see `src/inspect.rs`), `/api/cuttlefish/...` (see
 `src/cuttlefish.rs` and `src/cuttlefish/knowledge.rs`), `/api/vision/...` (see
-`src/vision.rs`), `/api/predictor/...` (see `src/predictor.rs`) and
-`/api/pipeline/...` (see `src/pipeline.rs`). Everything
+`src/vision.rs`), `/api/predictor/...` (see `src/predictor.rs`),
+`/api/pipeline/...` (see `src/pipeline.rs`) and `/api/catalog/...` (see
+`src/catalog.rs`). Everything
 that reads files, runs ffmpeg or a model is kept off the async workers
 (`exit::blocking`, tokio's `spawn_blocking` with the work named, or a
 thread of its own for jobs). The status never waits on the sessions'
@@ -514,8 +516,8 @@ lowers to debug (`is_client_abort` in `src/main.rs`). `scripts/run.sh`
 builds first (15–45 s after a code update, over a minute after a dependency
 change) and then runs the binary.
 
-The page holds six apps, each at its own path (`/studio`, `/inspect/...`,
-`/cuttlefish/...`, `/vision/...`, `/predictor/...`, `/pipeline`), switched without
+The page holds seven apps, each at its own path (`/studio`, `/inspect/...`,
+`/cuttlefish/...`, `/vision/...`, `/predictor/...`, `/pipeline`, `/catalog/...`), switched without
 reloading. `web/app.js` routes with the History API: `appUrl(app, state)`
 builds a path from the keys an app reads (what is open goes in the path, a
 frame, a time or an option in the query), `routeOf` reads it back and

@@ -305,7 +305,7 @@ markView();
 // ------------------------------------------------------------------ apps
 
 // One page, several apps, each at its own path (see appUrl): /studio (also
-// /), /inspect, /cuttlefish, /vision, /predictor and /pipeline, with the
+// /), /inspect, /cuttlefish, /vision, /predictor, /pipeline and /catalog, with the
 // app's state after it. Switching only shows another section, so the socket, preview and
 // capture keep running; the History API keeps the address, and back and
 // forward move between app states. The server answers every app path with
@@ -317,6 +317,7 @@ const APPS = [
   "vision",
   "predictor",
   "pipeline",
+  "catalog",
 ];
 
 /** Cuttlefish's views besides the reviews, each at /cuttlefish/<view> */
@@ -338,6 +339,7 @@ const CUTTLEFISH_VIEWS = ["translate", "knowledge", "pedia"];
  * - `/predictor`, `/predictor/<video key>/<checkpoint>?t=` (`key`, `ckpt`),
  *   `/predictor/online` (`view`: AgentZero running online)
  * - `/pipeline`
+ * - `/catalog`, `/catalog/<file>` (`page`)
  */
 function appUrl(app, state = {}) {
   const query = new URLSearchParams(state);
@@ -350,6 +352,9 @@ function appUrl(app, state = {}) {
   if (app === "inspect" || app === "vision") {
     const session = take("s");
     if (session) segments.push(session);
+  } else if (app === "catalog") {
+    const page = take("page");
+    if (page) segments.push(page);
   } else if (app === "predictor" && query.get("view") === "online") {
     segments.push(take("view"));
   } else if (app === "predictor" && query.get("key") && query.get("ckpt")) {
@@ -383,6 +388,8 @@ function routeOf(url) {
   if (!rest.length) return { app, state };
   if (app === "inspect" || app === "vision") {
     state.set("s", rest.join("/"));
+  } else if (app === "catalog") {
+    state.set("page", rest.join("/"));
   } else if (app === "predictor" && rest.length === 1 && rest[0] === "online") {
     state.set("view", "online");
   } else if (app === "predictor" && rest.length > 1) {

@@ -4,11 +4,11 @@
 //! - `GET /favicon.ico`: the brand's icon (`web/icons/brand-small.svg`); unknown
 //!   paths answer 404, known ones asked with another method 405
 //! - `GET /` and every app path (`/studio`, `/inspect/...`, `/cuttlefish/...`,
-//!   `/vision/...`, `/predictor/...`, `/pipeline`, see [`APPS`]): the page,
+//!   `/vision/...`, `/predictor/...`, `/pipeline`, `/catalog/...`, see [`APPS`]): the page,
 //!   which shows the app its path names; `/style.css`, `/app.js`, `/controller3d.js`,
 //!   `/inspect.js`, `/techniques.js`, `/sketch.js`, `/label.js`, `/session-reward.js`, `/cuttlefish.js`, `/knowledge.js`,
 //!   `/translate.js`, `/source.js`, `/scene.js`, `/pedia.js`, `/stages.js`, `/vision.js`,
-//!   `/predictor.js`, `/pipeline.js`, `/i18n.js`, `/i18n-zh.js`:
+//!   `/predictor.js`, `/pipeline.js`, `/catalog.js`, `/i18n.js`, `/i18n-zh.js`:
 //!   the page, embedded from `web/`
 //! - `GET /ws`: WebSocket pushing `{"type":"state"}` text for every input
 //!   report, `{"type":"status"}` text twice a second (with the Proxmox
@@ -33,7 +33,10 @@
 //!   whose actions also go to `/ws` as `{"type":"agent"}` text
 //! - `/api/pipeline/...`: the Pipeline app's GPU samples and experiment
 //!   queue, see [`crate::pipeline`]
+//! - `/api/catalog/...`: the Catalog app's pages, a folder of the user's own,
+//!   see [`crate::catalog`]
 
+use crate::catalog;
 use crate::config::WebConfig;
 use crate::cuttlefish::{self, Cuttlefish};
 use crate::exit;
@@ -55,6 +58,7 @@ use anyhow::Result;
 use core::sync::atomic::Ordering;
 use core::time::Duration;
 use futures_util::{SinkExt, StreamExt};
+use gameplay_data::tables::data_dir;
 use procon_core::dump::{Dumper, Frame};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -181,7 +185,7 @@ pub async fn serve(
     // The technique markers, the drawing layer, the shared video player, the
     // stage map links, the Inkspector's labeling mode, the Cuttlefish app with its knowledge,
     // translate and Pedia views, its source popover and its scenes, the Vision app, the
-    // Predictor, the Pipeline and the page's dictionaries
+    // Predictor, the Pipeline, the Catalog and the page's dictionaries
     let scripts = warp::path!(String).and_then(|name: String| async move {
         let body = match name.as_str() {
             "techniques.js" => include_str!("../web/techniques.js"),
@@ -200,6 +204,7 @@ pub async fn serve(
             "vision.js" => include_str!("../web/vision.js"),
             "predictor.js" => include_str!("../web/predictor.js"),
             "pipeline.js" => include_str!("../web/pipeline.js"),
+            "catalog.js" => include_str!("../web/catalog.js"),
             "game-map.js" => include_str!("../web/game-map.js"),
             "job-setup.js" => include_str!("../web/job-setup.js"),
             "rl-live.js" => include_str!("../web/rl-live.js"),
@@ -530,7 +535,8 @@ pub async fn serve(
         .or(under("api/vision").and(vision::routes(vision)))
         .or(under("api/predictor/online").and(online::routes(online)))
         .or(under("api/predictor").and(predictor::routes(predictor)))
-        .or(under("api/pipeline").and(pipeline::routes(pipeline)));
+        .or(under("api/pipeline").and(pipeline::routes(pipeline)))
+        .or(under("api/catalog").and(catalog::routes(data_dir().join(catalog::FOLDER))));
     let routes = same_origin(web.allowed_hosts.clone())
         .and(routes)
         .recover(forbidden)
@@ -679,13 +685,14 @@ fn embedded_dir(
 
 /// The apps the page holds, each at `/<app>` with its state after it (see
 /// `appUrl` in `web/app.js`)
-const APPS: [&str; 6] = [
+const APPS: [&str; 7] = [
     "studio",
     "inspect",
     "cuttlefish",
     "vision",
     "predictor",
     "pipeline",
+    "catalog",
 ];
 
 /// The dashboard page

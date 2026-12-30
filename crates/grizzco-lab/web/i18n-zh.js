@@ -46,6 +46,7 @@ I18N.zh = {
   "app.vision": "视觉",
   "app.predictor": "预测",
   "app.pipeline": "生产流水线",
+  "app.catalog": "录像目录",
   // What each app is for: tooltips, the expanded rail and the guide
   "app.studio.sub": "数据采集",
   "app.inspect.sub": "逐帧检查和标注",
@@ -53,11 +54,12 @@ I18N.zh = {
   "app.vision.sub": "视觉和3D重建",
   "app.predictor.sub": "手柄动作预测",
   "app.pipeline.sub": "GPU 和实验队列",
+  "app.catalog.sub": "你自己的网页，比如录像清单",
   // The guide: how the apps fit together
   "guide.open": "怎么用",
   "guide.title": "流程",
   "guide.lede":
-    "熊商会实验室由六个应用组成一条流水线：录下你的游戏画面和手柄输入，逐帧检查，从中学习，教模型看懂游戏、学会操作，并随时跟进它们的训练。",
+    "熊商会实验室有七个应用，其中六个组成一条流水线：录下你的游戏画面和手柄输入，逐帧检查，从中学习，教模型看懂游戏、学会操作，并随时跟进它们的训练。第七个是录像目录，用来看你自己的网页。",
   "guide.close": "关闭",
   "guide.out.studio": "录像",
   "guide.out.inspect": "标注",
@@ -1523,6 +1525,11 @@ I18N.zh = {
   "bot.stopNote": "AgentZero 正在操作 Switch：停止它（Esc）",
   "bot.left": "剩余 {left}",
   "po.stop.yours": "你已接管 · 剩余 {left}",
+  // The Catalog app: the user's own pages
+  "cat.readme": "说明",
+  "cat.alone": "在单独的标签页里打开这一页",
+  "cat.empty":
+    "这里还没有东西：把网页存成 index.html 放进 {folder}，其他网页和 README.md 也可以放在旁边。",
   // The Pipeline app: the GPU and the experiment queue agents keep (a queue
   // entry is one word throughout, the one for a task; \u00a0 keeps a number
   // with its unit)

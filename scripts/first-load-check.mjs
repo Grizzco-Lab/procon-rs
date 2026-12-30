@@ -71,6 +71,7 @@ const APPS = [
   "vision",
   "predictor",
   "pipeline",
+  "catalog",
 ].filter(
   (app) =>
     !args.includes("--only") || option("--only", "").split(",").includes(app),

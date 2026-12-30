@@ -123,6 +123,17 @@
             ></span
           >
         </a>
+        <a href="/catalog" data-app="catalog">
+          <svg class="app-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <use href="/icons/app-catalog.svg#i" />
+          </svg>
+          <span class="app-name"
+            ><span class="app-title" data-i18n="app.catalog">Catalog</span>
+            <span class="app-sub" data-i18n="app.catalog.sub"
+              >your own pages, such as a list of videos</span
+            ></span
+          >
+        </a>
       </nav>
       <!-- Status: passive indicators (a dot and a word, details on hover),
            the open app's first, then the lab's own -->
@@ -370,10 +381,11 @@
               How it fits together
             </h2>
             <p class="guide-lede" data-i18n="guide.lede">
-              Grizzco Lab is six apps and one pipeline: record your play with
-              the controller's input, check it frame by frame, learn from it,
-              teach models to see the game and to play it, and follow their
-              training as it runs.
+              Grizzco Lab is seven apps, six of them one pipeline: record your
+              play with the controller's input, check it frame by frame, learn
+              from it, teach models to see the game and to play it, and follow
+              their training as it runs. The seventh, the Catalog, shows pages
+              of your own.
             </p>
           </div>
           <button
@@ -4650,6 +4662,33 @@
       </dialog>
     </div>
 
+    <!-- Catalog app: the pages of the `catalog` folder in the local data
+         folder, a tab each and each in a frame as it is, and the folder's
+         README.md. catalog.js draws it from /api/catalog (src/catalog.rs). -->
+    <div data-app-section="catalog" hidden>
+      <nav
+        class="cf-views"
+        id="cat-tabs"
+        aria-label="Catalog"
+        data-i18n-aria-label="app.catalog"
+        hidden
+      >
+        <div class="cf-views-track" id="cat-track"></div>
+        <a
+          class="cat-alone"
+          id="cat-alone"
+          target="_blank"
+          rel="noopener"
+          title="Open this page in a tab of its own"
+          data-i18n-title="cat.alone"
+          ><span aria-hidden="true">↗</span></a
+        >
+      </nav>
+      <div class="cat-frames" id="cat-frames" hidden></div>
+      <article class="panel cat-readme" id="cat-readme" hidden></article>
+      <p class="cat-empty" id="cat-empty" hidden></p>
+    </div>
+
     <!-- Pipeline app: the GPUs (this host's and the win11 VM's) and the
          experiment queue agents keep in AgentZero's runs/queue.json, live.
          The machines side by side, alike: each its state and what its GPU
@@ -4888,6 +4927,7 @@
     <script src="/vision.js"></script>
     <script src="/predictor.js"></script>
     <script src="/pipeline.js"></script>
+    <script src="/catalog.js"></script>
     <script src="/game-map.js"></script>
     <script src="/job-setup.js"></script>
     <script src="/rl-live.js"></script>

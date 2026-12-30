@@ -2,8 +2,8 @@
 // string up. English is here; each other language has a file of its own that
 // adds its table to I18N (i18n-zh.js: Simplified Chinese). Loaded before the
 // apps' scripts. The shell (app names, status chips, the View menu), the
-// Cuttlefish app (with its views) and the Pipeline app are translated; other
-// apps can adopt it key by key.
+// Cuttlefish app (with its views), the Pipeline app and the Catalog app are
+// translated; other apps can adopt it key by key.
 //
 // Elements carry their key in data-i18n (text), data-i18n-html (markup of
 // our own), data-i18n-placeholder, data-i18n-title or data-i18n-aria-label;
@@ -62,6 +62,7 @@ const I18N = {
     "app.vision": "Vision",
     "app.predictor": "Predictor",
     "app.pipeline": "Pipeline",
+    "app.catalog": "Catalog",
     // What each app is for: tooltips, the expanded rail and the guide
     "app.studio.sub": "data capture",
     "app.inspect.sub": "frame-by-frame inspection and labeling",
@@ -70,11 +71,12 @@ const I18N = {
     "app.vision.sub": "vision and 3D reconstruction",
     "app.predictor.sub": "controller action prediction",
     "app.pipeline.sub": "the GPUs and the experiment queue",
+    "app.catalog.sub": "your own pages, such as a list of videos",
     // The guide: how the apps fit together
     "guide.open": "How it fits together",
     "guide.title": "How it fits together",
     "guide.lede":
-      "Grizzco Lab is six apps and one pipeline: record your play with the controller's input, check it frame by frame, learn from it, teach models to see the game and to play it, and follow their training as it runs.",
+      "Grizzco Lab is seven apps, six of them one pipeline: record your play with the controller's input, check it frame by frame, learn from it, teach models to see the game and to play it, and follow their training as it runs. The seventh, the Catalog, shows pages of your own.",
     "guide.close": "Close",
     "guide.out.studio": "recordings",
     "guide.out.inspect": "labels",
@@ -1623,6 +1625,11 @@ const I18N = {
     "bot.stopNote": "AgentZero is playing the Switch: stop it (Esc)",
     "bot.left": "{left} left",
     "po.stop.yours": "You have control · {left} left",
+    // The Catalog app: the user's own pages
+    "cat.readme": "Read me",
+    "cat.alone": "Open this page in a tab of its own",
+    "cat.empty":
+      "Nothing here yet: put a page as index.html in {folder}, with other pages and a README.md beside it if you like.",
     // The Pipeline app: the GPU and the experiment queue agents keep
     // (\u00a0 keeps a number with its unit on one line)
     "pl.timeline.title": "GPU timeline",

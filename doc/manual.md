@@ -5,10 +5,10 @@ does and where its data lives. For what the lab is and why, see the
 [README](../README.md) and the [features page](https://article.cjr.host/grizzco-lab/); to set up and
 run your own lab, see [CONTRIBUTING.md](../CONTRIBUTING.md#run-your-own-lab).
 
-One page with six apps, switched without reloading: **Studio** (`/studio`,
+One page with seven apps, switched without reloading: **Studio** (`/studio`,
 also `/`), **Inkspector** (`/inspect`), **Cuttlefish** (`/cuttlefish`),
-**Vision** (`/vision`), **Predictor** (`/predictor`) and **Pipeline**
-(`/pipeline`). Each app keeps what is
+**Vision** (`/vision`), **Predictor** (`/predictor`), **Pipeline**
+(`/pipeline`) and **Catalog** (`/catalog`). Each app keeps what is
 open in the URL, so a link opens it again, a reload stays where it was, and the
 browser's back and forward move between views; an app keeps its place while
 another is shown. Links from before (`#inspect/...`) still open. The URLs:
@@ -21,8 +21,9 @@ another is shown. Links from before (`#inspect/...`) still open. The URLs:
 | Vision | `/vision`, `/vision/<session>?seg=<file>&n=<frame>` |
 | Predictor | `/predictor`, `/predictor/<video>/<checkpoint>?t=<s>`, `/predictor/online` (AgentZero running online) |
 | Pipeline | `/pipeline` |
+| Catalog | `/catalog`, `/catalog/<file>` |
 
-The apps form one pipeline: the Studio captures data (recordings), the
+All but the Catalog form one pipeline: the Studio captures data (recordings), the
 Inkspector inspects and labels them frame by frame (labels), Cuttlefish
 reviews videos, translates slang across languages and keeps the Overfishing
 Pedia (reviews and knowledge), Vision detects objects toward 3D
@@ -45,7 +46,7 @@ Salmon Run), the layout (Auto, or Phone, which narrow screens also use),
 where the app links go (Side rail or Top bar), the rail's width (Compact or
 Expanded) and the language (English or
 Simplified Chinese, by default the browser's; so far the app names, status and View menu, Cuttlefish with its
-Translate, Knowledge and Pedia views, and the Pipeline are translated); the choices are remembered per browser. Capture and recording carry on while another app is shown; only the
+Translate, Knowledge and Pedia views, the Pipeline and the Catalog are translated); the choices are remembered per browser. Capture and recording carry on while another app is shown; only the
 Studio's preview pauses, and each app stops its own work while hidden.
 
 ## Studio
@@ -879,3 +880,26 @@ runs now, what waits and why, and what came out.
   head lights amber while its runner holds new entries back for storage.
   The samples keep each disk's free space, so the history on disk has it
   too.
+
+## Catalog
+
+Pages of your own, made by whatever tool you like: a catalog of videos, a
+map with notes, a report. Put them in the `catalog` folder of the local data
+folder (`$GRIZZCO_DATA`, by default `~/.local/share/grizzco-lab`):
+
+- **Pages**: every `.html` file right in the folder is a tab, named by its
+  `<title>`, `index.html` first. A page may load files beside it (`css/`,
+  pictures). ↗ opens it in a browser tab of its own.
+- **Read me**: a `README.md` is the last tab, for what the pages are, how
+  they are made and how far to trust them (headings, paragraphs, lists,
+  code, bold and links are shown).
+- **Theme**: the lab hands each page its own light or dark, as `?theme=` in
+  the address the page is loaded with and as a message, `{theme: "light"}`,
+  when you change the lab's. A page that follows both, and hides its own
+  switch while it is in a frame, always matches.
+- The lab only reads the folder, serves nothing outside of it, and shows a
+  page as it is in the folder each time you load the lab. The pages run with
+  an origin of their own, so they can neither use the lab's controls nor
+  fetch its data (nor other files of the folder, except as scripts, styles
+  and pictures), and keep nothing in the browser's storage: put a page's data
+  into the page.

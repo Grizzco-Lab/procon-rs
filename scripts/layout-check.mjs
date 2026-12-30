@@ -58,6 +58,7 @@ const APPS = [
   "vision",
   "predictor",
   "pipeline",
+  "catalog",
 ];
 /** Further window widths the Pipeline's panels are checked at (with the
  * rail compact; 390 and 1440 come with the viewports above) */
