@@ -1378,7 +1378,8 @@ mod tests {
             window: none("window"),
             new_job: Program::new(
                 "New job",
-                ["sleep", "300"].map(String::from).to_vec(),
+                // The shell passes over the job's own flags, which sleep would end at
+                ["sh", "-c", "sleep 300"].map(String::from).to_vec(),
                 dir.clone(),
             ),
             display: None,

@@ -495,7 +495,8 @@ mod tests {
 
     #[test]
     fn its_last_line_and_its_environment_show() {
-        let program = shell("echo first; echo \"$WHERE\" >&2; echo; sleep 300");
+        // All on one output: two are read by a thread each, in no order
+        let program = shell("exec >&2; echo first; echo \"$WHERE\"; echo; sleep 300");
         program
             .start(&[("WHERE".to_string(), "on the desktop".to_string())])
             .unwrap();
