@@ -893,10 +893,13 @@ folder (`$GRIZZCO_DATA`, by default `~/.local/share/grizzco-lab`):
 - **Read me**: a `README.md` is the last tab, for what the pages are, how
   they are made and how far to trust them (headings, paragraphs, lists,
   code, bold and links are shown).
-- **Theme**: the lab hands each page its own light or dark, as `?theme=` in
-  the address the page is loaded with and as a message, `{theme: "light"}`,
-  when you change the lab's. A page that follows both, and hides its own
-  switch while it is in a frame, always matches.
+- **Theme**: the lab hands each page its look: `theme` (`light` or `dark`)
+  and the colors of the lab's theme as CSS colors: `bg`, `card`, `text`,
+  `muted`, `line` and `accent`. They come in the query of the address the page
+  is loaded with, and as a message, `{theme: "light", bg: "#e9ebee", ...}`,
+  when you change the lab's theme. A page that takes both, and hides its own
+  switch while it is in a frame, looks like a part of the lab in each of its
+  themes.
 - The lab only reads the folder, serves nothing outside of it, and shows a
   page as it is in the folder each time you load the lab. The pages run with
   an origin of their own, so they can neither use the lab's controls nor

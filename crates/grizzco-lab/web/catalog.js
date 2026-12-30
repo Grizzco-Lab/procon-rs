@@ -4,11 +4,12 @@
 // /api/catalog/files/<file>, see src/catalog.rs). index.html opens first.
 //
 // A frame has an origin of its own (the lab sandboxes the files), so the page
-// in it cannot reach the lab, nor the lab the page. The lab hands it the
-// theme it shows, light or dark: `?theme=` in the address it is loaded with,
-// and a message `{theme}` when the lab's changes. A page that follows both,
-// and hides its own switch while framed, never contradicts the lab around it;
-// one that does not is shown as it is.
+// in it cannot reach the lab, nor the lab the page. The lab hands it its look:
+// `theme`, light or dark, and the theme's own colors (COLORS), in the query of
+// the address it is loaded with and as a message, the same names in one flat
+// object, when the lab's theme changes. A page that takes them, and hides its
+// own switch while framed, is part of the lab around it; one that does not is
+// shown as it is.
 "use strict";
 
 (() => {
@@ -23,12 +24,25 @@
    * filters and its place are still there after another tab */
   const frames = new Map();
 
-  const theme = () =>
-    getComputedStyle(root).colorScheme === "light" ? "light" : "dark";
+  /** The colors a page is handed, by the lab's own variables */
+  const COLORS = {
+    bg: "--bg",
+    card: "--panel",
+    text: "--text",
+    muted: "--text-2",
+    line: "--divider",
+    accent: "--accent",
+  };
+  function look() {
+    const style = getComputedStyle(root);
+    const told = { theme: style.colorScheme === "light" ? "light" : "dark" };
+    for (const [name, variable] of Object.entries(COLORS))
+      told[name] = style.getPropertyValue(variable).trim();
+    return told;
+  }
   const fileUrl = (file) => `/api/catalog/files/${encodeURIComponent(file)}`;
   // The page has an origin of its own, which no target names
-  const tell = (frame) =>
-    frame.contentWindow?.postMessage({ theme: theme() }, "*");
+  const tell = (frame) => frame.contentWindow?.postMessage(look(), "*");
 
   function frameOf(page) {
     let frame = frames.get(page.file);
@@ -37,7 +51,7 @@
       frame.className = "cat-frame";
       frame.title = page.title;
       frame.addEventListener("load", () => tell(frame));
-      frame.src = `${fileUrl(page.file)}?theme=${theme()}`;
+      frame.src = `${fileUrl(page.file)}?${new URLSearchParams(look())}`;
       frames.set(page.file, frame);
       box.append(frame);
     }
