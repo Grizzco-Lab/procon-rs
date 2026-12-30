@@ -105,6 +105,12 @@ Studio's preview pauses, and each app stops its own work while hidden.
 - **Motion**: stick readouts and a five-second gyro chart.
 - **Sound** (the Video panel's toggle): plays the live sound of
   `[video] audio_input` in the page, off until you click it.
+- **Wake the console** (in the Video panel): wakes a sleeping Switch 2. Its
+  proxy sends the Bluetooth signal of a controller the console has paired
+  with, for ten seconds, and the picture is looked at until it comes. The
+  button is there once the proxy is registered with the console, which is done
+  once (see [Waking a Switch 2](../CONTRIBUTING.md#waking-a-switch-2)); Home on
+  the controller does the same while the console sleeps.
 - **Console** (in the Video panel, with a software console configured; see
   [`tools/emulator`](../tools/emulator/README.md)): **Start console** and
   **Stop console** run `[video] console_command` in a process group of its

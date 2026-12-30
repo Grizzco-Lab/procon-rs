@@ -134,6 +134,11 @@ const LOOK_EVERY: Duration = Duration::from_secs(5 * 60);
 /// for a card's second start and two fingerprints
 const LOOK_FOR: Duration = Duration::from_secs(6);
 
+/// How long a resting capture card is looked at once its console was sent the
+/// wake signal: the signal takes ten seconds, and the console some to show
+/// its picture
+const WAKING_FOR: Duration = Duration::from_secs(30);
+
 /// Time between two fingerprints of the picture ([`Picture`])
 const PICTURE_EVERY: Duration = Duration::from_secs(1);
 
@@ -713,6 +718,8 @@ pub struct Video {
     picture: Arc<Mutex<Picture>>,
     /// A page asked to look at a resting capture card again
     look_asked: Arc<AtomicBool>,
+    /// Unix ms until which the console may be waking ([`Video::look_for_waking`])
+    waking_until_ms: Arc<AtomicU64>,
 }
 
 /// When a finished video file starts, and what the capture card lost
@@ -1021,6 +1028,7 @@ impl Video {
             preview_viewers: Arc::default(),
             picture: Arc::default(),
             look_asked: Arc::default(),
+            waking_until_ms: Arc::default(),
         };
         let mut inner = video.lock();
         video.restart_grabber(&mut inner);
@@ -1071,7 +1079,8 @@ impl Video {
             let since_needed = needed_at.map_or(RELEASE_AFTER, |at| at.elapsed());
             // Another page came to watch, or one asked: a resting card is looked at
             let came = needs.viewers > core::mem::replace(&mut viewers, needs.viewers);
-            let look_asked = self.look_asked.swap(false, Ordering::Relaxed) || came;
+            let waking = unix_ms() < self.waking_until_ms.load(Ordering::Relaxed);
+            let look_asked = self.look_asked.swap(false, Ordering::Relaxed) || came || waking;
             let wanted = lock(&self.preview_viewers).iter().copied().max();
             let mut inner = self.lock();
             self.follow_viewers(&mut inner, &mut sizer, wanted);
@@ -1151,6 +1160,13 @@ impl Video {
     /// Look at a resting capture card again now (the preview's Look again)
     pub fn look_again(&self) {
         self.look_asked.store(true, Ordering::Relaxed);
+    }
+
+    /// The console was sent the wake signal: look at a resting capture card
+    /// again and again until its picture has had time to come
+    pub fn look_for_waking(&self) {
+        let until = unix_ms() + WAKING_FOR.as_millis() as u64;
+        self.waking_until_ms.store(until, Ordering::Relaxed);
     }
 
     /// Give the preview the height its viewers settled on. Only a change of

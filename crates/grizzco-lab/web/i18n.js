@@ -113,6 +113,10 @@ const I18N = {
       "Recording: recording is run from the Studio app",
     "chip.rec.pausedTitle": "Paused: recording is run from the Studio app",
     // The Studio's capture card chip
+    "wake.start": "Wake the console",
+    "wake.sending": "Signal sent",
+    "wake.title":
+      "Wake the sleeping Switch 2: its proxy sends the Bluetooth signal of a paired controller for 10 seconds",
     "console.start": "Start console",
     "console.stop": "Stop console",
     "console.ended": "Last run: {how}\n{command}",

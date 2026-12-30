@@ -969,6 +969,8 @@ async fn publish_status(
                     "address": studio.link_address.get(),
                     "connected": link.connected.load(Ordering::Relaxed),
                     "input_rate": input_rate,
+                    // Its proxy can wake the console: the page offers to
+                    "can_wake": studio.wake.can(),
                     "dropped": link.dropped.load(Ordering::Relaxed),
                     "clock_offset_ms": link.clock_offset_ms.load(Ordering::Relaxed),
                     // Time reports spend in the proxy since the last status, in µs

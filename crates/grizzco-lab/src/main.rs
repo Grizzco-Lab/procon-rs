@@ -319,6 +319,8 @@ fn main() -> anyhow::Result<()> {
     // does not wait for it
     let restoring = Arc::clone(&studio);
     std::thread::spawn(move || restoring.player.restore());
+    let watching = Arc::clone(&studio);
+    std::thread::spawn(move || watching.wake.watch());
 
     let follow_settings = follow::Settings::from_config(&config.inspect, &config_dir)?;
     let calibration = config

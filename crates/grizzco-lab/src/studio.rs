@@ -59,6 +59,7 @@ pub mod route;
 pub mod stage_pictures;
 pub mod v4l2;
 pub mod video;
+pub mod wake;
 
 use crate::inspect::sessions::Sessions;
 use crate::predictor::online::limits::Limits;
@@ -86,6 +87,7 @@ use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use video::{CaptureCounts, Video};
+use wake::Wake;
 
 /// The policy's actions of a bot run, one JSON line each, in the session
 /// folder (see [`BotRecord`])
@@ -299,6 +301,8 @@ pub enum Command {
     },
     /// Look at a resting capture card again (the preview's Look again)
     LookAgain,
+    /// Have the proxy wake the sleeping console
+    WakeConsole,
     SetVideoQuality {
         height: u32,
         fps: u32,
@@ -530,6 +534,8 @@ pub struct Studio {
     /// AgentZero's hold on the replay port, when it plays
     pub bot: Bot,
     pub link: Arc<LinkStats>,
+    /// Waking the console through the input's proxy
+    pub wake: Wake,
     /// The controller's link, the replay port and the sound of each input
     routes: Routes,
     /// Where the link reads the controller now, the input's route's
@@ -602,6 +608,7 @@ impl Studio {
             stage_pictures,
             player,
             bot,
+            wake: Wake::new(Arc::clone(&link), replay_address.clone()),
             link,
             routes,
             link_address,
@@ -908,6 +915,10 @@ impl Studio {
                 self.save_state()?;
             }
             Command::LookAgain => self.video.look_again(),
+            Command::WakeConsole => {
+                self.wake.wake()?;
+                self.video.look_for_waking();
+            }
             Command::SetVideoQuality { height, fps } => {
                 self.video.set_quality(height, fps)?;
                 self.save_state()?;

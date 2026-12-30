@@ -12,11 +12,11 @@ use anyhow::{Context, Result, ensure};
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use core::time::Duration;
 use procon_core::recorder::expand_home;
-use procon_core::replay::{self, Action};
+use procon_core::replay::{self, Action, connect};
 use procon_core::stream::Address;
 use serde::Serialize;
 use std::io::Write;
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::TcpStream;
 use std::path::Path;
 use std::sync::Mutex;
 use std::thread;
@@ -205,18 +205,6 @@ impl Player {
             error: self.shared.error.lock().unwrap().clone(),
         }
     }
-}
-
-/// Connect to the proxy's replay port
-fn connect(address: &str) -> Result<TcpStream> {
-    let socket = address
-        .to_socket_addrs()?
-        .next()
-        .context("replay address did not resolve")?;
-    let stream = TcpStream::connect_timeout(&socket, Duration::from_secs(3))
-        .with_context(|| format!("cannot reach the proxy's replay port {address}"))?;
-    stream.set_nodelay(true)?;
-    Ok(stream)
 }
 
 /// Send each action at its `t_ms`, until the end or Stop; while paused, the

@@ -1734,6 +1734,24 @@ function renderConsole(console) {
   stop.title = title;
 }
 
+/** When the wake signal was last sent, for the button to say so meanwhile */
+let wokenAt = -Infinity;
+/** How long the proxy sends it */
+const WAKE_MS = 10000;
+
+/**
+ * Wake the console: shown while the input's proxy can (it was registered with
+ * a Switch 2). Whether the console sleeps nobody can tell, so it stays usable
+ */
+function renderWake(link) {
+  const button = $("console-wake");
+  const sending = performance.now() - wokenAt < WAKE_MS;
+  button.hidden = !(link.connected && link.can_wake);
+  button.disabled = sending;
+  const word = t(sending ? "wake.sending" : "wake.start");
+  if (button.textContent !== word) button.textContent = word;
+}
+
 /**
  * A program's start and stop buttons: hidden when it is not configured, its
  * command and how it last ended in their tooltips.
@@ -1807,14 +1825,22 @@ async function commandConsole(button, action) {
     const reply = await response.json();
     error.hidden = response.ok;
     error.textContent = response.ok ? "" : reply.error;
+    return response.ok;
   } catch (e) {
     error.hidden = false;
     error.textContent = String(e);
+    return false;
   } finally {
     button.disabled = false;
   }
 }
 
+$("console-wake").addEventListener("click", async (event) => {
+  if (await commandConsole(event.currentTarget, "wake_console")) {
+    wokenAt = performance.now();
+    renderWake(shownLink ?? {});
+  }
+});
 $("console-start").addEventListener("click", (event) =>
   commandConsole(event.currentTarget, "console_start"),
 );
@@ -1980,6 +2006,7 @@ function renderStatus(status) {
   renderReplay(status.replay);
   renderTechniques(status.techniques);
   renderVideo(status.video);
+  renderWake(link);
   renderConsole(status.console);
   renderConsolePrograms(status);
   liveSound.render(status);

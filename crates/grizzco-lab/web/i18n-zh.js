@@ -92,6 +92,10 @@ I18N.zh = {
   "chip.rec.recordingTitle": "录制中：录制在工作室应用里进行",
   "chip.rec.pausedTitle": "已暂停：录制在工作室应用里进行",
   // The Studio's capture card chip
+  "wake.start": "唤醒主机",
+  "wake.sending": "信号已发出",
+  "wake.title":
+    "唤醒休眠中的 Switch 2：由代理以已配对手柄的身份发送 10 秒蓝牙唤醒信号",
   "console.start": "启动模拟器",
   "console.stop": "停止模拟器",
   "console.ended": "上次运行：{how}\n{command}",

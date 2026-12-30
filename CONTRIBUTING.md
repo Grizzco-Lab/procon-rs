@@ -171,8 +171,8 @@ sudo ./procon-proxy --config proxy.toml --register
 ```
 
 The log says "Paired", and the proxy goes on as usual. From then on Home on the
-controller wakes the console while it sleeps, as does
-`sudo ./procon-proxy --config proxy.toml --wake`. The console's address is
+controller wakes the console while it sleeps, as do the Studio's Wake console
+and `sudo ./procon-proxy --config proxy.toml --wake`. The console's address is
 kept in `proxy.toml.console`; register again if the console forgets its
 controllers.
 
@@ -367,6 +367,7 @@ stays there), and `uv` rebuilds it when the Rust sources change.
 | `src/exit.rs` | The exit's step under way and the blocking work in flight, named (`exit::blocking` runs every request's file, ffmpeg or model work), so a slow exit says what it waits for |
 | `src/web.rs` | Dashboard server (warp): page, WebSocket, command API, and every app's routes under its prefix |
 | `src/studio.rs` | The Studio app's coordinator: sessions, `session.json`, dashboard commands, saved settings, technique markers (open span, mark last N s, undo; each with its kind and item id, a technique or Lean's key of a weapon or special; `web/techniques.js` is their panel, the weapons and specials from `GET /api/cuttlefish/game-items`) |
+| `src/studio/wake.rs` | The Studio's Wake the console, through the proxy's replay port |
 | `src/studio/player.rs` | The Studio's Replay panel: plays actions to the replay port |
 | `src/studio/parser.rs`, `src/studio/keystate.rs` | Input reports parsed into buttons, sticks and IMU samples |
 | `src/studio/motion.rs` | Controller orientation from the IMU for Splatoon mode |
