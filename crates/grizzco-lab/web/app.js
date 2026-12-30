@@ -2281,5 +2281,6 @@ window.addEventListener("lang-change", () => {
 });
 
 renderLinkChips();
-connect();
+// A status goes to every app's script, and those after this one have not run yet
+document.addEventListener("DOMContentLoaded", connect);
 requestAnimationFrame(frame);
