@@ -1294,7 +1294,7 @@ h3,
   }
 }
 
-/* Six apps, six cards. */
+/* Seven apps, seven cards: the last has a row to itself. */
 .apps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1310,6 +1310,9 @@ h3,
   transition:
     transform 0.15s ease,
     box-shadow 0.15s ease;
+}
+.apps a.card:last-child {
+  grid-column: 1 / -1;
 }
 .apps a.card:hover {
   transform: translateY(-2px);
