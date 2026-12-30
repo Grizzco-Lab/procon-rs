@@ -10,7 +10,9 @@
 
 use crate::config::ProxyConfig;
 use crate::device::ProController;
+use crate::link::{Link, SETUP};
 use crate::wake::RemoteWakeup;
+use crate::waker::Waker;
 use anyhow::{Result, bail};
 use procon_core::dump::{Dumper, stamped};
 use procon_core::replay::Replay;
@@ -20,10 +22,20 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::io::AsRawFd;
 use std::time::{Duration, Instant};
 
-/// Home button in byte 4 of an input report
-const HOME: (usize, u8) = (4, 0x10);
 /// Least time between wakeup attempts while Home is held
 const WAKE_RETRY: Duration = Duration::from_secs(1);
+/// What keeps a controller the console has let go on USB, reporting: the
+/// console's own handshake as it sets one up, ending with no more timeout. A
+/// part of it is not always enough.
+const STAY_ON_USB: [[u8; 2]; 5] = [
+    [0x80, 0x01],
+    [0x80, 0x02],
+    [0x80, 0x03],
+    [0x80, 0x02],
+    [0x80, 0x04],
+];
+/// Time the controller gets to answer each of them
+const ANSWER_TIME: Duration = Duration::from_millis(100);
 /// Longest wait for the Switch to take a report; it polls every millisecond
 const PICKUP_TIMEOUT_MS: i32 = 20;
 /// Longest wait for an input report; the controller sends one every 8–16 ms
@@ -36,6 +48,8 @@ pub struct Proxy {
     replay: Replay,
     /// Signals USB resume when Home is pressed while the Switch sleeps
     wakeup: Option<RemoteWakeup>,
+    /// Wakes a registered Switch 2 over Bluetooth, on the same press
+    waker: Waker,
     hidg_path: String,
     config: ProxyConfig,
 }
@@ -46,6 +60,7 @@ impl Proxy {
         dumper: Box<dyn Dumper>,
         replay: Replay,
         wakeup: Option<RemoteWakeup>,
+        waker: Waker,
         hidg_path: &str,
         config: ProxyConfig,
     ) -> Result<Self> {
@@ -68,6 +83,7 @@ impl Proxy {
             dumper,
             replay,
             wakeup,
+            waker,
             hidg_path: hidg_path.to_string(),
             config,
         })
@@ -81,7 +97,8 @@ impl Proxy {
         let hidg_path = self.hidg_path.clone();
         let retry = Duration::from_millis(self.config.hidg_retry_delay_ms);
         // Inherits this thread's real-time priority
-        std::thread::spawn(move || forward_output(&hidg_path, retry));
+        let link = self.waker.link.clone();
+        std::thread::spawn(move || forward_output(&hidg_path, retry, &link));
 
         let mut input_buffer = [0u8; 64];
         let mut hidg: Option<File> = None;
@@ -144,23 +161,6 @@ impl Proxy {
                         log::info!("Switch stopped taking input (asleep?)");
                         host_idle = true;
                     }
-                    // Only an original Switch may accept this; the Switch 2 does not
-                    let home = input_buffer[HOME.0] & HOME.1 != 0;
-                    if let Some(wakeup) = &self.wakeup
-                        && home
-                        && last_wake.is_none_or(|at| at.elapsed() >= WAKE_RETRY)
-                    {
-                        last_wake = Some(Instant::now());
-                        match wakeup.wake() {
-                            Some(true) => log::info!("Home pressed: the Switch resumed the bus"),
-                            Some(false) => log::info!(
-                                "Home pressed: signalled resume, the Switch did not answer"
-                            ),
-                            None => log::info!(
-                                "Home pressed, but the bus is not suspended; cannot wake"
-                            ),
-                        }
-                    }
                 }
                 Err(e) => {
                     log::warn!(
@@ -171,9 +171,33 @@ impl Proxy {
                 }
             }
 
+            if home_held(&input_buffer[..size])
+                && (host_idle || self.waker.link.asleep(read_at))
+                && last_wake.is_none_or(|at| at.elapsed() >= WAKE_RETRY)
+            {
+                last_wake = Some(Instant::now());
+                self.wake();
+            }
+
             if let Err(e) = self.dumper.dump(&frame) {
                 log::warn!("Failed to dump input data: {}", e);
             }
+        }
+    }
+
+    /// Home was pressed while the Switch sleeps: wake it, a Switch 2 over
+    /// Bluetooth, an original Switch perhaps over USB
+    fn wake(&self) {
+        self.waker.start();
+        match self.wakeup.as_ref().map(RemoteWakeup::wake) {
+            Some(Some(true)) => log::info!("Home pressed: the Switch resumed the bus"),
+            Some(Some(false)) => {
+                log::info!("Home pressed: signalled resume, the Switch did not answer")
+            }
+            Some(None) => {
+                log::info!("Home pressed, but the bus is not suspended; cannot wake over USB")
+            }
+            None => {}
         }
     }
 }
@@ -206,6 +230,13 @@ pub fn stream_only(mut dumper: Box<dyn Dumper>, replay: Replay) -> Result<()> {
     }
 }
 
+/// Home is held in an input report. Only the full report and the answer to a
+/// subcommand hold buttons; in the answer to a USB command (0x81) the
+/// controller's address is in their place.
+fn home_held(report: &[u8]) -> bool {
+    matches!(report, [0x21 | 0x30, _, _, _, buttons, ..] if buttons & 0x10 != 0)
+}
+
 /// The Switch is not taking reports: the previous one still waits
 /// (`EAGAIN`), or it shut the endpoint down while asleep (`ESHUTDOWN`)
 fn host_gone(error: &std::io::Error) -> bool {
@@ -235,6 +266,17 @@ fn wait_for_pickup(gadget: &File, read_at: Instant) -> Option<Duration> {
     (ready == 1 && poll.revents & libc::POLLOUT != 0).then(|| read_at.elapsed())
 }
 
+/// Wait until the Switch sends something, or `longest` is over; whether it did
+fn wait_for_output(gadget: &File, longest: Duration) -> bool {
+    let mut poll = libc::pollfd {
+        fd: gadget.as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    // SAFETY: poll reads and writes only the one pollfd we pass
+    unsafe { libc::poll(&mut poll, 1, longest.as_millis() as i32) != 0 }
+}
+
 /// Log what the Switch tells the controller, apart from rumble (0x10), which
 /// never stops during a game: USB commands (0x80) and subcommands (0x01, id at
 /// byte 10). Shows, for one, what it sends before going to sleep.
@@ -251,8 +293,10 @@ fn log_command(report: &[u8]) {
 }
 
 /// Forward output reports from the Switch to the controller, with a gadget
-/// handle and a controller handle of its own; never returns
-fn forward_output(hidg_path: &str, retry: Duration) {
+/// handle and a controller handle of its own; never returns. A controller the
+/// Switch lets go as it falls asleep is kept on USB, or it would send nothing
+/// more and nobody would see Home pressed
+fn forward_output(hidg_path: &str, retry: Duration, link: &Link) {
     let mut buffer = [0u8; 64];
     // Say once that the devices are missing, not on every retry
     let mut waiting = false;
@@ -269,7 +313,28 @@ fn forward_output(hidg_path: &str, retry: Duration) {
         };
         waiting = false;
         log::info!("Forwarding output reports to the controller");
+        // The controller was told to stay on USB since the Switch last spoke
+        let mut kept = false;
         loop {
+            if let Some(since) = link.let_go(Instant::now())
+                && !kept
+                && !wait_for_output(&gadget, SETUP.saturating_sub(since))
+            {
+                log::info!("The Switch let the controller go (asleep?); keeping it on USB");
+                kept = true;
+                let mut told = Ok(0);
+                for command in &STAY_ON_USB {
+                    told = controller.write(command);
+                    // Back already: its own setup follows
+                    if told.is_err() || wait_for_output(&gadget, ANSWER_TIME) {
+                        break;
+                    }
+                }
+                if let Err(e) = told {
+                    log::warn!("Failed to keep the controller on USB: {}", e);
+                    break;
+                }
+            }
             // Blocks until the Switch sends something
             let size = match gadget.read(&mut buffer) {
                 Ok(0) => continue,
@@ -285,11 +350,30 @@ fn forward_output(hidg_path: &str, retry: Duration) {
                 }
             };
             log_command(&buffer[..size]);
+            if let Some(told) = link.heard(&buffer[..size], Instant::now()) {
+                log::warn!("{told}");
+            }
+            kept = false;
             if let Err(e) = controller.write(&buffer[..size]) {
                 log::warn!("Failed to write output to controller: {}", e);
                 break;
             }
         }
         std::thread::sleep(retry);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn home_is_read_only_where_buttons_are() {
+        assert!(home_held(&[0x30, 0x01, 0x91, 0x00, 0x10, 0x00]));
+        assert!(home_held(&[0x21, 0x01, 0x91, 0x00, 0x90, 0x00]));
+        assert!(!home_held(&[0x30, 0x01, 0x91, 0x00, 0x80, 0x00]));
+        // The answer to 0x80 01, with an address
+        assert!(!home_held(&[0x81, 0x01, 0x00, 0x03, 0x55, 0x44, 0x33]));
+        assert!(!home_held(&[0x30, 0x01]));
     }
 }

@@ -155,7 +155,26 @@ A `.jsonl` file has one action per line:
 Fields left out keep the controller's own values. Sticks are raw 12-bit
 (center ≈ 2048), `gyro`/`accel` raw IMU units; see
 `crates/procon-core/src/replay.rs`. A model can also connect to the replay port
-itself and stream lines (without `t_ms`) as it predicts them.
+itself and stream lines (without `t_ms`) as it predicts them. The line
+`{"wake": true}` there wakes a sleeping Switch 2 (see
+[Waking a Switch 2](#waking-a-switch-2)).
+
+### Waking a Switch 2
+
+A sleeping Switch 2 wakes for a Bluetooth signal from a controller it has
+paired with, so the Pi pairs with it once, for a few seconds a Pro Controller 2
+on the console's USB port. With the console awake (for half a minute at least)
+and the proxy stopped:
+
+```bash
+sudo ./procon-proxy --config proxy.toml --register
+```
+
+The log says "Paired", and the proxy goes on as usual. From then on Home on the
+controller wakes the console while it sleeps, as does
+`sudo ./procon-proxy --config proxy.toml --wake`. The console's address is
+kept in `proxy.toml.console`; register again if the console forgets its
+controllers.
 
 ### Configuration
 
@@ -240,10 +259,12 @@ as with Tailscale Funnel).
 - **Ctrl-C takes a while**: the log says which step it is in (see
   [Quick start](#quick-start)); a second Ctrl-C quits at once.
 - **Switch asleep**: the proxy logs "Switch stopped taking input" once and
-  drops reports until it wakes. Home then signals USB remote wakeup
-  (`crates/procon-proxy/src/wake.rs`). The Switch 2 ignores it, as it does
-  a Pro Controller plugged in directly: wake it with its power button or a
-  wireless controller. The original Switch may accept it (untested).
+  drops reports until it wakes. Home then wakes a Switch 2 the Pi is
+  registered with (see [Waking a Switch 2](#waking-a-switch-2)), over
+  Bluetooth. It also signals USB remote wakeup
+  (`crates/procon-proxy/src/wake.rs`), which the Switch 2 ignores, as it does
+  a Pro Controller plugged in directly; the original Switch may accept it
+  (untested).
 
 ## Development
 
@@ -327,6 +348,11 @@ stays there), and `uv` rebuilds it when the Rust sources change.
 | `src/gadget.rs` | USB gadget with the Pro Controller's IDs (usb-gadget crate) |
 | `src/proxy.rs` | Forwarding between controller and Switch, on two threads |
 | `src/wake.rs` | USB remote wakeup on Home, through the DWC2 registers |
+| `src/link.rs` | Whether the console sleeps, or refused the controller, from its own commands |
+| `src/waker.rs` | Waking a registered Switch 2 over Bluetooth: on Home, on the replay port, with `--wake` |
+| `src/register.rs` | `--register`: a Pro Controller 2 on the USB port until the console has paired |
+| `src/pro2.rs` | What a Pro Controller 2 answers over USB, pairing included |
+| `src/bluetooth.rs` | The wake signal, through a raw HCI socket |
 | `src/priority.rs` | Real-time priority and optional CPU affinity |
 | `examples/fake_proxy.rs` | Streams a synthetic controller like the proxy (or one at rest, `--still`) and applies replayed actions |
 | `examples/emu_proxy/` | The proxy's link with an emulator as the console: actions go to a uinput pad (`uinput.rs`) and a DSU server for the gyro (`dsu.rs`), and stream back as frames; a person's real controller from a proxy's stream (`person.rs`) |
@@ -391,8 +417,8 @@ port of `crates/procon-core`:
    (or, with `mix`, combines with: buttons on either, each stick and the gyro
    the controller's while a person moves it past a deadzone) each input
    report before it is forwarded and recorded.
-6. While the Switch sleeps, reports are dropped and Home signals remote wakeup
-   (`wake.rs`).
+6. While the Switch sleeps, reports are dropped and Home wakes it: over
+   Bluetooth (`waker.rs`) and by USB remote wakeup (`wake.rs`).
 
 The controller asks to be polled every 8 ms and only sends on that beat; do not
 change its polling interval (`usbhid.jspoll`): on the Pi 4 that breaks the

@@ -14,7 +14,8 @@
 //! sticks circle and its buttons take turns, as a person playing would.
 //! `--bursts` does both: at rest, but for a second in every four
 //! ([`BURST_EVERY`]) in which it plays, as a person taking over from a
-//! replay client now and then would.
+//! replay client now and then would. Asked to wake its console, it says it
+//! can and logs that it was asked.
 
 use core::f64::consts::TAU;
 use core::time::Duration;
@@ -64,7 +65,12 @@ fn main() -> anyhow::Result<()> {
     };
 
     let mut streamer = FrameStreamer::listen(port)?;
-    let replay = Replay::listen(port + 1)?;
+    let replay = Replay::listen_waking(port + 1, |wake| {
+        if wake {
+            log::info!("Asked to wake the console");
+        }
+        true
+    })?;
 
     // A wired Pro Controller reports every 8 ms
     for tick in 0u64.. {

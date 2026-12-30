@@ -5,12 +5,17 @@
 //! input report to the capture host and applying the actions replayed to it
 //! (see the `procon-core` crate for the frames, the link and the replay format).
 
+mod bluetooth;
 mod config;
 mod device;
 mod gadget;
+mod link;
 mod priority;
+mod pro2;
 mod proxy;
+mod register;
 mod wake;
+mod waker;
 
 use anyhow::Context;
 use clap::Parser;
@@ -22,6 +27,7 @@ use procon_core::recorder::Recorder;
 use procon_core::replay::Replay;
 use procon_core::stream::FrameStreamer;
 use proxy::Proxy;
+use waker::Waker;
 
 /// Nintendo Switch Pro Controller HID Proxy
 #[derive(Parser)]
@@ -31,6 +37,14 @@ struct Args {
     /// Path to configuration file
     #[arg(short, long, default_value = "proxy.toml")]
     config: String,
+    /// First introduce this machine to the Switch 2 on the USB port, which must
+    /// be awake, so it can wake it from then on; needed once
+    #[arg(long, conflicts_with = "wake")]
+    register: bool,
+    /// Wake the sleeping Switch 2 this machine was introduced to, and exit; a
+    /// proxy may be running
+    #[arg(long)]
+    wake: bool,
 }
 
 /// Initialize logging system with configured level
@@ -66,18 +80,17 @@ fn main() -> anyhow::Result<()> {
     // Initialize logging with configured level
     init_log(&config.logging.level)?;
 
+    // Wakes the console: on Home, on the replay port, or once from here
+    let waker = Waker::new(&args.config);
+    if args.wake {
+        return waker.wake();
+    }
+
     log::info!("ProCon Proxy starting...");
     log::debug!("Configuration loaded: {:#?}", config);
 
     // Set high priority for main proxy thread
     set_high_priority(config.performance.enable_cpu_affinity);
-
-    // A controller left idle may have connected to the console over Bluetooth;
-    // a reset drops that, so the handshake that follows goes over USB
-    log::info!("Resetting the Pro Controller so it talks over USB");
-    if let Err(e) = device::reset() {
-        log::warn!("Could not reset the Pro Controller: {:#}", e);
-    }
 
     // Create multi-dumper for async processing
     let mut multi_dumper = MultiDumper::new();
@@ -97,7 +110,24 @@ fn main() -> anyhow::Result<()> {
 
     // Create and initialize proxy
     // Model or file actions sent here replace the controller's while connected
-    let replay = Replay::listen(config.replay.port)?;
+    let replay = {
+        let waker = waker.clone();
+        Replay::listen_waking(config.replay.port, move |wake| waker.asked(wake))?
+    };
+
+    // Only now that the ports are ours: another proxy would lose its gadget
+    if args.register
+        && let Err(e) = register::register(&waker)
+    {
+        log::error!("Not registered with the Switch: {:#}", e);
+    }
+
+    // A controller left idle may have connected to the console over Bluetooth;
+    // a reset drops that, so the handshake that follows goes over USB
+    log::info!("Resetting the Pro Controller so it talks over USB");
+    if let Err(e) = device::reset() {
+        log::warn!("Could not reset the Pro Controller: {:#}", e);
+    }
 
     if !config.proxy.console {
         log::info!("No console: the controller is only read and streamed");
@@ -117,6 +147,7 @@ fn main() -> anyhow::Result<()> {
         Box::new(async_dumper),
         replay,
         usb_gadget.remote_wakeup(),
+        waker,
         &hid_device_path,
         config.proxy,
     )?;

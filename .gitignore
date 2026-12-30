@@ -2,6 +2,9 @@
 /recordings
 *.state.json
 
+# The address of the console the proxy is registered with
+*.toml.console
+
 # Claude Code: personal settings, a machine's own notes and agents' temporary worktrees
 /.claude/settings.local.json
 /.claude/worktrees/

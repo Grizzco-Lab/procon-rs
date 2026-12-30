@@ -40,13 +40,19 @@
 //! way to the Switch (and to what is recorded); when it disconnects, the
 //! physical controller takes over again. The physical controller stays plugged
 //! in either way: it answers the Switch's handshake.
+//!
+//! The line `{"wake": true}` is no action: it asks the proxy to wake a
+//! sleeping console, and leaves the controller as it is; `{"wake": false}`
+//! only asks whether it can. The proxy answers both with a line of the same
+//! form, `true` if it can ([`ask_to_wake`]).
 
 use crate::dump::{FRAME_SIZE, Frame};
 use crate::recorder::CONTROLLER_FILE;
 use anyhow::{Context, Result, bail};
+use core::time::Duration;
 use serde::{Deserialize, Serialize};
-use std::io::{BufRead, BufReader};
-use std::net::TcpListener;
+use std::io::{BufRead, BufReader, Write};
+use std::net::{TcpListener, TcpStream, ToSocketAddrs};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -319,6 +325,57 @@ fn write_stick(bytes: &mut [u8], [x, y]: [u16; 2]) {
     bytes[2] = (y >> 4) as u8;
 }
 
+/// A line about waking the console, `{"wake": true}`: from a client it asks
+/// for it, or with `false` only whether the proxy can; the answer says that
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Wake {
+    wake: bool,
+}
+
+impl Wake {
+    /// The line's text, with its end
+    fn line(wake: bool) -> String {
+        let line = serde_json::to_string(&Wake { wake }).expect("a bool serializes");
+        line + "\n"
+    }
+}
+
+/// How long a proxy may take to answer about waking; one whose replay port
+/// another client holds, or from before it could be asked, never does
+const WAKE_ANSWER: Duration = Duration::from_secs(2);
+
+/// Ask the proxy with the replay port `address` whether it can wake its
+/// console, and with `wake` have it do so if it can
+pub fn ask_to_wake(address: &str, wake: bool) -> Result<bool> {
+    let mut stream = connect(address)?;
+    stream.set_read_timeout(Some(WAKE_ANSWER))?;
+    let mut answers = BufReader::new(stream.try_clone()?);
+    let mut ask = |wake: bool| -> Result<bool> {
+        stream.write_all(Wake::line(wake).as_bytes())?;
+        let mut answer = String::new();
+        answers
+            .read_line(&mut answer)
+            .context("the proxy did not answer: another client may hold its replay port")?;
+        let answer: Wake = serde_json::from_str(&answer).context("no answer about waking")?;
+        Ok(answer.wake)
+    };
+    // Asked first: a line nobody reads now would wake the console later
+    Ok(ask(false)? && (!wake || ask(true)?))
+}
+
+/// Connect to a proxy's replay port
+pub fn connect(address: &str) -> Result<TcpStream> {
+    let socket = address
+        .to_socket_addrs()?
+        .next()
+        .context("replay address did not resolve")?;
+    let stream = TcpStream::connect_timeout(&socket, Duration::from_secs(3))
+        .with_context(|| format!("cannot reach the proxy's replay port {address}"))?;
+    stream.set_nodelay(true)?;
+    Ok(stream)
+}
+
 /// The action a connected replay client wants applied, shared with the proxy loop
 #[derive(Clone, Default)]
 pub struct Replay(Arc<Mutex<Option<Action>>>);
@@ -326,6 +383,13 @@ pub struct Replay(Arc<Mutex<Option<Action>>>);
 impl Replay {
     /// Accept replay clients on `port`, one at a time, in a background thread
     pub fn listen(port: u16) -> Result<Self> {
+        Self::listen_waking(port, |_| false)
+    }
+
+    /// [`listen`](Self::listen), calling `wake` when a client asks for the
+    /// console to be woken (`true`) or whether that is possible (`false`);
+    /// it returns whether it is
+    pub fn listen_waking(port: u16, wake: impl Fn(bool) -> bool + Send + 'static) -> Result<Self> {
         let listener = TcpListener::bind(("0.0.0.0", port))
             .with_context(|| format!("failed to listen for replay clients on port {}", port))?;
         log::info!("Waiting for replay clients on port {}", port);
@@ -337,9 +401,16 @@ impl Replay {
                 let peer = stream.peer_addr().ok();
                 log::info!("Replay client {:?} took over the controller", peer);
                 let _ = stream.set_nodelay(true);
-                for line in BufReader::new(stream).lines() {
+                for line in BufReader::new(&stream).lines() {
                     let Ok(line) = line else { break };
                     if line.trim().is_empty() {
+                        continue;
+                    }
+                    if let Ok(asked) = serde_json::from_str::<Wake>(&line) {
+                        let answer = Wake::line(wake(asked.wake));
+                        if (&stream).write_all(answer.as_bytes()).is_err() {
+                            break;
+                        }
                         continue;
                     }
                     match Action::parse(&line) {
@@ -503,5 +574,40 @@ mod tests {
         assert!(Action::parse(r#"{"buttons": ["turbo"]}"#).is_err());
         assert!(Action::parse(r#"{"left_stick": [5000, 0]}"#).is_err());
         assert!(Action::parse(r#"{"rumble": true}"#).is_err());
+    }
+
+    /// A port nothing listens on
+    fn free_port() -> u16 {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.local_addr().unwrap().port()
+    }
+
+    #[test]
+    fn a_proxy_answers_about_waking() {
+        use core::sync::atomic::{AtomicUsize, Ordering};
+
+        let (port, woken) = (free_port(), Arc::new(AtomicUsize::new(0)));
+        let count = Arc::clone(&woken);
+        let _replay = Replay::listen_waking(port, move |wake| {
+            count.fetch_add(usize::from(wake), Ordering::Relaxed);
+            true
+        })
+        .unwrap();
+        let address = format!("127.0.0.1:{port}");
+        assert!(ask_to_wake(&address, false).unwrap());
+        assert_eq!(woken.load(Ordering::Relaxed), 0);
+        assert!(ask_to_wake(&address, true).unwrap());
+        assert_eq!(woken.load(Ordering::Relaxed), 1);
+
+        // One that wakes nothing says so
+        let port = free_port();
+        let _replay = Replay::listen(port).unwrap();
+        assert!(!ask_to_wake(&format!("127.0.0.1:{port}"), true).unwrap());
+
+        // One from before it could be asked, or a held port: no answer
+        let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = silent.local_addr().unwrap().to_string();
+        assert!(ask_to_wake(&address, true).is_err());
+        assert!(Action::parse(r#"{"wake": true}"#).is_err());
     }
 }
