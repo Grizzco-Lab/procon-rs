@@ -12693,3 +12693,312 @@ td.pl-empty {
 .job-last {
   overflow-wrap: anywhere;
 }
+
+/* Orders to the playing bot, under the Studio's picture: the line to type in,
+ * the usual orders, and the order that stands with the bot's answer */
+.orders {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.orders-form {
+  display: flex;
+  gap: 8px;
+}
+
+.orders-form input {
+  flex: 1;
+  min-width: 0;
+  /* As tall as the theme's button beside it */
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--inset-border);
+  border-radius: var(--radius-sm);
+  background: var(--inset);
+  color: var(--text);
+  /* Smaller, and a phone zooms the page in on it */
+  font-size: 16px;
+}
+
+.orders-form input::placeholder {
+  color: var(--text-3);
+  opacity: 1;
+}
+
+.orders-usual {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.orders-usual button {
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid var(--inset-border);
+  border-radius: var(--radius-sm);
+  background: var(--inset);
+  color: var(--text-2);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.orders-usual button:hover {
+  background: var(--btn-hover);
+  color: var(--text);
+}
+
+.orders-now {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--inset-border);
+  border-radius: var(--radius-sm);
+  background: var(--inset);
+}
+
+.orders-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.orders-chip {
+  padding: 3px 9px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+
+.orders-chip b {
+  margin-inline-start: 0.35em;
+  color: var(--text-2);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* What ties a step to the one before, outside its chip */
+.orders-chip[data-tie] {
+  position: relative;
+  margin-inline-start: 18px;
+}
+
+.orders-chip[data-tie]::before {
+  content: attr(data-tie);
+  position: absolute;
+  right: calc(100% + 5px);
+  color: var(--text-3);
+}
+
+.orders-chip.is-now {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.orders-chip.is-end {
+  padding-inline: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
+}
+
+.orders-now.is-over .orders-chips {
+  opacity: 0.55;
+}
+
+.orders-state {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.orders-state::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+
+.orders-state[data-state="taken"]::before,
+.orders-state[data-state="doing"]::before {
+  background: var(--fill);
+}
+
+.orders-state[data-state="done"]::before {
+  background: var(--good);
+}
+
+.orders-state[data-state="silent"]::before {
+  background: var(--warning);
+}
+
+.orders-state[data-state="cannot"]::before {
+  background: var(--critical);
+}
+
+.orders-state,
+.orders-chips {
+  grid-column: 1;
+}
+
+/* The bot's reward table: a slider a row, in two columns where there is room */
+.orders-table {
+  padding: 8px 12px 12px;
+  border: 1px solid var(--inset-border);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+}
+
+.orders-table:not([open]) {
+  padding-bottom: 8px;
+}
+
+.orders-table summary {
+  cursor: pointer;
+}
+
+.orders-turned,
+.orders-left {
+  margin-inline-start: 8px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Open, its sliders say it */
+.orders-table[open] .orders-turned,
+.orders-turned:empty,
+.orders-left:empty {
+  display: none;
+}
+
+.orders-rows {
+  display: grid;
+  grid-auto-flow: column;
+  /* A head and five rows a column */
+  grid-template-rows: repeat(6, auto);
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px 20px;
+  margin-top: 8px;
+}
+
+.orders-row {
+  display: grid;
+  grid-template-columns: minmax(0, 8.8em) minmax(60px, 1fr) 2.9em auto;
+  gap: 6px;
+  align-items: center;
+  min-height: 30px;
+}
+
+.orders-head {
+  color: var(--text-3);
+  font-size: 11px;
+  text-align: right;
+}
+
+.orders-label {
+  color: var(--text-2);
+}
+
+.orders-row input {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.orders-row input:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.orders-times {
+  color: var(--text-3);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.orders-row.is-turned .orders-label,
+.orders-row.is-turned .orders-times {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* What the row comes to, when the bot told its own numbers */
+.orders-worth {
+  min-width: 3em;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.orders-worth:empty {
+  display: none;
+}
+
+.orders-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.orders-foot .seg-switch {
+  flex-wrap: wrap;
+}
+
+#orders-reset {
+  margin-inline-start: auto;
+}
+
+#orders-cancel {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+
+/* A phone: two usual orders a row, and Cancel under the order, as wide as it */
+@container page (max-width: 560px) {
+  .orders-usual {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .orders-usual button {
+    min-height: 40px;
+  }
+
+  .orders-now {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .orders-rows {
+    grid-auto-flow: row;
+    grid-template-rows: none;
+  }
+
+  .orders-head ~ .orders-head {
+    display: none;
+  }
+
+  .orders-row {
+    min-height: 40px;
+  }
+
+  #orders-cancel {
+    grid-row: auto;
+    grid-column: 1;
+  }
+}

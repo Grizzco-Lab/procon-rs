@@ -148,6 +148,23 @@ Studio's preview pauses, and each app stops its own work while hidden.
   `grizzco-bot play --live` writes): death within 4 s (green, amber from
   20%, red from 50%), the eggs it expects, its odds of clearing, its build
   and its job, every number marked `~` while its odds are not calibrated.
+- **Orders** (`[studio] orders`, under the picture): tell the playing bot what
+  to do, in Chinese or English, and press Enter: "kill that Fish Stick and
+  bring its eggs", "leave the lessers, lure the lid to the basket", "more eggs,
+  fewer fights", "cancel". What was understood shows at once as chips (each
+  step, how many times its usual price it counts, when the order ends), then
+  how the bot gets on with it: taken, doing, done, or why it cannot. A sentence
+  that is not understood whole is not sent, and the page says which words it
+  was about. The six buttons are the usual orders; a new order takes the place
+  of the one before. The common sentences need no network; the rest is read by
+  a small Claude model with your `ANTHROPIC_API_KEY`, which takes a second or
+  two. Under it the **Reward table**: what the bot's look counts, a row each (a
+  boss killed, the extra for one that falls by the basket, an egg delivered, in
+  hand or on the ground, HP lost, being splatted, ...), with a slider from a
+  quarter to four times as much, for 10 s, 30 s or until changed; **All back to
+  ×1** ends it. A sentence that is a mood ("more eggs, fewer fights") moves the
+  same sliders. A table takes the place of the order before it, and an order
+  that of the table. The bot reads the same file as `GB_ORDERS`.
 
 With a software console and `[video] mem_socket`, a recording also writes
 `state.bin`, one row of the game's state for every presented frame (wave,

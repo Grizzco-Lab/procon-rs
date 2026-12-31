@@ -954,10 +954,18 @@ pub struct Https {
 
 impl Default for Https {
     fn default() -> Self {
+        Https::within(CALL_TIMEOUT)
+    }
+}
+
+impl Https {
+    /// With a longest call of its own, its connection and its whole stream
+    /// included
+    fn within(longest: Duration) -> Self {
         let agent = ureq::Agent::config_builder()
-            .timeout_connect(Some(CONNECT_TIMEOUT))
-            .timeout_recv_response(Some(RESPONSE_TIMEOUT))
-            .timeout_global(Some(CALL_TIMEOUT))
+            .timeout_connect(Some(CONNECT_TIMEOUT.min(longest)))
+            .timeout_recv_response(Some(RESPONSE_TIMEOUT.min(longest)))
+            .timeout_global(Some(longest))
             .http_status_as_error(false)
             .build()
             .into();
@@ -1015,6 +1023,8 @@ pub struct Client {
     /// The CLI that answers when the API cannot ([`ApiError::wants_cli`]):
     /// the one on PATH when the client was made
     fallback: Option<Cli>,
+    /// How often a failed call is tried again ([`RETRIES`])
+    retries: u32,
 }
 
 impl core::fmt::Debug for Client {
@@ -1064,7 +1074,27 @@ impl Client {
             inner,
             settings,
             fallback,
+            retries: RETRIES,
         })
+    }
+
+    /// The same client for an answer that is of use at once or not at all:
+    /// a call may take no longer than `longest`, is not tried again, and the
+    /// CLI does not stand in
+    pub fn at_once(self, longest: Duration) -> Self {
+        let inner = match self.inner {
+            Inner::Api { api_key, .. } => Inner::Api {
+                transport: Box::new(Https::within(longest)),
+                api_key,
+            },
+            cli => cli,
+        };
+        Client {
+            inner,
+            settings: self.settings,
+            fallback: None,
+            retries: 0,
+        }
     }
 
     /// An API client over any transport (tests use a fake one), with no CLI
@@ -1078,6 +1108,7 @@ impl Client {
             inner: Inner::Api { transport, api_key },
             settings,
             fallback: None,
+            retries: RETRIES,
         }
     }
 
@@ -1087,6 +1118,7 @@ impl Client {
             inner: Inner::Cli(cli),
             settings,
             fallback: None,
+            retries: RETRIES,
         }
     }
 
@@ -1299,7 +1331,7 @@ impl Client {
                     self.log_call(&message, &usage, body["output_config"]["effort"].as_str());
                     return Ok((message, usage));
                 }
-                Err(e) if e.retryable() && attempt < RETRIES => {
+                Err(e) if e.retryable() && attempt < self.retries => {
                     attempt += 1;
                     log::warn!("{e}; retrying");
                     std::thread::sleep(Duration::from_secs(2u64.pow(attempt)));

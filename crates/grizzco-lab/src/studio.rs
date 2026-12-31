@@ -53,6 +53,7 @@ pub mod ink_layer;
 pub mod job_setup;
 pub mod keystate;
 pub mod motion;
+pub mod orders;
 pub mod parser;
 pub mod player;
 pub mod route;
@@ -75,6 +76,7 @@ use gameplay_data::session::{
     MARKER_KINDS, MARKER_TECHNIQUE, Marker, SessionInfo, write_atomic, write_markers,
 };
 use job_setup::JobSetup;
+use orders::Orders;
 use player::Player;
 use procon_core::dump::unix_ms;
 use procon_core::recorder::{CONTROLLER_FILE, Recorder, RecorderState};
@@ -528,6 +530,8 @@ pub struct Studio {
     pub rl_live: Option<PathBuf>,
     /// `[video] bot_live`, the file a playing bot writes its predictions to
     pub bot_live: Option<PathBuf>,
+    /// The way of orders to the bot, when `[studio] orders` names their file
+    pub orders: Option<Arc<Orders>>,
     /// `[video] stage_pictures`, the site the Game map's pictures come from
     pub stage_pictures: Option<String>,
     pub player: Player,
@@ -581,6 +585,7 @@ impl Studio {
         ink: Option<Arc<InkLayer>>,
         rl_live: Option<PathBuf>,
         bot_live: Option<PathBuf>,
+        orders: Option<Arc<Orders>>,
         stage_pictures: Option<String>,
         player: Player,
         bot: Bot,
@@ -605,6 +610,7 @@ impl Studio {
             ink,
             rl_live,
             bot_live,
+            orders,
             stage_pictures,
             player,
             bot,
@@ -1402,6 +1408,7 @@ mod tests {
             Video::new(video, None, String::new(), false, false),
             programs,
             GameState::new(None),
+            None,
             None,
             None,
             None,

@@ -2,7 +2,7 @@
 
 Each app has a file of its own; read it before working on that app, whether in `src/` or in `web/`:
 
-- Studio: `src/studio/CLAUDE.md` (`src/studio.rs`, `src/studio/`, `web/techniques.js`, `web/rl-live.js`, `web/game-map.js`, `web/sound.js`, `web/job-setup.js`)
+- Studio: `src/studio/CLAUDE.md` (`src/studio.rs`, `src/studio/`, `web/techniques.js`, `web/rl-live.js`, `web/orders.js`, `web/game-map.js`, `web/sound.js`, `web/job-setup.js`)
 - Inkspector: `src/inspect/CLAUDE.md` (`src/inspect.rs`, `src/inspect/`, `web/inspect.js`, `web/label.js`, `web/session-reward.js`)
 - Cuttlefish: `src/cuttlefish/CLAUDE.md` (`src/cuttlefish.rs`, `src/cuttlefish/`, `web/cuttlefish.js`, `web/scene.js`, `web/source.js`, `web/translate.js`, `web/knowledge.js`, `web/pedia.js`); the backend is `crates/cuttlefish/CLAUDE.md`
 - Vision: `src/vision/CLAUDE.md` (`src/vision.rs`, `src/vision/`, `web/vision.js`)

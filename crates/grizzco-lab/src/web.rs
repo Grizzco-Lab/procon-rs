@@ -18,6 +18,11 @@
 //! - `POST /api/command`: a [`Command`] such as `{"action":"start"}`, answered
 //!   with `{"recorder": ..., "replay": ..., "techniques": ...}` or
 //!   `{"error": "..."}`
+//! - `POST /api/studio/orders`: a sentence for the playing bot
+//!   (`{"said": "..."}`), or its reward table set by hand
+//!   (`{"table": {"egg": 2}, "seconds": 30}`), answered with the order sent,
+//!   or `422` with what was not understood; `GET`: the order there is and the
+//!   bot's answers, see [`crate::studio::orders`]
 //! - `GET /api/inspect/...`: the Inkspector app's data, see [`crate::inspect`];
 //!   errors are `400` with `{"error": "..."}`, and `202` while the sessions
 //!   have no listing yet (no index, and their first reading under way: ask
@@ -46,6 +51,7 @@ use crate::pipeline::{self, Pipeline};
 use crate::predictor::online::{self, Online};
 use crate::predictor::{self, Predictor};
 use crate::studio::motion::Orientation;
+use crate::studio::orders::{Heard, Table};
 use crate::studio::parser::ProConParser;
 use crate::studio::stage_pictures::{Answer, StagePictures};
 use crate::studio::video::{ChunkKind, PreviewChunk, PreviewViewer};
@@ -70,6 +76,20 @@ use tokio::sync::{broadcast, watch};
 use warp::Filter;
 use warp::http::StatusCode;
 use warp::ws::{Message, WebSocket};
+
+/// What the Studio's Orders panel sends
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum Said {
+    Sentence {
+        said: String,
+    },
+    /// The reward table set by hand, for so many seconds or until the next order
+    Table {
+        table: Table,
+        seconds: Option<u32>,
+    },
+}
 
 /// Dumper that publishes parsed input reports to dashboard clients
 #[derive(Clone, Default)]
@@ -206,6 +226,7 @@ pub async fn serve(
             "pipeline.js" => include_str!("../web/pipeline.js"),
             "catalog.js" => include_str!("../web/catalog.js"),
             "game-map.js" => include_str!("../web/game-map.js"),
+            "orders.js" => include_str!("../web/orders.js"),
             "job-setup.js" => include_str!("../web/job-setup.js"),
             "rl-live.js" => include_str!("../web/rl-live.js"),
             "i18n.js" => include_str!("../web/i18n.js"),
@@ -231,6 +252,64 @@ pub async fn serve(
             async move {
                 view.map(|view| warp::reply::json(&view))
                     .ok_or_else(warp::reject::not_found)
+            }
+        });
+
+    // Orders to the bot: a sentence is read and sent, the state is the order
+    // there is with the bot's answers; 404 when no file is named for them
+    let say_orders = studio.orders.clone();
+    let say = warp::path!("api" / "studio" / "orders")
+        .and(warp::post())
+        .and(warp::body::content_length_limit(4096))
+        .and(warp::body::json())
+        .and_then(move |said: Said| {
+            let orders = say_orders.clone();
+            async move {
+                let orders = orders.ok_or_else(warp::reject::not_found)?;
+                // The model may take its seconds
+                let heard = exit::blocking("POST /api/studio/orders", move || match said {
+                    Said::Sentence { said } => orders.say(&said),
+                    Said::Table { table, seconds } => orders.set(table, seconds),
+                })
+                .await;
+                let (status, reply) = match heard {
+                    Ok(Ok(Heard::Sent { order, by })) => {
+                        (StatusCode::OK, json!({ "order": order, "by": by }))
+                    }
+                    Ok(Ok(Heard::Unclear { left, why, silent })) => (
+                        StatusCode::UNPROCESSABLE_ENTITY,
+                        json!({ "unclear": left, "why": why, "silent": silent }),
+                    ),
+                    Ok(Ok(Heard::Overtaken)) => {
+                        (StatusCode::CONFLICT, json!({ "overtaken": true }))
+                    }
+                    Ok(Err(e)) => {
+                        log::warn!("An order was not sent: {e:#}");
+                        let error = json!({ "error": format!("{e:#}") });
+                        (StatusCode::BAD_REQUEST, error)
+                    }
+                    Err(e) => {
+                        let error = json!({ "error": e.to_string() });
+                        (StatusCode::INTERNAL_SERVER_ERROR, error)
+                    }
+                };
+                Ok::<_, warp::Rejection>(warp::reply::with_status(
+                    warp::reply::json(&reply),
+                    status,
+                ))
+            }
+        });
+    let orders_studio = Arc::clone(&studio);
+    let orders = warp::path!("api" / "studio" / "orders")
+        .and(warp::get())
+        .and_then(move || {
+            let orders = orders_studio.orders.clone();
+            async move {
+                let orders = orders.ok_or_else(warp::reject::not_found)?;
+                exit::blocking("GET /api/studio/orders", move || orders.state())
+                    .await
+                    .map(|state| warp::reply::json(&state))
+                    .map_err(|_| warp::reject::not_found())
             }
         });
 
@@ -526,6 +605,8 @@ pub async fn serve(
         .or(stage_picture)
         .or(rl_live)
         .or(bot_live)
+        .or(say)
+        .or(orders)
         .or(delay)
         .or(objects)
         .or(markers)
@@ -1009,6 +1090,8 @@ async fn publish_status(
                 // A running RL job's reward is there to be asked for
                 "rl_live": studio.rl_live.is_some(),
                 "bot_live": studio.bot_live.is_some(),
+                // Orders to the bot have a way there
+                "orders": studio.orders.is_some(),
             })
             .to_string(),
         );

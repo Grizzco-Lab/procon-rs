@@ -844,6 +844,81 @@
             </button>
           </div>
         </div>
+        <!-- Orders to the playing bot (orders.js) -->
+        <div class="orders" id="orders" hidden>
+          <form class="orders-form" id="orders-form">
+            <input
+              id="orders-input"
+              type="text"
+              maxlength="200"
+              autocomplete="off"
+              enterkeyhint="send"
+              data-i18n-placeholder="orders.placeholder"
+              data-i18n-aria-label="orders.title"
+              placeholder="Tell the bot: kill that Fish Stick and bring its eggs"
+              aria-label="Orders to the bot"
+            />
+            <button
+              type="submit"
+              class="btn"
+              id="orders-send"
+              data-i18n="orders.send"
+            >
+              Send
+            </button>
+          </form>
+          <div
+            class="orders-usual"
+            id="orders-usual"
+            role="group"
+            data-i18n-aria-label="orders.usual"
+            aria-label="Usual orders"
+          ></div>
+          <p class="notice" id="orders-note" role="status" hidden></p>
+          <div class="orders-now" id="orders-now" hidden>
+            <ol class="orders-chips" id="orders-chips"></ol>
+            <p class="orders-state" id="orders-state" role="status"></p>
+            <button
+              type="button"
+              class="btn"
+              id="orders-cancel"
+              data-i18n="orders.cancel"
+            >
+              Cancel
+            </button>
+          </div>
+          <!-- The bot's reward table, turned by hand while it plays -->
+          <details class="orders-table" id="orders-table" open>
+            <summary>
+              <span data-i18n="orders.table">Reward table</span>
+              <span class="orders-turned" id="orders-turned"></span>
+              <span class="orders-left" id="orders-left"></span>
+            </summary>
+            <div class="orders-rows" id="orders-rows"></div>
+            <div class="orders-foot">
+              <span
+                class="orders-label"
+                id="orders-for-label"
+                data-i18n="orders.for"
+                >For</span
+              >
+              <div
+                class="seg-switch"
+                id="orders-for"
+                role="group"
+                aria-labelledby="orders-for-label"
+              ></div>
+              <button
+                type="button"
+                class="btn btn-small"
+                id="orders-reset"
+                data-i18n="orders.reset"
+              >
+                All back to ×1
+              </button>
+            </div>
+          </details>
+        </div>
       </section>
 
       <section class="panel p-controller" aria-labelledby="h-controller">
@@ -4942,5 +5017,6 @@
     <script src="/game-map.js"></script>
     <script src="/job-setup.js"></script>
     <script src="/rl-live.js"></script>
+    <script src="/orders.js"></script>
   </body>
 </html>

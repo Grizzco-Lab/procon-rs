@@ -2271,6 +2271,10 @@ function connect() {
       window.dispatchEvent(
         new CustomEvent("bot-live", { detail: Boolean(message.bot_live) }),
       );
+      // Orders to the bot have a file to go to
+      window.dispatchEvent(
+        new CustomEvent("orders", { detail: Boolean(message.orders) }),
+      );
     } else if (message.type === "agent") {
       // AgentZero's action, for the Predictor's online mode
       window.dispatchEvent(new CustomEvent("agent", { detail: message }));

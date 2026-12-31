@@ -34,6 +34,8 @@ use grizzco_lab::predictor::online::{Bot, Online};
 use grizzco_lab::predictor::{self, Predictor};
 use grizzco_lab::studio::console::{Program, Programs};
 use grizzco_lab::studio::game_state::{self, GameState};
+use grizzco_lab::studio::orders::Orders;
+use grizzco_lab::studio::orders::model::{Model, Reader};
 use grizzco_lab::studio::player::Player;
 use grizzco_lab::studio::route::Routes;
 use grizzco_lab::studio::video::Video;
@@ -249,6 +251,16 @@ fn main() -> anyhow::Result<()> {
         .bot_live
         .as_ref()
         .map(|file| config_dir.join(file));
+    let orders = config.studio.orders.map(|file| {
+        let model = Model::from_env();
+        if model.is_none() {
+            log::info!("No ANTHROPIC_API_KEY: orders are read by the grammar alone");
+        }
+        Orders::new(
+            config_dir.join(file),
+            model.map(|model| Box::new(model) as Box<dyn Reader>),
+        )
+    });
     let stage_pictures = video_config.stage_pictures.clone();
     // The controller's link, the replay port and the sound follow the input
     let input = Some(input).filter(|id| !id.is_empty());
@@ -296,6 +308,7 @@ fn main() -> anyhow::Result<()> {
         ink,
         rl_live,
         bot_live,
+        orders,
         stage_pictures.clone(),
         player,
         bot,

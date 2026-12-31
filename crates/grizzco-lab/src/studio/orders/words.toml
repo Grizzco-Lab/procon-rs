@@ -1,0 +1,121 @@
+# The words an order to the bot is made of (`grammar.rs`): data, not code. Each list holds what players say for one thing:
+# the game's official Simplified Chinese name first, then nicknames, then English. The longest word that fits wins, so a
+# short one may be the start of a longer one. An English word also fits with an "s" at its end.
+
+[kind]
+steelhead = ["炸弹鱼", "爆弹鱼", "爆弹", "steelhead"]
+flyfish = ["垫肩飞鱼", "垫肩", "飞鱼", "垃圾桶", "桶", "flyfish"]
+scrapper = ["铁板鱼", "铁板车", "铁板", "小车", "车", "scrapper"]
+eel = ["蛇鱼", "大蛇", "蛇", "steel eel", "eel"]
+stinger = ["高塔鱼", "高塔", "塔鱼", "塔", "stinger"]
+maws = ["鼹鼠鱼", "鼹鼠", "地鼠", "maws", "maw"]
+drizzler = ["蝙蝠鱼", "蝙蝠", "drizzler"]
+fishstick = ["柱鱼", "柱子鱼", "柱子", "柱", "fish stick", "fishstick"]
+flipper = ["潜水鱼", "flipper-flopper", "flipper flopper", "flipper"]
+lid = ["锅盖鱼", "锅盖", "盖子", "slammin' lid", "slammin lid", "lid"]
+bigshot = ["铁球鱼", "铁球", "big shot", "bigshot"]
+snatcher = ["拾蛋鱼", "偷蛋鱼", "小偷鱼", "小偷", "snatcher"]
+chum = ["鲑鱼", "普通鲑鱼", "chum"]
+cohock = ["大胖鱼", "胖鱼", "大胖", "胖子", "cohock"]
+smallfry = ["小鲑鱼", "小鱼", "smallfry", "small fry"]
+lessers = ["杂鱼", "小杂鱼", "小怪", "小兵", "杂兵", "lesser salmonid", "lesser", "trash", "fodder"]
+eggs = ["金蛋", "鸡蛋", "蛋", "golden egg", "egg"]
+
+[verb]
+kill = ["打", "打架", "打怪", "击杀", "击败", "干掉", "杀", "杀掉", "解决", "处理", "处理掉", "搞定", "收拾", "收掉", "做掉", "灭掉", "清", "清理", "清掉", "清一清", "秒", "秒掉", "射", "射死", "弄死", "点掉", "拆", "拆掉", "消灭", "对付", "集火", "kill", "splat", "shoot", "take out", "take down", "fight", "fighting", "defeat", "clear"]
+lure = ["引", "引诱", "勾引", "拉", "带", "骗", "遛", "引导", "lure", "pull", "draw"]
+bring = ["捡", "捡起", "回收", "送", "搬", "搬运", "运", "拿", "收", "收集", "抬", "取", "交", "叼", "顺", "bring", "collect", "pick up", "grab", "get", "deliver", "haul"]
+throw = ["扔", "投", "丢", "抛", "throw", "toss"]
+carry = ["抱着", "拿着", "带着", "抱", "carry"]
+leave = ["别管", "少管", "不管", "不用管", "不要管", "别理", "不理", "放着", "先放着", "放一放", "放一边", "放一放再说", "无视", "忽略", "留着", "放过", "跳过", "别碰", "不去管", "leave", "ignore", "skip"]
+hold = ["守", "守着", "守住", "守在", "待在", "呆在", "待着", "呆着", "待", "站在", "站", "留在", "等着", "别动", "stay", "hold", "wait", "guard"]
+paint = ["涂", "涂涂", "涂满", "刷", "刷满", "染", "铺", "喷", "补墨", "铺墨", "paint", "ink"]
+special = ["开大", "开大招", "放大招", "放大", "用大招", "大招", "用大", "交大", "特殊武器", "special weapon", "special"]
+avoid = ["躲", "躲开", "躲着", "躲远点", "躲一下", "躲一躲", "避开", "绕开", "绕着", "远离", "离远点", "远一点", "远点", "注意", "当心", "小心", "avoid", "dodge", "watch out for"]
+
+[spot]
+nearest = ["最近", "最近的", "最近那个", "近的", "近处", "旁边", "附近", "身边", "手边", "就近", "nearest", "closest", "nearby"]
+far = ["最远", "最远的", "远处", "远处的", "远的", "远一点的", "far", "farthest", "distant"]
+basket = ["蛋筐", "筐", "筐边", "筐里", "筐旁", "筐旁边", "筐附近", "筐那边", "筐前", "筐子", "篮子", "家里", "家门口", "basket"]
+aim = ["那个", "那只", "那条", "那辆", "那台", "那头", "那根", "那座", "那坨", "那边", "这个", "这只", "这条", "这辆", "这台", "这头", "这根", "这座", "这边", "眼前", "瞄着的", "准星上", "准星那", "that", "this"]
+left = ["左边", "左侧", "左面", "左手边", "靠左", "左", "left"]
+right = ["右边", "右侧", "右面", "右手边", "靠右", "右", "right"]
+ahead = ["前面", "前方", "正前方", "面前", "正面", "对面", "ahead", "in front"]
+gate0 = ["一号门", "1号门", "一号口", "1号口", "gate 1"]
+gate1 = ["二号门", "2号门", "二号口", "2号口", "gate 2"]
+gate2 = ["三号门", "3号门", "三号口", "3号口", "gate 3"]
+here = ["这里", "这儿", "原地", "脚下", "地上", "地面", "地板", "地", "here", "floor", "ground"]
+wall = ["墙", "墙上", "墙面", "墙壁", "wall"]
+
+[how]
+swim = ["潜水", "潜过去", "潜水过去", "游过去", "游", "潜", "swim", "swimming"]
+quiet = ["别开枪", "不开枪", "不要开枪", "安静", "安静地", "悄悄", "悄悄地", "偷偷", "偷偷地", "静悄悄", "摸过去", "quietly", "quiet"]
+fast = ["快", "快点", "赶紧", "赶快", "马上", "立刻", "尽快", "快速", "速度", "火速", "冲过去", "冲上去", "fast", "quickly", "now"]
+
+[word]
+# Any boss, no matter which kind
+boss = ["巨大鲑鱼", "大鱼", "大怪", "怪", "boss", "bosses", "boss salmonid"]
+it = ["它", "他", "她", "它们", "他们", "its", "it", "them", "their"]
+rest = ["别的", "其他", "其他的", "其它", "其它的", "剩下的", "其余", "其余的", "everything else", "the rest", "others"]
+all = ["所有", "所有的", "全部", "全部的", "每个", "每只", "all", "every", "everything"]
+each = ["都", "全", "全都", "both"]
+not = ["别", "别去", "不", "停止", "不要", "不用", "不许", "甭", "don't", "do not", "dont", "stop", "no"]
+more = ["多", "多多", "多点", "多去", "尽量多", "more"]
+less = ["少", "少点", "少去", "尽量少", "fewer", "less"]
+only = ["全力", "全力以赴", "只", "只管", "只要", "只去", "专心", "专门", "专注", "only", "just", "focus on"]
+# What parts one step from the next
+next = ["再", "再去", "然后", "然后再", "接着", "之后", "以后", "后", "随后", "最后", "完了", "完事", "完事儿", "then", "after that", "afterwards"]
+with = ["同时", "一边", "边", "顺便", "顺手", "meanwhile", "while", "at the same time"]
+and = ["和", "跟", "还有", "以及", "与", "并", "并且", "and"]
+comma = ["，", ",", "。", ".", "；", ";", "、", "！", "!", "\n", ":", "："]
+# "把": what it is about comes before the verb
+take = ["把", "将"]
+go = ["去", "走", "走去", "跑", "跑去", "到", "往", "去到", "回到", "过去", "过来", "来到", "靠近", "go", "go to", "come", "move"]
+back = ["回", "回来", "回去", "回家", "撤", "撤退", "撤回", "撤回来", "家", "home", "back", "retreat"]
+second = ["秒钟", "秒", "seconds", "second", "sec"]
+wave = ["这波", "这一波", "整波", "本波", "这个波次", "this wave"]
+cancel = ["取消", "算了", "不用了", "恢复", "恢复正常", "照常", "照旧", "正常打", "正常玩", "随便打", "随便玩", "随便你", "自由发挥", "你自己来", "你自己看着办", "看着办", "当我没说", "停", "停下", "撤销", "作废", "cancel", "never mind", "nevermind", "as usual", "play on"]
+# Said for the tone, and says nothing more
+filler = ["的", "了", "吧", "呀", "啊", "呢", "嘛", "哦", "噢", "哈", "啦", "喽", "着", "地方", "得", "掉", "完", "死", "好", "先", "就", "也", "还", "给", "给我", "帮", "帮我", "帮忙", "请", "麻烦", "你", "我", "我们", "咱们", "咱", "来", "在", "对", "对着", "朝", "向", "用", "一下", "一下子", "一会儿", "一点", "点", "太近", "太近了", "太多", "太多了", "来了", "下来", "进", "进去", "手上", "能不能", "可以", "要", "得去", "赶", "那", "这", "那里", "个", "只要是", "头", "条", "辆", "台", "根", "颗", "枚", "堆", "们", "上", "里", "看", "看看", "优先", "首先", "现在", "再说", "再说吧", "儿", "离", "内", "以内", "有", "吗", "行", "嗯", "喂", "机器人", "过来再", "给它", "把它们的", "？", "?", " ", "·", "the", "a", "an", "to", "at", "by", "near", "of", "on", "for", "please", "up", "off", "alone", "in", "with", "you", "me", "one", "first", "side", "weapon", "use", "let", "let's", "'"]
+
+[number]
+"一" = 1
+"两" = 2
+"俩" = 2
+"二" = 2
+"三" = 3
+"四" = 4
+"五" = 5
+"六" = 6
+"七" = 7
+"八" = 8
+"九" = 9
+"十" = 10
+"十五" = 15
+"二十" = 20
+"三十" = 30
+"四十" = 40
+"五十" = 50
+"六十" = 60
+"半分钟" = 30
+"一分钟" = 60
+"two" = 2
+"three" = 3
+"four" = 4
+
+# How to play on the whole: rows of the reward table, times their usual price
+[[mood]]
+table = { hp = 3.0, death = 3.0 }
+words = ["保命", "先保命", "别死", "别送", "别浪", "活着", "活下来", "活下去", "稳", "稳一点", "稳着点", "保守", "保守点", "苟", "苟住", "苟着", "注意安全", "注意别死", "安全第一", "stay alive", "stay safe", "don't die", "play safe", "careful"]
+
+[[mood]]
+table = { hp = 0.5, death = 0.5, kill = 2.0, close = 2.0, hurt = 2.0 }
+words = ["激进", "激进点", "激进一点", "大胆", "大胆点", "别怕死", "莽", "莽一点", "冲", "冲一点", "往前压", "be bold", "aggressive"]
+
+[[mood]]
+table = { egg = 2.0, held = 2.0, lying = 2.0 }
+words = ["刷蛋", "冲蛋", "蛋优先", "金蛋优先", "蛋要紧", "以蛋为主", "eggs first"]
+
+[[mood]]
+table = { kill = 0.5, close = 0.5, hurt = 0.5 }
+words = ["别恋战", "不要恋战", "别纠缠", "别打架", "别打了", "少纠缠"]

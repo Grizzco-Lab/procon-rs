@@ -21,6 +21,9 @@ pub struct LabConfig {
     pub recording: RecordingConfig,
     /// Video capture
     pub video: VideoConfig,
+    /// The Studio app
+    #[serde(default)]
+    pub studio: StudioConfig,
     /// The Inkspector app
     #[serde(default)]
     pub inspect: InspectConfig,
@@ -38,6 +41,16 @@ pub struct LabConfig {
     pub pipeline: PipelineConfig,
     /// Logging configuration
     pub logging: LoggingConfig,
+}
+
+/// The Studio app
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct StudioConfig {
+    /// The file orders to the bot are written to, which a playing
+    /// `grizzco-bot` reads before each look (its `GB_ORDERS`), its answers in
+    /// `<file>.said` beside it ([`crate::studio::orders`]); relative to this
+    /// config's folder; none, and the page offers no orders
+    pub orders: Option<PathBuf>,
 }
 
 /// The Inkspector app's data
@@ -320,6 +333,7 @@ mod tests {
         config.logging.validate().unwrap();
         assert!(config.video.mem_socket.is_none() && config.video.console_command.is_none());
         assert!(config.video.stage_pictures.is_none());
+        assert!(config.studio.orders.is_none());
         assert!(config.cuttlefish.overfishing_site.is_none());
         assert!(config.pipeline.storage_host.is_none());
     }

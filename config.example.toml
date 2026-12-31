@@ -93,6 +93,14 @@ audio_input = ""
 audio_offset_ms = 0
 preview_encoder = ["-c:v", "h264_nvenc", "-preset", "p1", "-tune", "ll", "-zerolatency", "1", "-delay", "0", "-b:v", "6M", "-maxrate", "8M", "-bufsize", "2M"]
 
+[studio]
+# Orders to the bot in words: the file they are written to, which a playing
+# grizzco-bot reads before each look (GB_ORDERS=<the same file>), its answers
+# in <file>.said beside it; none, and the Studio has no Orders panel. Common
+# sentences need no network; the rest goes to a small model with
+# ANTHROPIC_API_KEY from the environment, and without a key is not understood
+# orders = "/run/user/1000/grizzco-orders.json"
+
 [inspect]
 # Folder of session folders for the Inkspector; by default the recording prefix's folder
 # root = "/data/procon"
